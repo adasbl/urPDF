@@ -1742,6 +1742,7 @@ namespace winrt::urPDF::implementation
         settingsPage.ThemeChanged(applySettings);
         settingsPage.BackdropChanged(applySettings);
         settingsPage.TextSelectionColorChanged(applySettings);
+        settingsPage.ImageSelectionChanged(applySettings);
 
         SettingsFrame().Content(settingsPage);
         SettingsOverlay().Visibility(xaml::Visibility::Visible);
@@ -1765,6 +1766,15 @@ namespace winrt::urPDF::implementation
         ApplyTheme(winrt::hstring{ urpdf::ToString(settings.theme) });
         ApplyBackdrop(winrt::hstring{ urpdf::ToString(settings.backdrop) });
         ApplyTextSelectionColor(settings.useWindowsAccentColorForTextSelection);
+        m_allowSelectingImages = settings.allowSelectingImages;
+        if (!m_allowSelectingImages)
+        {
+            if (m_contextMenuImage) { DocumentContextMenu().Hide(); }
+            for (auto const& [tab, document] : m_openedTabs)
+            {
+                if (document) { ClearPageImageSelection(document); }
+            }
+        }
         if (!settings.askToSetAsDefaultPdfViewer)
         {
             DefaultPdfViewerPrompt().Visibility(xaml::Visibility::Collapsed);
@@ -4948,10 +4958,13 @@ namespace winrt::urPDF::implementation
     void MainWindow::SelectPageWordOrImage(std::shared_ptr<PdfTabInfo> const& document, urpdf::PendingTextPosition target)
     {
         document->m_wordSelectionPoints = urpdf::WordSelectionPoints{ target, target };
-        document->m_pendingImageClick = target;
-        if (!NeedsPageText(document->m_pageText[target.page]))
+        if (m_allowSelectingImages)
         {
-            ResolvePendingImageClick(document, target.page);
+            document->m_pendingImageClick = target;
+            if (!NeedsPageText(document->m_pageText[target.page]))
+            {
+                ResolvePendingImageClick(document, target.page);
+            }
         }
         UpdateWordTextSelection(document);
     }
@@ -5205,7 +5218,7 @@ namespace winrt::urPDF::implementation
 
     void MainWindow::PdfScrollViewer_ContextRequested(xaml::UIElement const&, xaml::Input::ContextRequestedEventArgs const& args)
     {
-        if (m_isClosed) { return; }
+        if (m_isClosed || !m_allowSelectingImages) { return; }
         const auto document = SelectedPdfDocument();
         if (!document || m_presentedTab.lock() != document) { return; }
 

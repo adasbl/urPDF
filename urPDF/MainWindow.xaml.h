@@ -536,6 +536,7 @@ namespace winrt::urPDF::implementation
         PageBitmapCache m_pageBitmapCache{ 256ull * 1024ull * 1024ull };
         foundation::Collections::IObservableVector<foundation::IInspectable> m_pageRepeaterItems{ nullptr };
         std::map<xaml::UIElement, std::shared_ptr<PageOverlayElement>> m_pageOverlays;
+        bool m_allowSelectingImages{ true };
         bool m_useWindowsAccentColorForTextSelection{ true };
         std::optional<PageTextDrag> m_pageTextDrag;
         std::optional<PageTextClick> m_lastPageTextClick;

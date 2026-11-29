@@ -504,14 +504,17 @@ namespace urPDFTests
             source.SetOpenFilesInExistingWindow(true);
             source.SetUseWindowsAccentColorForTextSelection(false);
             source.SetAskToSetAsDefaultPdfViewer(false);
+            source.SetAllowSelectingImages(false);
 
             auto values = std::make_shared<Values>();
             auto target = MakeSettings(values);
             Assert::IsTrue(target.ImportJson(source.ExportJson()));
             AssertSettings(target, urpdf::AppTheme::Dark, urpdf::Backdrop::MicaAlt, true, false, false);
+            Assert::IsFalse(target.Get().allowSelectingImages);
             AssertWindowSettings(target, state, urpdf::WindowStartupMode::Normal);
             auto reloaded = MakeSettings(values);
             AssertSettings(reloaded, urpdf::AppTheme::Dark, urpdf::Backdrop::MicaAlt, true, false, false);
+            Assert::IsFalse(reloaded.Get().allowSelectingImages);
             AssertWindowSettings(reloaded, state, urpdf::WindowStartupMode::Normal);
         }
 
@@ -624,6 +627,22 @@ namespace urPDFTests
             AssertSettings(restored, urpdf::AppTheme::Default, urpdf::Backdrop::None, false, true);
         }
 
+        TEST_METHOD(AllowSelectingImagesDefaultsOnAndPersistsToStore)
+        {
+            auto values = std::make_shared<Values>();
+            auto settings = MakeSettings(values);
+            Assert::IsTrue(settings.Get().allowSelectingImages);
+
+            settings.SetAllowSelectingImages(false);
+            auto reloaded = MakeSettings(values);
+            Assert::IsFalse(reloaded.Get().allowSelectingImages);
+            Assert::IsTrue(reloaded.ImportJson(LR"({"schemaVersion":1,"AppTheme":"Dark"})"));
+            Assert::IsFalse(reloaded.Get().allowSelectingImages);
+
+            reloaded.SetAllowSelectingImages(true);
+            Assert::IsTrue(MakeSettings(values).Get().allowSelectingImages);
+        }
+
         TEST_METHOD(InvalidStoredTextSelectionColorUsesDefault)
         {
             auto values = std::make_shared<Values>(Values{ { L"UseWindowsAccentColorForTextSelection", L"blue" } });
@@ -651,6 +670,7 @@ namespace urPDFTests
         TEST_METHOD(RejectsInvalidImportsWithoutChanges)
         {
             const wchar_t* invalidImports[] = {
+                LR"({"schemaVersion":1,"AllowSelectingImages":"false"})",
                 L"not json",
                 L"[]",
                 LR"({"AppTheme":"Dark"})",
