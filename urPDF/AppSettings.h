@@ -54,6 +54,7 @@ namespace urpdf
         WindowStartupMode windowStartupMode{ WindowStartupMode::RememberLastState };
         bool openFilesInExistingWindow{ false };
         bool useWindowsAccentColorForTextSelection{ true };
+        bool allowSelectingImages{ true };
         bool askToSetAsDefaultPdfViewer{ true };
     };
 
@@ -81,6 +82,7 @@ namespace urpdf
         void SetWindowStartupMode(WindowStartupMode mode);
         void SetOpenFilesInExistingWindow(bool enabled);
         void SetUseWindowsAccentColorForTextSelection(bool enabled);
+        void SetAllowSelectingImages(bool enabled);
         void SetAskToSetAsDefaultPdfViewer(bool enabled);
 
         std::wstring ExportJson() const;

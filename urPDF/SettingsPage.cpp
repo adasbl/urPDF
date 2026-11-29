@@ -73,6 +73,16 @@ namespace winrt::urPDF::implementation
         m_textSelectionColorChangedEvent(*this, enabled);
     }
 
+    void SettingsPage::AllowSelectingImagesToggle_Toggled(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& /* args */)
+    {
+        if (m_isInitializing) { return; }
+
+        auto toggleSwitch = sender.as<controls::ToggleSwitch>();
+        const bool enabled = toggleSwitch.IsOn();
+        urpdf::AppSettings::Instance().SetAllowSelectingImages(enabled);
+        m_imageSelectionChangedEvent(*this, enabled);
+    }
+
     void SettingsPage::AskToSetDefaultPdfViewerToggle_Toggled(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& /* args */)
     {
         if (m_isInitializing) { return; }
@@ -192,6 +202,16 @@ namespace winrt::urPDF::implementation
         m_textSelectionColorChangedEvent.remove(token);
     }
 
+    winrt::event_token SettingsPage::ImageSelectionChanged(foundation::EventHandler<bool> const& handler)
+    {
+        return m_imageSelectionChangedEvent.add(handler);
+    }
+
+    void SettingsPage::ImageSelectionChanged(winrt::event_token const& token) noexcept
+    {
+        m_imageSelectionChangedEvent.remove(token);
+    }
+
     winrt::event_token SettingsPage::BackRequested(foundation::EventHandler<foundation::IInspectable> const& handler)
     {
         return m_backRequestedEvent.add(handler);
@@ -218,6 +238,7 @@ namespace winrt::urPDF::implementation
         WindowStartupModeComboBox().SelectedIndex(static_cast<int32_t>(settings.windowStartupMode));
         OpenFilesInExistingWindowToggle().IsOn(settings.openFilesInExistingWindow);
         UseWindowsAccentColorForTextSelectionToggle().IsOn(settings.useWindowsAccentColorForTextSelection);
+        AllowSelectingImagesToggle().IsOn(settings.allowSelectingImages);
         AskToSetDefaultPdfViewerToggle().IsOn(settings.askToSetAsDefaultPdfViewer);
         RefreshDefaultPdfViewerStatus();
     }

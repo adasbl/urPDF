@@ -74,6 +74,12 @@
                         Header="Open files from File Explorer in an existing window"
                         Margin="8,0,0,0"
                         Toggled="OpenFilesInExistingWindowToggle_Toggled"/>
+
+                    <ToggleSwitch
+                        x:Name="AllowSelectingImagesToggle"
+                        Header="Allow selecting images"
+                        Margin="8,0,0,0"
+                        Toggled="AllowSelectingImagesToggle_Toggled"/>
                     
                 </StackPanel>
 
