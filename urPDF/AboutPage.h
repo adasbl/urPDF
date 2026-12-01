@@ -3,10 +3,8 @@
 // Generated
 #include "AboutPage.g.h"
 
-// Standard C++
-#include <cstdint>
-
 // Windows SDK / WinRT
+#include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Microsoft.UI.Xaml.h>
 
@@ -17,17 +15,19 @@ namespace winrt::urPDF::implementation
 
     struct AboutPage : AboutPageT<AboutPage>
     {
-        AboutPage() 
+        AboutPage()
         {
             // Xaml objects should not call InitializeComponent during construction.
             // See https://github.com/microsoft/cppwinrt/tree/master/nuget#initializecomponent
         }
 
-        int32_t MyProperty();
-        void MyProperty(int32_t value);
-
-        void ClickHandler(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& /* args */);
         void BackButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
+
+        winrt::event_token BackRequested(foundation::EventHandler<foundation::IInspectable> const& handler);
+        void BackRequested(winrt::event_token const& token) noexcept;
+
+    private:
+        winrt::event<foundation::EventHandler<foundation::IInspectable>> m_backRequestedEvent;
     };
 }
 

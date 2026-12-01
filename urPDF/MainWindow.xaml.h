@@ -463,7 +463,6 @@ namespace winrt::urPDF::implementation
         std::list<winrt::hstring> m_openErrorMessages;
 
         std::shared_ptr<urpdf::MuPdfRuntime> m_runtime;
-        urpdf::MuPdfRuntime::Context m_ctx;
         std::map<controls::TabViewItem, std::shared_ptr<PdfTabInfo>> m_openedTabs;
         std::shared_ptr<PdfTabInfo> m_loadingTab;
         std::optional<winrt::weak_ref<controls::TabViewItem>> m_loadingTargetTab;

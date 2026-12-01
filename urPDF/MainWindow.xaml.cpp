@@ -146,18 +146,6 @@ namespace
         return false;
     }
 
-    template<typename Element>
-    Element FindVisualDescendant(xaml::DependencyObject const& parent, wchar_t const* name)
-    {
-        for (int32_t i = 0; i < media::VisualTreeHelper::GetChildrenCount(parent); ++i)
-        {
-            auto child = media::VisualTreeHelper::GetChild(parent, i);
-            if (auto element = child.try_as<Element>(); element && element.Name() == name) { return element; }
-            if (auto element = FindVisualDescendant<Element>(child, name)) { return element; }
-        }
-        return nullptr;
-    }
-
     std::filesystem::path ExecutableDirectory()
     {
         std::wstring path(MAX_PATH, L'\0');
@@ -551,11 +539,6 @@ namespace
         while (children.Size() > count) { children.RemoveAtEnd(); }
     }
 
-    constexpr double PdfRenderScale(double zoom, double dpiScale) noexcept
-    {
-        return urpdf::DipPerPdfPoint * zoom * dpiScale * urpdf::RenderSupersampling;
-    }
-
     int NormalizeRotation(int rotation) noexcept
     {
         rotation %= 360;
@@ -826,7 +809,6 @@ namespace winrt::urPDF::implementation
         m_pendingOpens.clear();
         m_pageTextLoadQueue.clear();
         m_pendingSelectionCopy.reset();
-        m_ctx.reset();
         m_runtime.reset();
         try { if (m_openErrorDialog) { m_openErrorDialog.Hide(); } } catch (...) {}
         CancelPendingViewStateSave();
@@ -849,7 +831,6 @@ namespace winrt::urPDF::implementation
 
     MainWindow::MainWindow(urpdf::WindowCreationOptions const& options)
         : m_runtime(xaml::Application::Current().as<App>()->MuPdfRuntime()),
-          m_ctx(m_runtime->CloneContext()),
           m_createInitialEmptyTab(options.createInitialEmptyTab)
     {
         if (options.file || !options.filePath.empty()) { m_pendingOpens.push_back({ options }); }
@@ -1728,11 +1709,14 @@ namespace winrt::urPDF::implementation
     {
         winrt::urPDF::SettingsPage settingsPage;
 
-        settingsPage.BackRequested([this](auto const&, auto const&)
+        settingsPage.BackRequested([weakThis = get_weak()](auto const&, auto const&)
         {
-            SettingsFrame().Content(nullptr);
-            SettingsOverlay().Visibility(xaml::Visibility::Collapsed);
-            MainWindowUI().IsHitTestVisible(true);
+            if (auto self = weakThis.get())
+            {
+                self->SettingsFrame().Content(nullptr);
+                self->SettingsOverlay().Visibility(xaml::Visibility::Collapsed);
+                self->MainWindowUI().IsHitTestVisible(true);
+            }
         });
 
         auto applySettings = [](auto const&, auto const&)
@@ -1866,12 +1850,24 @@ namespace winrt::urPDF::implementation
 
 
     // ABOUT
-    void winrt::urPDF::implementation::MainWindow::AboutButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    void MainWindow::AboutButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         MainWindowUI().Visibility(xaml::Visibility::Collapsed);
 
         RootFrame().Visibility(xaml::Visibility::Visible);
         RootFrame().Navigate(winrt::xaml_typename<winrt::urPDF::AboutPage>());
+        if (auto aboutPage = RootFrame().Content().try_as<winrt::urPDF::AboutPage>())
+        {
+            aboutPage.BackRequested([weakThis = get_weak()](auto const&, auto const&)
+            {
+                if (auto self = weakThis.get())
+                {
+                    self->RootFrame().Content(nullptr);
+                    self->RootFrame().Visibility(xaml::Visibility::Collapsed);
+                    self->MainWindowUI().Visibility(xaml::Visibility::Visible);
+                }
+            });
+        }
     }
 
 

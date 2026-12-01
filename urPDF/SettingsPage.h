@@ -3,9 +3,6 @@
 // Generated
 #include "SettingsPage.g.h"
 
-// Standard C++
-#include <cstdint>
-
 // Windows SDK / WinRT
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
@@ -24,10 +21,6 @@ namespace winrt::urPDF::implementation
 
         bool m_isInitializing{ true };
 
-        int32_t MyProperty();
-        void MyProperty(int32_t value);
-
-        void ClickHandler(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& /* args */);
         void ThemeSelection_SelectionChanged(foundation::IInspectable const& sender, controls::SelectionChangedEventArgs const& /* e */);
         void TransparencySelection_SelectionChanged(foundation::IInspectable const& sender, controls::SelectionChangedEventArgs const& /* e */);
         void WindowStartupModeSelection_SelectionChanged(foundation::IInspectable const& sender, controls::SelectionChangedEventArgs const&);
