@@ -13,6 +13,7 @@
 #include "Core/PageText.h"
 #include "Pdf/MuPdfRuntime.h"
 #include "PdfPageLayout.h"
+#include "Printing/PrintController.h"
 #include "Settings/AppSettings.h"
 #include "Settings/WindowPlacement.h"
 #include "Startup/WindowCreationOptions.h"
@@ -46,7 +47,6 @@ extern "C" {
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Graphics.h>
 #include <winrt/Windows.Graphics.Imaging.h>
-#include <winrt/Windows.Graphics.Printing.h>
 #include <winrt/Windows.Storage.h>
 #include <winrt/Microsoft.UI.Dispatching.h>
 #include <winrt/Microsoft.UI.Windowing.h>
@@ -57,7 +57,6 @@ extern "C" {
 #include <winrt/Microsoft.UI.Xaml.Input.h>
 #include <winrt/Microsoft.UI.Xaml.Media.h>
 #include <winrt/Microsoft.UI.Xaml.Media.Imaging.h>
-#include <winrt/Microsoft.UI.Xaml.Printing.h>
 
 namespace winrt::urPDF::implementation
 {
@@ -477,9 +476,7 @@ namespace winrt::urPDF::implementation
         bool m_createInitialEmptyTab{ true };
         winrt::event<xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
 
-        xaml::Printing::PrintDocument m_printDocument{ nullptr };
-        winrt::Windows::Graphics::Printing::PrintManager m_printManager{ nullptr };
-        winrt::event_token m_printTaskRequestedToken{};
+        PrintController m_printController;
         bool m_isRendering{ false };
         urpdf::ViewStateGuard m_viewStateGuard;
         bool m_isViewChanging{ false };

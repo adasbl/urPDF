@@ -44,7 +44,6 @@ extern "C" {
 #include <commctrl.h>
 #include <dwmapi.h>
 #include <MemoryBuffer.h>
-#include <printmanagerinterop.h>
 #include <microsoft.ui.xaml.window.h>
 #include <winrt/Windows.Storage.h>
 #include <winrt/Windows.Storage.Pickers.h>
@@ -52,14 +51,12 @@ extern "C" {
 #include <winrt/Windows.ApplicationModel.DataTransfer.h>
 #include <winrt/Windows.ApplicationModel.DataTransfer.DragDrop.h>
 #include <winrt/Windows.Graphics.Imaging.h>
-#include <winrt/Windows.Graphics.Printing.h>
 #include <winrt/Windows.System.Threading.h>
 #include <winrt/Windows.System.h>
 #include <winrt/Microsoft.UI.Xaml.Automation.h>
 #include <winrt/Microsoft.UI.Xaml.Input.h>
 #include <winrt/Microsoft.UI.Xaml.Media.Imaging.h>
 #include <winrt/Microsoft.UI.Dispatching.h>
-#include <winrt/Microsoft.UI.Xaml.Printing.h>
 #include <winrt/Microsoft.UI.Windowing.h>
 #include <winrt/Microsoft.UI.Input.h>
 #include <winrt/Windows.UI.Core.h>
@@ -78,7 +75,6 @@ namespace backdrops   = winrt::Microsoft::UI::Composition::SystemBackdrops;
 
 namespace foundation = winrt::Windows::Foundation;
 namespace graphics   = winrt::Windows::Graphics::Imaging;
-namespace printing   = winrt::Windows::Graphics::Printing;
 namespace storage    = winrt::Windows::Storage;
 namespace pickers    = winrt::Windows::Storage::Pickers;
 
@@ -814,13 +810,7 @@ namespace winrt::urPDF::implementation
         CancelPendingViewStateSave();
         try { DetachDpiObserver(); } catch (...) {}
         try { CancelPendingZoomRender(); } catch (...) {}
-        m_printDocument = nullptr;
-        if (m_printManager && m_printTaskRequestedToken)
-        {
-            try { m_printManager.PrintTaskRequested(m_printTaskRequestedToken); } catch (...) {}
-            m_printTaskRequestedToken = {};
-        }
-        m_printManager = nullptr;
+        m_printController.Shutdown();
         m_pageBitmapCache = PageBitmapCache{ 256ull * 1024ull * 1024ull };
     }
 
@@ -6519,124 +6509,33 @@ namespace winrt::urPDF::implementation
     }
 
     // PRINT
-    winrt::fire_and_forget MainWindow::PrintButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e)
+    winrt::fire_and_forget MainWindow::PrintButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
+        auto strongThis = get_strong();
         auto currentTab = MainTabView().SelectedItem().try_as<controls::TabViewItem>();
-        if (!currentTab || m_openedTabs.find(currentTab) == m_openedTabs.end())
+        auto tabEntry = currentTab ? m_openedTabs.find(currentTab) : m_openedTabs.end();
+        if (tabEntry == m_openedTabs.end())
         {
             co_return;
         }
-        auto pdfInfo = m_openedTabs[currentTab];
+        auto pdfInfo = tabEntry->second;
 
-        auto printPages = std::make_shared<std::vector<imaging::WriteableBitmap>>();
-        printPages->reserve(pdfInfo->m_renderedPages.size());
+        PrintJobInput input;
+        this->try_as<::IWindowNative>()->get_WindowHandle(&input.hwnd);
+        input.documentTitle = pdfInfo->m_fileName;
+        input.pageBitmaps.reserve(pdfInfo->m_renderedPages.size());
         for (auto const& slot : pdfInfo->m_renderedPages)
         {
-            printPages->push_back(slot.bitmap && slot.state == PageRenderState::ready ? slot.bitmap->source : nullptr);
+            input.pageBitmaps.push_back(slot.bitmap && slot.state == PageRenderState::ready ? slot.bitmap->source : nullptr);
         }
-        auto cancelled = m_workCancelled;
-        HWND hwnd;
-        this->try_as<::IWindowNative>()->get_WindowHandle(&hwnd);
-
-        auto printInterop = winrt::get_activation_factory<printing::PrintManager, IPrintManagerInterop>();
-        printing::PrintManager printManager{ nullptr };
-        winrt::check_hresult(printInterop->GetForWindow(hwnd, winrt::guid_of<decltype(printManager)>(), winrt::put_abi(printManager)));
-
-        m_printDocument = xaml::Printing::PrintDocument();
-        auto printDocumentSource = m_printDocument.DocumentSource();
-
-        auto printSize = std::make_shared<foundation::Size>(0.0f, 0.0f);
-
-        m_printDocument.Paginate([printPages, cancelled, printSize](auto const& sender, xaml::Printing::PaginateEventArgs const& args)
-            {
-                if (cancelled->load(std::memory_order_acquire)) { return; }
-                auto senderDoc = sender.template as<xaml::Printing::PrintDocument>();
-
-                auto pageDesc = args.PrintTaskOptions().GetPageDescription(1);
-                printSize->Width = pageDesc.ImageableRect.Width;
-                printSize->Height = pageDesc.ImageableRect.Height;
-
-                senderDoc.SetPreviewPageCount(static_cast<int>(printPages->size()), xaml::Printing::PreviewPageCountType::Final);
-            });
-
-        m_printDocument.GetPreviewPage([printPages, cancelled, printSize](auto const& sender, xaml::Printing::GetPreviewPageEventArgs const& args)
-            {
-                if (cancelled->load(std::memory_order_acquire)) { return; }
-                auto senderDoc = sender.template as<xaml::Printing::PrintDocument>();
-                if (args.PageNumber() > 0 && static_cast<std::size_t>(args.PageNumber()) <= printPages->size())
-                {
-                    controls::Grid pageContainer;
-                    pageContainer.Width(printSize->Width);
-                    pageContainer.Height(printSize->Height);
-
-                    controls::Image pageImage;
-                    auto const& bitmap = (*printPages)[args.PageNumber() - 1];
-                    if (bitmap)
-                    {
-                        pageImage.Source(bitmap);
-                    }
-                    pageImage.Stretch(media::Stretch::Uniform);
-                    pageImage.HorizontalAlignment(xaml::HorizontalAlignment::Center);
-                    pageImage.VerticalAlignment(xaml::VerticalAlignment::Center);
-
-                    pageContainer.Children().Append(pageImage);
-
-                    senderDoc.SetPreviewPage(args.PageNumber(), pageContainer);
-                }
-            });
-
-        m_printDocument.AddPages([printPages, cancelled, printSize](auto const& sender, xaml::Printing::AddPagesEventArgs const&)
-            {
-                if (cancelled->load(std::memory_order_acquire)) { return; }
-                auto senderDoc = sender.template as<xaml::Printing::PrintDocument>();
-                for (std::size_t i = 0; i < printPages->size(); ++i)
-                {
-                    controls::Grid pageContainer;
-                    pageContainer.Width(printSize->Width);
-                    pageContainer.Height(printSize->Height);
-
-                    controls::Image pageImage;
-                    auto const& bitmap = (*printPages)[i];
-                    if (bitmap)
-                    {
-                        pageImage.Source(bitmap);
-                    }
-                    pageImage.Stretch(media::Stretch::Uniform);
-                    pageImage.HorizontalAlignment(xaml::HorizontalAlignment::Center);
-                    pageImage.VerticalAlignment(xaml::VerticalAlignment::Center);
-
-                    pageContainer.Children().Append(pageImage);
-
-                    senderDoc.AddPage(pageContainer);
-                }
-                senderDoc.AddPagesComplete();
-            });
-
-        if (m_printManager && m_printTaskRequestedToken)
-        {
-            m_printManager.PrintTaskRequested(m_printTaskRequestedToken);
-        }
-
-        m_printManager = printManager;
-        m_printTaskRequestedToken = printManager.PrintTaskRequested([printDocumentSource, fileName = pdfInfo->m_fileName](
-            printing::PrintManager const&,
-            printing::PrintTaskRequestedEventArgs const& args)
-            {
-                auto deferral = args.Request().GetDeferral();
-                args.Request().CreatePrintTask(fileName, [printDocumentSource](printing::PrintTaskSourceRequestedArgs const& sourceArgs)
-                    {
-                        sourceArgs.SetSource(printDocumentSource);
-                    });
-                deferral.Complete();
-            });
 
         pdfInfo.reset();
         try
         {
-            foundation::IAsyncOperation<bool> showPrintUIOp{ nullptr };
-            winrt::check_hresult(printInterop->ShowPrintUIForWindowAsync(hwnd, winrt::guid_of<decltype(showPrintUIOp)>(), winrt::put_abi(showPrintUIOp)));
-
-            co_await showPrintUIOp;
+            if (auto showPrintUIOp = m_printController.StartPrintUi(std::move(input), m_workCancelled))
+            {
+                co_await showPrintUIOp;
+            }
         }
         catch (winrt::hresult_error const&)
         {

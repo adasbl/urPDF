@@ -211,6 +211,7 @@
     </ClInclude>
     <ClInclude Include="Startup\CommandLine.h" />
     <ClInclude Include="Settings\SettingsStore.h" />
+    <ClInclude Include="Printing\PrintController.h" />
   </ItemGroup>
   <ItemGroup>
     <ApplicationDefinition Include="App.xaml" />
@@ -294,6 +295,7 @@
     </ClCompile>
     <ClCompile Include="Startup\CommandLine.cpp" />
     <ClCompile Include="Settings\SettingsStore.cpp" />
+    <ClCompile Include="Printing\PrintController.cpp" />
   </ItemGroup>
   <ItemGroup>
     <Midl Include="AboutPage.idl">

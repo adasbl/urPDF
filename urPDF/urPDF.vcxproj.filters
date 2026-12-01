@@ -98,6 +98,9 @@
     <ClCompile Include="Pdf\MuPdfRuntime.cpp">
       <Filter>Pdf</Filter>
     </ClCompile>
+    <ClCompile Include="Printing\PrintController.cpp">
+      <Filter>Printing</Filter>
+    </ClCompile>
     <ClCompile Include="Startup\ActivationArguments.cpp">
       <Filter>Startup</Filter>
     </ClCompile>
@@ -183,6 +186,9 @@
     </ClInclude>
     <ClInclude Include="Pdf\MuPdfRuntime.h">
       <Filter>Pdf</Filter>
+    </ClInclude>
+    <ClInclude Include="Printing\PrintController.h">
+      <Filter>Printing</Filter>
     </ClInclude>
     <ClInclude Include="Startup\ActivationArguments.h">
       <Filter>Startup</Filter>
