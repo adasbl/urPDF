@@ -1,6 +1,6 @@
 #include "CppUnitTest.h"
 #include "../urPDF/PageLinks.h"
-#include "../urPDF/DocumentOperation.h"
+#include "../urPDF/BackgroundWork.h"
 
 #include <future>
 #include <limits>

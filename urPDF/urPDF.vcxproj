@@ -175,6 +175,7 @@
     <ClInclude Include="MuPdfRuntime.h" />
     <ClInclude Include="WindowCreationOptions.h" />
     <ClInclude Include="pch.h" />
+    <ClInclude Include="Core\PageBitmapCacheKey.h" />
     <ClInclude Include="PdfRenderScale.h" />
     <ClInclude Include="DocumentViewState.h" />
     <ClInclude Include="PageLayoutGeometry.h" />
@@ -192,7 +193,6 @@
     <ClInclude Include="TextSelectionLayer.h">
       <DependentUpon>TextSelectionLayer.idl</DependentUpon>
     </ClInclude>
-    <ClInclude Include="DocumentOperation.h" />
     <ClInclude Include="BackgroundWork.h" />
     <ClInclude Include="App.xaml.h">
       <DependentUpon>App.xaml</DependentUpon>

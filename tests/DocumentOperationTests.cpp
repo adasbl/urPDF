@@ -1,5 +1,5 @@
 #include "CppUnitTest.h"
-#include "../urPDF/DocumentOperation.h"
+#include "../urPDF/BackgroundWork.h"
 
 #include <chrono>
 #include <future>

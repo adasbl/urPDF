@@ -86,13 +86,13 @@
     <ClCompile Include="..\urPDF\PageLayoutGeometry.cpp" />
     <ClCompile Include="..\urPDF\PageCoordinateGeometry.cpp" />
     <ClCompile Include="..\urPDF\PageCoordinateMapping.cpp" />
+    <ClInclude Include="..\urPDF\Core\PageBitmapCacheKey.h" />
     <ClInclude Include="..\urPDF\PdfRenderScale.h" />
     <ClInclude Include="..\urPDF\DocumentViewState.h" />
     <ClInclude Include="..\urPDF\PageLayoutGeometry.h" />
     <ClInclude Include="..\urPDF\PageCoordinateGeometry.h" />
     <ClInclude Include="..\urPDF\PageCoordinateMapping.h" />
     <ClInclude Include="..\urPDF\PageOverlayState.h" />
-    <ClInclude Include="..\urPDF\DocumentOperation.h" />
     <ClInclude Include="..\urPDF\BackgroundWork.h" />
     <ClInclude Include="..\urPDF\AppSettings.h" />
     <ClInclude Include="..\urPDF\DefaultPdfViewer.h" />

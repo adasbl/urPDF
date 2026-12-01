@@ -2,7 +2,7 @@
 
 // Corresponding
 #include "MainWindow.xaml.h"
-#include "DocumentOperation.h"
+#include "BackgroundWork.h"
 #include "MuPdfDocument.h"
 #include "ExternalUriPolicy.h"
 #include "LinkHitArea.h"

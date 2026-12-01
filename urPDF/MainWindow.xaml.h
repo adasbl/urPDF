@@ -12,8 +12,8 @@
 #include "PageLinks.h"
 #include "PageSearch.h"
 #include "PageText.h"
+#include "Core/PageBitmapCacheKey.h"
 #include "PdfPageLayout.h"
-#include "PdfRenderScale.h"
 #include "WindowCreationOptions.h"
 #include "WindowPlacement.h"
 

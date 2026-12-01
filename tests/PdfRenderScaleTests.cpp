@@ -1,4 +1,5 @@
 #include "CppUnitTest.h"
+#include "../urPDF/Core/PageBitmapCacheKey.h"
 #include "../urPDF/PdfRenderScale.h"
 
 #include <limits>
