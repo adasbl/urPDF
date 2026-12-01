@@ -1,7 +1,7 @@
 #pragma once
 
 #include "App.xaml.g.h"
-#include "WindowCreationOptions.h"
+#include "Startup/WindowCreationOptions.h"
 #include <winrt/Microsoft.UI.h>
 
 #include <cstdint>

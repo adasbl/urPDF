@@ -1,10 +1,10 @@
 #include "pch.h"
 #include "App.xaml.h"
 #include "MainWindow.xaml.h"
-#include "ActivationArguments.h"
-#include "AppSettings.h"
-#include "CommandLine.h"
-#include "MuPdfRuntime.h"
+#include "Startup/ActivationArguments.h"
+#include "Settings/AppSettings.h"
+#include "Startup/CommandLine.h"
+#include "Pdf/MuPdfRuntime.h"
 
 #include <cstdlib>
 #include <algorithm>

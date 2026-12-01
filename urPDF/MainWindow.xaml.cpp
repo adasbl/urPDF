@@ -2,9 +2,9 @@
 
 // Corresponding
 #include "MainWindow.xaml.h"
-#include "BackgroundWork.h"
-#include "MuPdfDocument.h"
-#include "ExternalUriPolicy.h"
+#include "Core/BackgroundWork.h"
+#include "Pdf/MuPdfDocument.h"
+#include "Core/ExternalUriPolicy.h"
 #include "LinkHitArea.h"
 #include "TextSelectionLayer.h"
 #if __has_include("MainWindow.g.cpp")
@@ -12,11 +12,11 @@
 #endif
 
 // Project
-#include "AppSettings.h"
-#include "DefaultPdfViewer.h"
-#include "WindowPlacement.h"
+#include "Settings/AppSettings.h"
+#include "Settings/DefaultPdfViewer.h"
+#include "Settings/WindowPlacement.h"
 #include "App.xaml.h"
-#include "PdfRenderScale.h"
+#include "Core/PdfRenderScale.h"
 #include "SettingsPage.h"
 #include "AboutPage.h"
 

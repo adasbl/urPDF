@@ -9,8 +9,8 @@
 #endif
 
 // Project
-#include "AppSettings.h"
-#include "DefaultPdfViewer.h"
+#include "Settings/AppSettings.h"
+#include "Settings/DefaultPdfViewer.h"
 
 // Standard C++
 #include <cstdint>

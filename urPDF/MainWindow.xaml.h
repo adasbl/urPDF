@@ -4,18 +4,18 @@
 #include "MainWindow.g.h"
 
 // Project
-#include "AppSettings.h"
-#include "DocumentViewState.h"
-#include "MuPdfRuntime.h"
-#include "PageCoordinateMapping.h"
-#include "PageOverlayState.h"
-#include "PageLinks.h"
-#include "PageSearch.h"
-#include "PageText.h"
+#include "Core/DocumentViewState.h"
 #include "Core/PageBitmapCacheKey.h"
+#include "Core/PageCoordinateMapping.h"
+#include "Core/PageLinks.h"
+#include "Core/PageOverlayState.h"
+#include "Core/PageSearch.h"
+#include "Core/PageText.h"
+#include "Pdf/MuPdfRuntime.h"
 #include "PdfPageLayout.h"
-#include "WindowCreationOptions.h"
-#include "WindowPlacement.h"
+#include "Settings/AppSettings.h"
+#include "Settings/WindowPlacement.h"
+#include "Startup/WindowCreationOptions.h"
 
 // External libraries
 extern "C" {

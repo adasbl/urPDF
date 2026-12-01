@@ -1,5 +1,5 @@
 #include "MuPdfDocument.h"
-#include "ExternalUriPolicy.h"
+#include "Core/ExternalUriPolicy.h"
 
 #include <mupdf/pdf.h>
 

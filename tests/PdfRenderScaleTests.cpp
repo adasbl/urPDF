@@ -1,6 +1,6 @@
 #include "CppUnitTest.h"
-#include "../urPDF/Core/PageBitmapCacheKey.h"
-#include "../urPDF/PdfRenderScale.h"
+#include "Core/PageBitmapCacheKey.h"
+#include "Core/PdfRenderScale.h"
 
 #include <limits>
 #include <unordered_map>

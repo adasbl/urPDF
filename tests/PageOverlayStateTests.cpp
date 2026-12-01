@@ -1,5 +1,5 @@
 #include "CppUnitTest.h"
-#include "../urPDF/PageOverlayState.h"
+#include "Core/PageOverlayState.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 

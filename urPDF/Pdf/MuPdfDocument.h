@@ -1,8 +1,8 @@
 #pragma once
 
-#include "PageLinks.h"
-#include "PageSearch.h"
-#include "PageText.h"
+#include "Core/PageLinks.h"
+#include "Core/PageSearch.h"
+#include "Core/PageText.h"
 
 extern "C" {
 #include <mupdf/fitz.h>

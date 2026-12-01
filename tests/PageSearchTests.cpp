@@ -1,6 +1,6 @@
 #include "CppUnitTest.h"
-#include "../urPDF/PageLayoutGeometry.h"
-#include "../urPDF/PageSearch.h"
+#include "Core/PageLayoutGeometry.h"
+#include "Core/PageSearch.h"
 
 #include <array>
 #include <limits>

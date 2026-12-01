@@ -4,67 +4,195 @@
     <ApplicationDefinition Include="App.xaml" />
   </ItemGroup>
   <ItemGroup>
-    <Page Include="MainWindow.xaml" />
-    <Page Include="SettingsPage.xaml" />
-    <Page Include="AboutPage.xaml" />
+    <Page Include="MainWindow.xaml">
+      <Filter>UI\Windows</Filter>
+    </Page>
+    <Page Include="SettingsPage.xaml">
+      <Filter>UI\Pages</Filter>
+    </Page>
+    <Page Include="AboutPage.xaml">
+      <Filter>UI\Pages</Filter>
+    </Page>
   </ItemGroup>
   <ItemGroup>
-    <Midl Include="MainWindow.idl" />
-    <Midl Include="PdfPageLayout.idl" />
-    <Midl Include="LinkHitArea.idl" />
-    <Midl Include="TextSelectionLayer.idl" />
+    <Midl Include="MainWindow.idl">
+      <Filter>UI\Windows</Filter>
+    </Midl>
+    <Midl Include="AboutPage.idl">
+      <Filter>UI\Pages</Filter>
+    </Midl>
+    <Midl Include="SettingsPage.idl">
+      <Filter>UI\Pages</Filter>
+    </Midl>
+    <Midl Include="PdfPageLayout.idl">
+      <Filter>UI\Controls</Filter>
+    </Midl>
+    <Midl Include="LinkHitArea.idl">
+      <Filter>UI\Controls</Filter>
+    </Midl>
+    <Midl Include="TextSelectionLayer.idl">
+      <Filter>UI\Controls</Filter>
+    </Midl>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="pch.cpp" />
     <ClCompile Include="$(GeneratedFilesDir)module.g.cpp" />
-    <ClCompile Include="PdfPageLayout.cpp" />
-    <ClCompile Include="ActivationArguments.cpp" />
-    <ClCompile Include="AppSettings.cpp" />
-    <ClCompile Include="DefaultPdfViewer.cpp" />
-    <ClCompile Include="MuPdfDocument.cpp" />
-    <ClCompile Include="ExternalUriPolicy.cpp" />
-    <ClCompile Include="PageLinks.cpp" />
-    <ClCompile Include="PageImages.cpp" />
-    <ClCompile Include="PageSearch.cpp" />
-    <ClCompile Include="PageText.cpp" />
-    <ClCompile Include="LinkHitArea.cpp" />
-    <ClCompile Include="TextSelectionLayer.cpp" />
-    <ClCompile Include="MuPdfRuntime.cpp" />
-    <ClCompile Include="DocumentViewState.cpp" />
-    <ClCompile Include="PageLayoutGeometry.cpp" />
-    <ClCompile Include="PageCoordinateGeometry.cpp" />
-    <ClCompile Include="PageCoordinateMapping.cpp" />
-    <ClCompile Include="SettingsStore.cpp" />
-    <ClCompile Include="CommandLine.cpp" />
+    <ClCompile Include="App.xaml.cpp" />
+    <ClCompile Include="MainWindow.xaml.cpp">
+      <Filter>UI\Windows</Filter>
+    </ClCompile>
+    <ClCompile Include="AboutPage.cpp">
+      <Filter>UI\Pages</Filter>
+    </ClCompile>
+    <ClCompile Include="SettingsPage.cpp">
+      <Filter>UI\Pages</Filter>
+    </ClCompile>
+    <ClCompile Include="PdfPageLayout.cpp">
+      <Filter>UI\Controls</Filter>
+    </ClCompile>
+    <ClCompile Include="LinkHitArea.cpp">
+      <Filter>UI\Controls</Filter>
+    </ClCompile>
+    <ClCompile Include="TextSelectionLayer.cpp">
+      <Filter>UI\Controls</Filter>
+    </ClCompile>
+    <ClCompile Include="Core\DocumentViewState.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
+    <ClCompile Include="Core\ExternalUriPolicy.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
+    <ClCompile Include="Core\PageCoordinateGeometry.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
+    <ClCompile Include="Core\PageCoordinateMapping.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
+    <ClCompile Include="Core\PageImages.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
+    <ClCompile Include="Core\PageLayoutGeometry.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
+    <ClCompile Include="Core\PageLinks.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
+    <ClCompile Include="Core\PageSearch.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
+    <ClCompile Include="Core\PageText.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
+    <ClCompile Include="Settings\AppSettings.cpp">
+      <Filter>Settings</Filter>
+    </ClCompile>
+    <ClCompile Include="Settings\DefaultPdfViewer.cpp">
+      <Filter>Settings</Filter>
+    </ClCompile>
+    <ClCompile Include="Settings\SettingsStore.cpp">
+      <Filter>Settings</Filter>
+    </ClCompile>
+    <ClCompile Include="Pdf\MuPdfDocument.cpp">
+      <Filter>Pdf</Filter>
+    </ClCompile>
+    <ClCompile Include="Pdf\MuPdfRuntime.cpp">
+      <Filter>Pdf</Filter>
+    </ClCompile>
+    <ClCompile Include="Startup\ActivationArguments.cpp">
+      <Filter>Startup</Filter>
+    </ClCompile>
+    <ClCompile Include="Startup\CommandLine.cpp">
+      <Filter>Startup</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h" />
-    <ClInclude Include="Core\PageBitmapCacheKey.h" />
-    <ClInclude Include="PdfRenderScale.h" />
-    <ClInclude Include="DocumentViewState.h" />
-    <ClInclude Include="PageLayoutGeometry.h" />
-    <ClInclude Include="PageCoordinateGeometry.h" />
-    <ClInclude Include="PageCoordinateMapping.h" />
-    <ClInclude Include="PageOverlayState.h" />
-    <ClInclude Include="BackgroundWork.h" />
     <ClInclude Include="resource.h" />
-    <ClInclude Include="PdfPageLayout.h" />
-    <ClInclude Include="ActivationArguments.h" />
-    <ClInclude Include="AppSettings.h" />
-    <ClInclude Include="DefaultPdfViewer.h" />
-    <ClInclude Include="WindowPlacement.h" />
-    <ClInclude Include="MuPdfDocument.h" />
-    <ClInclude Include="ExternalUriPolicy.h" />
-    <ClInclude Include="PageLinks.h" />
-    <ClInclude Include="PageImages.h" />
-    <ClInclude Include="PageSearch.h" />
-    <ClInclude Include="PageText.h" />
-    <ClInclude Include="LinkHitArea.h" />
-    <ClInclude Include="TextSelectionLayer.h" />
-    <ClInclude Include="MuPdfRuntime.h" />
-    <ClInclude Include="WindowCreationOptions.h" />
-    <ClInclude Include="SettingsStore.h" />
-    <ClInclude Include="CommandLine.h" />
+    <ClInclude Include="App.xaml.h" />
+    <ClInclude Include="MainWindow.xaml.h">
+      <Filter>UI\Windows</Filter>
+    </ClInclude>
+    <ClInclude Include="AboutPage.h">
+      <Filter>UI\Pages</Filter>
+    </ClInclude>
+    <ClInclude Include="SettingsPage.h">
+      <Filter>UI\Pages</Filter>
+    </ClInclude>
+    <ClInclude Include="PdfPageLayout.h">
+      <Filter>UI\Controls</Filter>
+    </ClInclude>
+    <ClInclude Include="LinkHitArea.h">
+      <Filter>UI\Controls</Filter>
+    </ClInclude>
+    <ClInclude Include="TextSelectionLayer.h">
+      <Filter>UI\Controls</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\BackgroundWork.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\DocumentViewState.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\ExternalUriPolicy.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\PageBitmapCacheKey.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\PageCoordinateGeometry.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\PageCoordinateMapping.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\PageImages.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\PageLayoutGeometry.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\PageLinks.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\PageOverlayState.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\PageSearch.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\PageText.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\PdfRenderScale.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Settings\AppSettings.h">
+      <Filter>Settings</Filter>
+    </ClInclude>
+    <ClInclude Include="Settings\DefaultPdfViewer.h">
+      <Filter>Settings</Filter>
+    </ClInclude>
+    <ClInclude Include="Settings\SettingsStore.h">
+      <Filter>Settings</Filter>
+    </ClInclude>
+    <ClInclude Include="Settings\WindowPlacement.h">
+      <Filter>Settings</Filter>
+    </ClInclude>
+    <ClInclude Include="Pdf\MuPdfDocument.h">
+      <Filter>Pdf</Filter>
+    </ClInclude>
+    <ClInclude Include="Pdf\MuPdfRuntime.h">
+      <Filter>Pdf</Filter>
+    </ClInclude>
+    <ClInclude Include="Startup\ActivationArguments.h">
+      <Filter>Startup</Filter>
+    </ClInclude>
+    <ClInclude Include="Startup\CommandLine.h">
+      <Filter>Startup</Filter>
+    </ClInclude>
+    <ClInclude Include="Startup\WindowCreationOptions.h">
+      <Filter>Startup</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <Image Include="Assets\Wide310x150Logo.scale-200.png">
@@ -239,6 +367,42 @@
   <ItemGroup>
     <Filter Include="Assets">
       <UniqueIdentifier>{df28e78d-0fc5-45d7-a109-82f177591af5}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="UI">
+      <UniqueIdentifier>{6f909658-90b5-4f3b-8a89-1b21f02df101}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="UI\Windows">
+      <UniqueIdentifier>{6f909658-90b5-4f3b-8a89-1b21f02df102}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="UI\Pages">
+      <UniqueIdentifier>{6f909658-90b5-4f3b-8a89-1b21f02df103}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="UI\Controls">
+      <UniqueIdentifier>{6f909658-90b5-4f3b-8a89-1b21f02df104}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core">
+      <UniqueIdentifier>{6f909658-90b5-4f3b-8a89-1b21f02df105}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Settings">
+      <UniqueIdentifier>{6f909658-90b5-4f3b-8a89-1b21f02df106}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Pdf">
+      <UniqueIdentifier>{6f909658-90b5-4f3b-8a89-1b21f02df107}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Rendering">
+      <UniqueIdentifier>{6f909658-90b5-4f3b-8a89-1b21f02df108}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Printing">
+      <UniqueIdentifier>{6f909658-90b5-4f3b-8a89-1b21f02df109}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Controllers">
+      <UniqueIdentifier>{6f909658-90b5-4f3b-8a89-1b21f02df10a}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Startup">
+      <UniqueIdentifier>{6f909658-90b5-4f3b-8a89-1b21f02df10b}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Styles">
+      <UniqueIdentifier>{6f909658-90b5-4f3b-8a89-1b21f02df10c}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>

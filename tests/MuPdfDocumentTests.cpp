@@ -1,7 +1,7 @@
 #include "CppUnitTest.h"
-#include "../urPDF/BackgroundWork.h"
-#include "../urPDF/MuPdfDocument.h"
-#include "../urPDF/MuPdfRuntime.h"
+#include "Core/BackgroundWork.h"
+#include "Pdf/MuPdfDocument.h"
+#include "Pdf/MuPdfRuntime.h"
 
 #include <atomic>
 #include <cstdint>

@@ -1,5 +1,5 @@
 #include "CppUnitTest.h"
-#include "../urPDF/PageCoordinateMapping.h"
+#include "Core/PageCoordinateMapping.h"
 
 #include <array>
 #include <limits>

@@ -1,5 +1,5 @@
 #include "CppUnitTest.h"
-#include "../urPDF/DefaultPdfViewer.h"
+#include "Settings/DefaultPdfViewer.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
