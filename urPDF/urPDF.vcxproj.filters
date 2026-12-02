@@ -101,6 +101,9 @@
     <ClCompile Include="Printing\PrintController.cpp">
       <Filter>Printing</Filter>
     </ClCompile>
+    <ClCompile Include="Rendering\PageBitmapCache.cpp">
+      <Filter>Rendering</Filter>
+    </ClCompile>
     <ClCompile Include="Startup\ActivationArguments.cpp">
       <Filter>Startup</Filter>
     </ClCompile>
@@ -189,6 +192,9 @@
     </ClInclude>
     <ClInclude Include="Printing\PrintController.h">
       <Filter>Printing</Filter>
+    </ClInclude>
+    <ClInclude Include="Rendering\PageBitmapCache.h">
+      <Filter>Rendering</Filter>
     </ClInclude>
     <ClInclude Include="Rendering\PageRenderTypes.h">
       <Filter>Rendering</Filter>

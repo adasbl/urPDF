@@ -212,6 +212,7 @@
     <ClInclude Include="Startup\CommandLine.h" />
     <ClInclude Include="Settings\SettingsStore.h" />
     <ClInclude Include="Printing\PrintController.h" />
+    <ClInclude Include="Rendering\PageBitmapCache.h" />
     <ClInclude Include="Rendering\PageRenderTypes.h" />
   </ItemGroup>
   <ItemGroup>
@@ -297,6 +298,7 @@
     <ClCompile Include="Startup\CommandLine.cpp" />
     <ClCompile Include="Settings\SettingsStore.cpp" />
     <ClCompile Include="Printing\PrintController.cpp" />
+    <ClCompile Include="Rendering\PageBitmapCache.cpp" />
   </ItemGroup>
   <ItemGroup>
     <Midl Include="AboutPage.idl">
