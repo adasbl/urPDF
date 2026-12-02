@@ -132,6 +132,7 @@ namespace winrt::urPDF::implementation
         bool bookView{ false };
     };
 
+    class DefaultViewerPromptController;
 
     struct MainWindow : MainWindowT<MainWindow>
     {
@@ -237,10 +238,6 @@ namespace winrt::urPDF::implementation
         void OpenPdfFileAsync(PendingDocumentOpen request);
         winrt::fire_and_forget OpenPdfPathAsync(PendingDocumentOpen request);
         winrt::fire_and_forget ShowOpenErrorAsync(winrt::hstring message);
-        void ScheduleDefaultPdfViewerPrompt();
-        void MaybeShowDefaultPdfViewerPrompt();
-        void DismissDefaultPdfViewerPrompt();
-        void RefreshDefaultPdfViewerUi();
         controls::ContentDialog m_openErrorDialog{ nullptr };
         std::list<winrt::hstring> m_openErrorMessages;
 
@@ -260,6 +257,7 @@ namespace winrt::urPDF::implementation
         winrt::event<xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
 
         PrintController m_printController;
+        std::unique_ptr<DefaultViewerPromptController> m_defaultViewerPromptController;
         bool m_isRendering{ false };
         urpdf::ViewStateGuard m_viewStateGuard;
         bool m_isViewChanging{ false };

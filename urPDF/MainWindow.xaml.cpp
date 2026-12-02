@@ -12,10 +12,10 @@
 #endif
 
 // Project
+#include "Controllers/DefaultViewerPromptController.h"
 #include "Rendering/MuPdfWorkQueue.h"
 #include "Rendering/PdfPageRasterizer.h"
 #include "Settings/AppSettings.h"
-#include "Settings/DefaultPdfViewer.h"
 #include "Settings/WindowPlacement.h"
 #include "App.xaml.h"
 #include "Core/PdfRenderScale.h"
@@ -629,6 +629,7 @@ namespace winrt::urPDF::implementation
         CancelPendingViewStateSave();
         try { DetachDpiObserver(); } catch (...) {}
         try { CancelPendingZoomRender(); } catch (...) {}
+        if (m_defaultViewerPromptController) { m_defaultViewerPromptController->Shutdown(); }
         m_printController.Shutdown();
         m_pageBitmapCache = PageBitmapCache{ 256ull * 1024ull * 1024ull };
     }
@@ -644,6 +645,20 @@ namespace winrt::urPDF::implementation
     {
         if (options.file || !options.filePath.empty()) { m_pendingOpens.push_back({ options }); }
         InitializeComponent();
+
+        m_defaultViewerPromptController = std::make_unique<DefaultViewerPromptController>(
+            DefaultViewerPromptController::Host{
+                .dispatcher = DispatcherQueue(),
+                .prompt = DefaultPdfViewerPrompt(),
+                .dontAskAgainCheckBox = DefaultPdfViewerDontAskAgainCheckBox(),
+                .solidBackground = DefaultPdfViewerPromptSolidBackground(),
+                .settingsOverlay = SettingsOverlay(),
+                .settingsFrame = SettingsFrame(),
+                .isClosed = [this] { return m_isClosed; },
+                .isPresentationPending = [this] { return m_presentationPending; },
+                .tryClaimPrompt = [] { return xaml::Application::Current().as<App>()->TryClaimDefaultPdfViewerPrompt(); },
+                .applySettingsToWindows = [] { xaml::Application::Current().as<App>()->ApplySettingsToWindows(); }
+            });
 
         m_zoomRenderTimer = DispatcherQueue().CreateTimer();
         m_zoomRenderTimer.IsRepeating(false);
@@ -791,7 +806,7 @@ namespace winrt::urPDF::implementation
                 return;
             }
             xaml::Application::Current().as<App>()->WindowActivated(*self);
-            self->RefreshDefaultPdfViewerUi();
+            self->m_defaultViewerPromptController->RefreshUi();
         });
 
         AppWindow().SetIcon((ExecutableDirectory() / L"Assets" / L"logo.ico").wstring());
@@ -1407,9 +1422,9 @@ namespace winrt::urPDF::implementation
                 if (session) { ClearPageImageSelection(session); }
             }
         }
-        if (!settings.askToSetAsDefaultPdfViewer)
+        if (!settings.askToSetAsDefaultPdfViewer && m_defaultViewerPromptController)
         {
-            DefaultPdfViewerPrompt().Visibility(xaml::Visibility::Collapsed);
+            m_defaultViewerPromptController->HidePrompt();
         }
         if (auto page = SettingsFrame().Content().try_as<winrt::urPDF::SettingsPage>())
         {
@@ -1431,33 +1446,31 @@ namespace winrt::urPDF::implementation
 
     void MainWindow::ApplyBackdrop(winrt::hstring const& transparencyValue)
     {
+        bool useSolidBackground = true;
         if (transparencyValue == L"Mica")
         {
             auto mica = media::MicaBackdrop();
             mica.Kind(backdrops::MicaKind::Base);
             this->SystemBackdrop(mica);
-            SolidBackgroundLayer().Visibility(xaml::Visibility::Collapsed);
-            DefaultPdfViewerPromptSolidBackground().Visibility(xaml::Visibility::Collapsed);
+            useSolidBackground = false;
         }
         else if (transparencyValue == L"MicaAlt")
         {
             media::MicaBackdrop backdrop;
             backdrop.Kind(backdrops::MicaKind::BaseAlt);
             SystemBackdrop(backdrop);
-            SolidBackgroundLayer().Visibility(xaml::Visibility::Collapsed);
-            DefaultPdfViewerPromptSolidBackground().Visibility(xaml::Visibility::Collapsed);
-        }
-        else if (transparencyValue == L"None")
-        {
-            this->SystemBackdrop(nullptr);
-            SolidBackgroundLayer().Visibility(xaml::Visibility::Visible);
-            DefaultPdfViewerPromptSolidBackground().Visibility(xaml::Visibility::Visible);
+            useSolidBackground = false;
         }
         else
         {
             this->SystemBackdrop(nullptr);
-            SolidBackgroundLayer().Visibility(xaml::Visibility::Visible);
-            DefaultPdfViewerPromptSolidBackground().Visibility(xaml::Visibility::Visible);
+            useSolidBackground = true;
+        }
+
+        SolidBackgroundLayer().Visibility(useSolidBackground ? xaml::Visibility::Visible : xaml::Visibility::Collapsed);
+        if (m_defaultViewerPromptController)
+        {
+            m_defaultViewerPromptController->SetUseSolidBackground(useSolidBackground);
         }
     }
 
@@ -1646,7 +1659,7 @@ namespace winrt::urPDF::implementation
 
         m_isTabViewLoaded = true;
         ProcessPendingOpens();
-        ScheduleDefaultPdfViewerPrompt();
+        m_defaultViewerPromptController->SchedulePrompt();
     }
 
     void MainWindow::TabView_AddButtonClick(foundation::IInspectable const&, foundation::IInspectable const&)
@@ -2310,89 +2323,18 @@ namespace winrt::urPDF::implementation
         m_openErrorMessages.clear();
     }
 
-    void MainWindow::RefreshDefaultPdfViewerUi()
-    {
-        if (m_isClosed) { return; }
-
-        if (SettingsOverlay().Visibility() == xaml::Visibility::Visible)
-        {
-            if (auto page = SettingsFrame().Content().try_as<winrt::urPDF::SettingsPage>())
-            {
-                winrt::get_self<SettingsPage>(page)->RefreshDefaultPdfViewerStatus();
-            }
-        }
-
-        if (DefaultPdfViewerPrompt().Visibility() == xaml::Visibility::Visible
-            && urpdf::QueryDefaultPdfViewerStatus() == urpdf::DefaultPdfViewerStatus::Default)
-        {
-            DefaultPdfViewerPrompt().Visibility(xaml::Visibility::Collapsed);
-        }
-    }
-
-    void MainWindow::ScheduleDefaultPdfViewerPrompt()
-    {
-        if (m_isClosed || m_presentationPending) { return; }
-
-        auto dispatcher = DispatcherQueue();
-        if (!dispatcher) { return; }
-
-        dispatcher.TryEnqueue(dispatching::DispatcherQueuePriority::Low, [weakThis = get_weak()]
-        {
-            if (auto self = weakThis.get())
-            {
-                self->MaybeShowDefaultPdfViewerPrompt();
-            }
-        });
-    }
-
-    void MainWindow::MaybeShowDefaultPdfViewerPrompt()
-    {
-        if (m_isClosed || m_presentationPending
-            || DefaultPdfViewerPrompt().Visibility() == xaml::Visibility::Visible
-            || SettingsOverlay().Visibility() == xaml::Visibility::Visible)
-        {
-            return;
-        }
-
-        const auto settings = urpdf::AppSettings::Instance().Get();
-        const auto app = xaml::Application::Current().as<App>();
-
-        urpdf::DefaultPdfViewerPromptContext promptContext;
-        promptContext.promptEnabled = settings.askToSetAsDefaultPdfViewer;
-        promptContext.isDeferredPresentation = m_presentationPending;
-        if (!promptContext.promptEnabled || promptContext.isDeferredPresentation) { return; }
-
-        promptContext.status = urpdf::QueryDefaultPdfViewerStatus();
-        if (!urpdf::ShouldShowDefaultPdfViewerPrompt(promptContext)) { return; }
-
-        promptContext.alreadyPromptedThisSession = !app->TryClaimDefaultPdfViewerPrompt();
-        if (!urpdf::ShouldShowDefaultPdfViewerPrompt(promptContext)) { return; }
-
-        DefaultPdfViewerDontAskAgainCheckBox().IsChecked(false);
-        DefaultPdfViewerPrompt().Visibility(xaml::Visibility::Visible);
-    }
-
-    void MainWindow::DismissDefaultPdfViewerPrompt()
-    {
-        if (auto isChecked = DefaultPdfViewerDontAskAgainCheckBox().IsChecked(); isChecked && isChecked.Value())
-        {
-            urpdf::AppSettings::Instance().SetAskToSetAsDefaultPdfViewer(false);
-            xaml::Application::Current().as<App>()->ApplySettingsToWindows();
-        }
-
-        DefaultPdfViewerPrompt().Visibility(xaml::Visibility::Collapsed);
-    }
-
     void MainWindow::DefaultPdfViewerPromptDismiss_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
-        DismissDefaultPdfViewerPrompt();
+        if (m_defaultViewerPromptController) { m_defaultViewerPromptController->DismissPrompt(); }
     }
 
     winrt::fire_and_forget MainWindow::DefaultPdfViewerPromptOpenSettings_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         auto strongThis = get_strong();
-        DismissDefaultPdfViewerPrompt();
-        co_await urpdf::OpenDefaultAppsSettingsAsync();
+        if (m_defaultViewerPromptController)
+        {
+            co_await m_defaultViewerPromptController->OpenDefaultAppsSettingsAsync();
+        }
     }
 
     winrt::fire_and_forget MainWindow::OpenPdfPathAsync(PendingDocumentOpen request)

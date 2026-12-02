@@ -83,6 +83,9 @@
     <ClCompile Include="Core\PageText.cpp">
       <Filter>Core</Filter>
     </ClCompile>
+    <ClCompile Include="Controllers\DefaultViewerPromptController.cpp">
+      <Filter>Controllers</Filter>
+    </ClCompile>
     <ClCompile Include="Settings\AppSettings.cpp">
       <Filter>Settings</Filter>
     </ClCompile>
@@ -177,6 +180,9 @@
     </ClInclude>
     <ClInclude Include="Core\PdfRenderScale.h">
       <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Controllers\DefaultViewerPromptController.h">
+      <Filter>Controllers</Filter>
     </ClInclude>
     <ClInclude Include="Settings\AppSettings.h">
       <Filter>Settings</Filter>
