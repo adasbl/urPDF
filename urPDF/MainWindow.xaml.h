@@ -16,6 +16,7 @@
 #include "Printing/PrintController.h"
 #include "Rendering/PageBitmapCache.h"
 #include "Rendering/PageRenderTypes.h"
+#include "Rendering/PdfDocumentSession.h"
 #include "Settings/AppSettings.h"
 #include "Settings/WindowPlacement.h"
 #include "Startup/WindowCreationOptions.h"
@@ -69,56 +70,10 @@ namespace winrt::urPDF::implementation
     namespace foundation  = winrt::Windows::Foundation;
     namespace storage     = winrt::Windows::Storage;
 
-    class PdfTabInfo
-    {
-    public:
-        PdfTabInfo(std::shared_ptr<urpdf::MuPdfRuntime> runtime, std::string documentPath);
-        ~PdfTabInfo();
-
-        void OpenDocument();
-
-        winrt::hstring m_openedFilePath;
-        winrt::hstring m_fileName = L"unknown";
-        std::vector<PageSlot> m_renderedPages;
-        std::vector<urpdf::PageLinksSlot> m_pageLinks;
-        std::vector<urpdf::PageTextSlot> m_pageText;
-        std::optional<urpdf::TextSelection> m_textSelection;
-        std::optional<urpdf::PendingTextPosition> m_pendingTextAnchor;
-        std::optional<urpdf::PendingTextPosition> m_pendingTextFocus;
-        std::optional<urpdf::WordSelectionPoints> m_wordSelectionPoints;
-        std::optional<urpdf::PageImageSelection> m_selectedImage;
-        std::optional<urpdf::PendingTextPosition> m_pendingImageClick;
-        urpdf::DocumentSearchState m_search;
-        std::shared_ptr<std::atomic<bool>> m_searchCancelled;
-        bool m_searchBarOpen{ false };
-        std::wstring m_searchDraftQuery;
-        int32_t m_currentPageIndex = { 1 };
-        urpdf::DocumentViewState m_viewState{};
-        bool m_hasViewAnchor{ false };
-        double m_renderZoom{ 1.0 };
-        std::atomic<std::uint64_t> m_renderGeneration{ 0 };
-        
-        std::shared_ptr<urpdf::MuPdfRuntime> m_runtime;
-        urpdf::MuPdfRuntime::Context m_ctx;
-        std::mutex m_documentMutex;
-        std::string m_documentPath;
-        fz_document* m_doc{ nullptr };
-        int m_pagecount{ 0 };
-        bool m_layoutLoaded{ false };
-        std::vector<fz_rect> m_pageBounds;
-        std::uint64_t m_documentId{ 0 };
-        std::uint64_t m_slotBitmapReuses{ 0 };
-        DocumentRenderMetrics m_renderMetrics;
-
-        int32_t m_retainedPageFirst{ 0 };
-        int32_t m_retainedPageLast{ -1 };
-    };
-
-
     struct PageOverlayElement
     {
         urpdf::PageOverlayState state;
-        std::weak_ptr<PdfTabInfo> document;
+        std::weak_ptr<PdfDocumentSession> session;
         std::optional<PageBitmap> bitmap;
         xaml::FrameworkElement::SizeChanged_revoker sizeChangedRevoker;
         bool linkAreasBuilt{ false };
@@ -129,7 +84,7 @@ namespace winrt::urPDF::implementation
 
     struct PageTextClick
     {
-        std::weak_ptr<PdfTabInfo> document;
+        std::weak_ptr<PdfDocumentSession> session;
         foundation::Point position;
         std::uint64_t timestamp;
         int32_t page;
@@ -148,14 +103,14 @@ namespace winrt::urPDF::implementation
 
     struct PendingSelectionCopy
     {
-        std::weak_ptr<PdfTabInfo> document;
+        std::weak_ptr<PdfDocumentSession> session;
         int32_t nextPage{ 0 };
         DWORD clipboardSequence{ 0 };
     };
 
     struct ContextMenuImageTarget
     {
-        std::weak_ptr<PdfTabInfo> document;
+        std::weak_ptr<PdfDocumentSession> session;
         urpdf::PageImageSelection selection;
     };
 
@@ -210,9 +165,9 @@ namespace winrt::urPDF::implementation
         void UpdateTitleBarPassthroughRegions();
         bool CanDetachTab(controls::TabViewItem const& tab);
         void CloseIfEmpty();
-        std::shared_ptr<PdfTabInfo> DetachTab(controls::TabViewItem const& tab);
+        std::shared_ptr<PdfDocumentSession> DetachTab(controls::TabViewItem const& tab);
         bool DetachEmptyTab(controls::TabViewItem const& tab);
-        controls::TabViewItem AttachTab(std::shared_ptr<PdfTabInfo> const& pdfTab, int32_t index, controls::TabViewItem const& transferredTab = nullptr);
+        controls::TabViewItem AttachTab(std::shared_ptr<PdfDocumentSession> const& session, int32_t index, controls::TabViewItem const& transferredTab = nullptr);
         controls::TabViewItem AttachEmptyTab(controls::TabViewItem const& tab, int32_t index);
         void TabView_TabDragStarting(controls::TabView const& sender, controls::TabViewTabDragStartingEventArgs const& args);
         void TabView_TabDragCompleted(controls::TabView const& sender, controls::TabViewTabDragCompletedEventArgs const& args);
@@ -290,11 +245,11 @@ namespace winrt::urPDF::implementation
         std::list<winrt::hstring> m_openErrorMessages;
 
         std::shared_ptr<urpdf::MuPdfRuntime> m_runtime;
-        std::map<controls::TabViewItem, std::shared_ptr<PdfTabInfo>> m_openedTabs;
-        std::shared_ptr<PdfTabInfo> m_loadingTab;
+        std::map<controls::TabViewItem, std::shared_ptr<PdfDocumentSession>> m_openedTabs;
+        std::shared_ptr<PdfDocumentSession> m_loadingTab;
         std::optional<winrt::weak_ref<controls::TabViewItem>> m_loadingTargetTab;
         std::shared_ptr<std::atomic<bool>> m_workCancelled{ std::make_shared<std::atomic<bool>>(false) };
-        std::weak_ptr<PdfTabInfo> m_presentedTab;
+        std::weak_ptr<PdfDocumentSession> m_presentedTab;
         int32_t m_pageNumber{ 0 };
         int32_t m_pageCounter{ 0 };
         std::deque<PendingDocumentOpen> m_pendingOpens;
@@ -308,7 +263,7 @@ namespace winrt::urPDF::implementation
         bool m_isRendering{ false };
         urpdf::ViewStateGuard m_viewStateGuard;
         bool m_isViewChanging{ false };
-        std::weak_ptr<PdfTabInfo> m_pendingLayoutViewSaveTab;
+        std::weak_ptr<PdfDocumentSession> m_pendingLayoutViewSaveTab;
         std::optional<double> m_pendingLayoutViewOffsetX;
         std::optional<double> m_pendingLayoutViewOffsetY;
         std::optional<double> m_pendingLayoutViewZoom;
@@ -326,7 +281,7 @@ namespace winrt::urPDF::implementation
         bool m_isVisibleRenderRunning{ false };
         bool m_isPageLinksLoadRunning{ false };
         bool m_isPageTextLoadRunning{ false };
-        std::deque<std::pair<std::weak_ptr<PdfTabInfo>, int32_t>> m_pageTextLoadQueue;
+        std::deque<std::pair<std::weak_ptr<PdfDocumentSession>, int32_t>> m_pageTextLoadQueue;
         bool m_isClosed{ false };
         urpdf::WindowState m_windowState;
         urpdf::FullscreenWindowTracker m_fullscreenTracker;
@@ -353,7 +308,7 @@ namespace winrt::urPDF::implementation
         double m_lastRasterizationScale{ 1.0 };
         bool m_dpiRefreshPending{ false };
         dispatching::DispatcherQueueTimer m_zoomRenderTimer{ nullptr };
-        std::weak_ptr<PdfTabInfo> m_pendingZoomTab;
+        std::weak_ptr<PdfDocumentSession> m_pendingZoomTab;
         bool m_zoomIsIntermediate{ false };
         bool m_zoomDebounceElapsed{ false };
         int m_layoutRotation{ 0 };
@@ -368,7 +323,7 @@ namespace winrt::urPDF::implementation
         std::optional<PendingSelectionCopy> m_pendingSelectionCopy;
         std::optional<ContextMenuImageTarget> m_contextMenuImage;
         dispatching::DispatcherQueueTimer m_searchDebounceTimer{ nullptr };
-        std::weak_ptr<PdfTabInfo> m_pendingSearchTab;
+        std::weak_ptr<PdfDocumentSession> m_pendingSearchTab;
         std::wstring m_pendingSearchQuery;
         bool m_isSyncingSearchText{ false };
 
@@ -378,23 +333,23 @@ namespace winrt::urPDF::implementation
         bool CanTransferTab(controls::TabViewItem const& tab, bool allowViewRestore);
         bool CanReceiveTabFrom(MainWindow& source, controls::TabViewItem const& tab);
         bool TransferTabFrom(MainWindow& source, controls::TabViewItem const& tab, int32_t index);
-        std::shared_ptr<PdfTabInfo> DetachTabForTransfer(controls::TabViewItem const& tab, bool allowViewRestore);
+        std::shared_ptr<PdfDocumentSession> DetachTabForTransfer(controls::TabViewItem const& tab, bool allowViewRestore);
         void ShutdownMuPdfWork() noexcept;
-        void CompleteDocumentOpen(std::shared_ptr<PdfTabInfo> const& pdfTab, std::uint64_t generation, int pagecount, std::vector<fz_rect> pageBounds, std::exception_ptr error);
-        void CompletePageRender(std::weak_ptr<PdfTabInfo> const& weakTab, PageRenderMetrics metrics, std::optional<SoftwarePageBitmap> const& bitmap, bool rendered, std::exception_ptr error, bool scheduleNext = true);
-        void ReadViewGeometry(std::shared_ptr<PdfTabInfo> const& pdfTab, std::vector<urpdf::PageRect>& pages, urpdf::ViewportGeometry& viewport);
-        std::optional<int32_t> VisiblePageNumber(std::shared_ptr<PdfTabInfo> const& pdfTab);
-        std::optional<urpdf::DocumentViewState> CaptureViewState(std::shared_ptr<PdfTabInfo> const& pdfTab);
-        void SaveViewState(std::shared_ptr<PdfTabInfo> const& pdfTab);
-        bool HasViewGeometry(std::shared_ptr<PdfTabInfo> const& pdfTab);
-        void UpdatePageCounter(std::shared_ptr<PdfTabInfo> const& pdfTab);
-        void RestoreViewState(std::shared_ptr<PdfTabInfo> const& pdfTab);
-        urpdf::ViewStateGuard::Operation DeferViewStateSave(std::shared_ptr<PdfTabInfo> const& pdfTab);
-        bool IsCurrentViewOperation(std::shared_ptr<PdfTabInfo> const& pdfTab, urpdf::ViewStateGuard::Operation operation);
-        void FinishViewStateChange(std::shared_ptr<PdfTabInfo> const& pdfTab, urpdf::ViewStateGuard::Operation operation);
+        void CompleteDocumentOpen(std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t generation, int pagecount, std::vector<fz_rect> pageBounds, std::exception_ptr error);
+        void CompletePageRender(std::weak_ptr<PdfDocumentSession> const& weakSession, PageRenderMetrics metrics, std::optional<SoftwarePageBitmap> const& bitmap, bool rendered, std::exception_ptr error, bool scheduleNext = true);
+        void ReadViewGeometry(std::shared_ptr<PdfDocumentSession> const& session, std::vector<urpdf::PageRect>& pages, urpdf::ViewportGeometry& viewport);
+        std::optional<int32_t> VisiblePageNumber(std::shared_ptr<PdfDocumentSession> const& session);
+        std::optional<urpdf::DocumentViewState> CaptureViewState(std::shared_ptr<PdfDocumentSession> const& session);
+        void SaveViewState(std::shared_ptr<PdfDocumentSession> const& session);
+        bool HasViewGeometry(std::shared_ptr<PdfDocumentSession> const& session);
+        void UpdatePageCounter(std::shared_ptr<PdfDocumentSession> const& session);
+        void RestoreViewState(std::shared_ptr<PdfDocumentSession> const& session);
+        urpdf::ViewStateGuard::Operation DeferViewStateSave(std::shared_ptr<PdfDocumentSession> const& session);
+        bool IsCurrentViewOperation(std::shared_ptr<PdfDocumentSession> const& session, urpdf::ViewStateGuard::Operation operation);
+        void FinishViewStateChange(std::shared_ptr<PdfDocumentSession> const& session, urpdf::ViewStateGuard::Operation operation);
         void CancelPendingViewStateSave();
         void QueuePendingViewStateSave();
-        void AdvanceViewStateChange(std::shared_ptr<PdfTabInfo> const& pdfTab, urpdf::ViewStateGuard::Operation operation);
+        void AdvanceViewStateChange(std::shared_ptr<PdfDocumentSession> const& session, urpdf::ViewStateGuard::Operation operation);
         void ScrollToPage(int32_t page);
         void UpdateFitPageSplitButtonPresentation();
         void SyncFitPageSplitButtonVisuals();
@@ -422,70 +377,70 @@ namespace winrt::urPDF::implementation
         void ReleaseRenderingLock();
         void ProcessPendingOpens();
         void SchedulePendingOpens();
-        void UpdateRenderZoom(std::shared_ptr<PdfTabInfo> const& pdfTab, double zoom, bool isIntermediate);
+        void UpdateRenderZoom(std::shared_ptr<PdfDocumentSession> const& session, double zoom, bool isIntermediate);
         void ApplyPendingRenderZoom();
         void CancelPendingZoomRender();
         void AttachDpiObserver();
         void DetachDpiObserver();
         void RequestDpiRefresh();
         void ApplyPendingDpiRefresh();
-        void RebuildPagesContainer(std::shared_ptr<PdfTabInfo> const& pdfTab, std::vector<PageSlot> const& pages, urpdf::ViewStateGuard::Operation operation);
+        void RebuildPagesContainer(std::shared_ptr<PdfDocumentSession> const& session, std::vector<PageSlot> const& pages, urpdf::ViewStateGuard::Operation operation);
         void ConfigurePageElement(xaml::UIElement const& element, std::size_t pageIndex);
-        void EnsurePageLinks(std::shared_ptr<PdfTabInfo> const& document, int32_t pageIndex);
-        void CompletePageLinksLoad(std::weak_ptr<PdfTabInfo> const& weakTab, std::uint64_t documentId,
+        void EnsurePageLinks(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex);
+        void CompletePageLinksLoad(std::weak_ptr<PdfDocumentSession> const& weakSession, std::uint64_t documentId,
             int32_t pageIndex, std::uint64_t requestId, std::vector<urpdf::PageLink> links, bool loaded, std::exception_ptr error);
         void BuildPageLinkAreas(xaml::UIElement const& element, PageOverlayElement& entry,
-            std::shared_ptr<PdfTabInfo> const& document, urpdf::PageOverlayState::Binding binding);
-        void EnsurePageText(std::shared_ptr<PdfTabInfo> const& document, int32_t pageIndex, bool prioritize = false);
+            std::shared_ptr<PdfDocumentSession> const& session, urpdf::PageOverlayState::Binding binding);
+        void EnsurePageText(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex, bool prioritize = false);
         void StartNextPageTextLoad();
-        void CompletePageTextLoad(std::weak_ptr<PdfTabInfo> const& weakTab, std::uint64_t documentId,
+        void CompletePageTextLoad(std::weak_ptr<PdfDocumentSession> const& weakSession, std::uint64_t documentId,
             int32_t pageIndex, std::uint64_t requestId, urpdf::PageText text, bool loaded, std::exception_ptr error);
-        bool OwnsDocument(std::shared_ptr<PdfTabInfo> const& document, std::uint64_t documentId) const noexcept;
-        void CancelPendingSearchDebounce(std::shared_ptr<PdfTabInfo> const& document = nullptr) noexcept;
-        void CancelActiveSearchSession(std::shared_ptr<PdfTabInfo> const& document) noexcept;
-        void ScheduleDocumentSearch(std::shared_ptr<PdfTabInfo> const& document, std::wstring query);
+        bool OwnsDocument(std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t documentId) const noexcept;
+        void CancelPendingSearchDebounce(std::shared_ptr<PdfDocumentSession> const& session = nullptr) noexcept;
+        void CancelActiveSearchSession(std::shared_ptr<PdfDocumentSession> const& session) noexcept;
+        void ScheduleDocumentSearch(std::shared_ptr<PdfDocumentSession> const& session, std::wstring query);
         void ExecutePendingDebouncedSearch();
-        void TriggerImmediateDocumentSearch(std::shared_ptr<PdfTabInfo> const& document, std::wstring_view query);
-        void StartDocumentSearch(std::shared_ptr<PdfTabInfo> const& document, std::wstring_view query);
-        void ClearDocumentSearch(std::shared_ptr<PdfTabInfo> const& document);
-        void CloseDocumentSearch(std::shared_ptr<PdfTabInfo> const& document);
-        void ResetPendingDocumentSearch(std::shared_ptr<PdfTabInfo> const& document) noexcept;
-        void ApplyDocumentSearchBatch(std::weak_ptr<PdfTabInfo> const& weakTab, std::uint64_t documentId,
+        void TriggerImmediateDocumentSearch(std::shared_ptr<PdfDocumentSession> const& session, std::wstring_view query);
+        void StartDocumentSearch(std::shared_ptr<PdfDocumentSession> const& session, std::wstring_view query);
+        void ClearDocumentSearch(std::shared_ptr<PdfDocumentSession> const& session);
+        void CloseDocumentSearch(std::shared_ptr<PdfDocumentSession> const& session);
+        void ResetPendingDocumentSearch(std::shared_ptr<PdfDocumentSession> const& session) noexcept;
+        void ApplyDocumentSearchBatch(std::weak_ptr<PdfDocumentSession> const& weakSession, std::uint64_t documentId,
             std::uint64_t requestId, std::vector<PageSearchBatch> batches);
-        void CompleteDocumentSearch(std::weak_ptr<PdfTabInfo> const& weakTab, std::uint64_t documentId,
+        void CompleteDocumentSearch(std::weak_ptr<PdfDocumentSession> const& weakSession, std::uint64_t documentId,
             std::uint64_t requestId, bool completed, std::exception_ptr error);
-        int32_t CurrentSearchPageIndex(std::shared_ptr<PdfTabInfo> const& document);
-        void ScrollToSearchMatch(std::shared_ptr<PdfTabInfo> const& document, urpdf::SearchMatch const& match);
-        void NavigateToNextSearchMatch(std::shared_ptr<PdfTabInfo> const& document);
-        void NavigateToPreviousSearchMatch(std::shared_ptr<PdfTabInfo> const& document);
-        void RefreshPageSearchHighlights(std::shared_ptr<PdfTabInfo> const& document, int32_t pageIndex);
-        void RefreshAllSearchHighlights(std::shared_ptr<PdfTabInfo> const& document);
-        void UpdateSearchBarStatus(std::shared_ptr<PdfTabInfo> const& document);
+        int32_t CurrentSearchPageIndex(std::shared_ptr<PdfDocumentSession> const& session);
+        void ScrollToSearchMatch(std::shared_ptr<PdfDocumentSession> const& session, urpdf::SearchMatch const& match);
+        void NavigateToNextSearchMatch(std::shared_ptr<PdfDocumentSession> const& session);
+        void NavigateToPreviousSearchMatch(std::shared_ptr<PdfDocumentSession> const& session);
+        void RefreshPageSearchHighlights(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex);
+        void RefreshAllSearchHighlights(std::shared_ptr<PdfDocumentSession> const& session);
+        void UpdateSearchBarStatus(std::shared_ptr<PdfDocumentSession> const& session);
         bool CanUseDocumentSearch();
         bool IsFocusInsideElement(xaml::DependencyObject const& container);
         void OpenSearchBar();
         void CloseSearchBar();
-        void SyncSearchBarToDocument(std::shared_ptr<PdfTabInfo> const& document);
-        void ResolvePendingTextPositions(std::shared_ptr<PdfTabInfo> const& document, int32_t pageIndex);
-        void UpdateWordTextSelection(std::shared_ptr<PdfTabInfo> const& document);
-        std::shared_ptr<PdfTabInfo> SelectedPdfDocument();
-        void SetPageTextSelection(std::shared_ptr<PdfTabInfo> const& document, std::optional<urpdf::TextSelection> selection);
-        void RefreshPageTextSelection(std::shared_ptr<PdfTabInfo> const& document, int32_t pageIndex);
-        void ClearPageTextSelection(std::shared_ptr<PdfTabInfo> const& document);
-        void SetSelectedPageImage(std::shared_ptr<PdfTabInfo> const& document, std::optional<urpdf::PageImageSelection> selection);
-        void RefreshPageImageSelection(std::shared_ptr<PdfTabInfo> const& document, int32_t pageIndex);
-        void ClearPageImageSelection(std::shared_ptr<PdfTabInfo> const& document);
-        void SelectPageWordOrImage(std::shared_ptr<PdfTabInfo> const& document, urpdf::PendingTextPosition target);
-        void ResolvePendingImageClick(std::shared_ptr<PdfTabInfo> const& document, int32_t pageIndex);
-        bool QueueImageCopy(std::shared_ptr<PdfTabInfo> const& document, urpdf::PageImageSelection selection);
+        void SyncSearchBarToDocument(std::shared_ptr<PdfDocumentSession> const& session);
+        void ResolvePendingTextPositions(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex);
+        void UpdateWordTextSelection(std::shared_ptr<PdfDocumentSession> const& session);
+        std::shared_ptr<PdfDocumentSession> SelectedPdfDocument();
+        void SetPageTextSelection(std::shared_ptr<PdfDocumentSession> const& session, std::optional<urpdf::TextSelection> selection);
+        void RefreshPageTextSelection(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex);
+        void ClearPageTextSelection(std::shared_ptr<PdfDocumentSession> const& session);
+        void SetSelectedPageImage(std::shared_ptr<PdfDocumentSession> const& session, std::optional<urpdf::PageImageSelection> selection);
+        void RefreshPageImageSelection(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex);
+        void ClearPageImageSelection(std::shared_ptr<PdfDocumentSession> const& session);
+        void SelectPageWordOrImage(std::shared_ptr<PdfDocumentSession> const& session, urpdf::PendingTextPosition target);
+        void ResolvePendingImageClick(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex);
+        bool QueueImageCopy(std::shared_ptr<PdfDocumentSession> const& session, urpdf::PageImageSelection selection);
         winrt::fire_and_forget CompleteImageCopy(std::vector<std::uint8_t> pngBytes, DWORD clipboardSequence);
         foundation::IAsyncOperation<storage::StorageFile> PickImageSaveFileAsync(winrt::hstring const& suggestedFileName);
-        void QueueImageSave(std::shared_ptr<PdfTabInfo> const& document, urpdf::PageImageSelection selection, storage::StorageFile file);
+        void QueueImageSave(std::shared_ptr<PdfDocumentSession> const& session, urpdf::PageImageSelection selection, storage::StorageFile file);
         winrt::fire_and_forget CompleteImageSave(storage::StorageFile file, std::vector<std::uint8_t> pngBytes);
-        void CancelSelectionCopy(std::shared_ptr<PdfTabInfo> const& document) noexcept;
+        void CancelSelectionCopy(std::shared_ptr<PdfDocumentSession> const& session) noexcept;
         void ContinueSelectionCopy();
         bool OwnsPageTextPointer(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args) const;
-        std::optional<urpdf::PendingTextPosition> PageTextPositionAtPointer(std::shared_ptr<PdfTabInfo> const& document,
+        std::optional<urpdf::PendingTextPosition> PageTextPositionAtPointer(std::shared_ptr<PdfDocumentSession> const& session,
             foundation::Point position, bool requireInsidePage = false);
         void UpdatePageTextDrag(foundation::Point position);
         void ScrollPageTextDragAtEdge();
@@ -495,14 +450,14 @@ namespace winrt::urPDF::implementation
         void ReleasePageOverlay(xaml::UIElement const& element);
         void ClearPageOverlays(std::uint64_t documentId = 0);
         std::optional<urpdf::PageCoordinateMapping> TryGetPageCoordinateMapping(int32_t pageIndex);
-        void TryRecordFirstVisiblePage(std::shared_ptr<PdfTabInfo> const& PdfTab);
+        void TryRecordFirstVisiblePage(std::shared_ptr<PdfDocumentSession> const& session);
         std::vector<PageRenderRequest> BuildRenderQueue(int32_t pageCount, PageViewRange& viewRange);
-        void ReleaseSlotsOutsideRange(std::shared_ptr<PdfTabInfo> const& PdfTab, int32_t keepFirst, int32_t keepLast);
-        void RestoreSlotsFromCache(std::shared_ptr<PdfTabInfo> const& PdfTab);
+        void ReleaseSlotsOutsideRange(std::shared_ptr<PdfDocumentSession> const& session, int32_t keepFirst, int32_t keepLast);
+        void RestoreSlotsFromCache(std::shared_ptr<PdfDocumentSession> const& session);
         double GetRasterizationScale();
-        int GetPageRenderScaleBucket(std::shared_ptr<PdfTabInfo> const& pdfTab, int32_t pageIndex);
-        bool ApplyPageBitmap(std::shared_ptr<PdfTabInfo> const& PdfTab, int32_t pageIndex, PageBitmap const& bitmap, int renderScaleBucket);
-        void RecordPageRenderMetrics(std::shared_ptr<PdfTabInfo> const& PdfTab, PageRenderMetrics const& metrics) noexcept;
+        int GetPageRenderScaleBucket(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex);
+        bool ApplyPageBitmap(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex, PageBitmap const& bitmap, int renderScaleBucket);
+        void RecordPageRenderMetrics(std::shared_ptr<PdfDocumentSession> const& session, PageRenderMetrics const& metrics) noexcept;
     };
 }
 

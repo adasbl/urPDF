@@ -214,6 +214,7 @@
     <ClInclude Include="Printing\PrintController.h" />
     <ClInclude Include="Rendering\PageBitmapCache.h" />
     <ClInclude Include="Rendering\PageRenderTypes.h" />
+    <ClInclude Include="Rendering\PdfDocumentSession.h" />
   </ItemGroup>
   <ItemGroup>
     <ApplicationDefinition Include="App.xaml" />
@@ -299,6 +300,7 @@
     <ClCompile Include="Settings\SettingsStore.cpp" />
     <ClCompile Include="Printing\PrintController.cpp" />
     <ClCompile Include="Rendering\PageBitmapCache.cpp" />
+    <ClCompile Include="Rendering\PdfDocumentSession.cpp" />
   </ItemGroup>
   <ItemGroup>
     <Midl Include="AboutPage.idl">

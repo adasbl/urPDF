@@ -104,6 +104,9 @@
     <ClCompile Include="Rendering\PageBitmapCache.cpp">
       <Filter>Rendering</Filter>
     </ClCompile>
+    <ClCompile Include="Rendering\PdfDocumentSession.cpp">
+      <Filter>Rendering</Filter>
+    </ClCompile>
     <ClCompile Include="Startup\ActivationArguments.cpp">
       <Filter>Startup</Filter>
     </ClCompile>
@@ -197,6 +200,9 @@
       <Filter>Rendering</Filter>
     </ClInclude>
     <ClInclude Include="Rendering\PageRenderTypes.h">
+      <Filter>Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="Rendering\PdfDocumentSession.h">
       <Filter>Rendering</Filter>
     </ClInclude>
     <ClInclude Include="Startup\ActivationArguments.h">
