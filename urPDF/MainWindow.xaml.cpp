@@ -13,10 +13,11 @@
 
 // Project
 #include "Controllers/DefaultViewerPromptController.h"
+#include "Controllers/UiFocusHelpers.h"
+#include "Controllers/WindowFullscreenController.h"
 #include "Rendering/MuPdfWorkQueue.h"
 #include "Rendering/PdfPageRasterizer.h"
 #include "Settings/AppSettings.h"
-#include "Settings/WindowPlacement.h"
 #include "App.xaml.h"
 #include "Core/PdfRenderScale.h"
 #include "SettingsPage.h"
@@ -43,8 +44,6 @@ extern "C" {
 
 // Windows SDK / WinRT
 #include <shobjidl_core.h>
-#include <commctrl.h>
-#include <dwmapi.h>
 #include <microsoft.ui.xaml.window.h>
 #include <winrt/Windows.Storage.h>
 #include <winrt/Windows.Storage.Pickers.h>
@@ -62,9 +61,6 @@ extern "C" {
 #include <winrt/Microsoft.UI.Input.h>
 #include <winrt/Windows.UI.Core.h>
 #include <winrt/Windows.UI.Xaml.Interop.h>
-
-#pragma comment(lib, "comctl32.lib")
-#pragma comment(lib, "dwmapi.lib")
 
 
 namespace xaml        = winrt::Microsoft::UI::Xaml;
@@ -514,67 +510,6 @@ namespace
 
         scrollViewer.ChangeView( (std::max)(0.0, centerX * targetZoom - halfViewportWidth), (std::max)(0.0, centerY * targetZoom - halfViewportHeight), targetZoom);
     }
-
-    // Blocks SetPresenter's intermediate restored-size SetWindowPos when transitioning between Maximized and FullScreen.
-    class ScopedSuppressWindowBoundsChange
-    {
-    public:
-        explicit ScopedSuppressWindowBoundsChange(HWND hwnd, std::optional<RECT> allowedBounds = std::nullopt) noexcept
-            : m_hwnd(hwnd),
-              m_allowedBounds(allowedBounds)
-        {
-            if (m_hwnd && SetWindowSubclass(m_hwnd, &SubclassProc, SubclassId,
-                reinterpret_cast<DWORD_PTR>(m_allowedBounds ? &*m_allowedBounds : nullptr)))
-            {
-                m_installed = true;
-            }
-        }
-
-        ~ScopedSuppressWindowBoundsChange() noexcept
-        {
-            Release();
-        }
-
-        void Release() noexcept
-        {
-            if (m_installed)
-            {
-                RemoveWindowSubclass(m_hwnd, &SubclassProc, SubclassId);
-                m_installed = false;
-            }
-        }
-
-        ScopedSuppressWindowBoundsChange(ScopedSuppressWindowBoundsChange const&) = delete;
-        ScopedSuppressWindowBoundsChange& operator=(ScopedSuppressWindowBoundsChange const&) = delete;
-
-    private:
-        static constexpr UINT_PTR SubclassId = 0x75525046;
-
-        static LRESULT CALLBACK SubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam,
-            UINT_PTR, DWORD_PTR refData) noexcept
-        {
-            if (msg == WM_WINDOWPOSCHANGING && lParam != 0)
-            {
-                auto* windowPos = reinterpret_cast<WINDOWPOS*>(lParam);
-                const auto* allowed = reinterpret_cast<RECT const*>(refData);
-                const bool matchesAllowed = allowed != nullptr
-                    && ((windowPos->flags & SWP_NOMOVE) != 0
-                        || (windowPos->x == allowed->left && windowPos->y == allowed->top))
-                    && ((windowPos->flags & SWP_NOSIZE) != 0
-                        || (windowPos->cx >= (allowed->right - allowed->left)
-                            && windowPos->cy >= (allowed->bottom - allowed->top)));
-                if (!matchesAllowed)
-                {
-                    windowPos->flags |= SWP_NOMOVE | SWP_NOSIZE;
-                }
-            }
-            return DefSubclassProc(hwnd, msg, wParam, lParam);
-        }
-
-        HWND m_hwnd{};
-        std::optional<RECT> m_allowedBounds;
-        bool m_installed{ false };
-    };
 }
 
 
@@ -591,23 +526,8 @@ namespace winrt::urPDF::implementation
         if (m_isClosed) { return; }
         m_isClosed = true;
         try { ClearPageOverlays(); } catch (...) { m_pageOverlays.clear(); }
-        try { StopTrackingWindowState(); } catch (...) {}
-        if (m_fullscreenExitHideTimer) { m_fullscreenExitHideTimer.Stop(); }
-        m_fullscreenTransitionRenderedRevoker.revoke();
-        SetDwmTransitionsDisabled(false);
-        if (m_documentViewPointerMovedHandler)
-        {
-            try { DocumentViewHost().RemoveHandler(xaml::UIElement::PointerMovedEvent(), winrt::box_value(m_documentViewPointerMovedHandler)); } catch (...) {}
-            m_documentViewPointerMovedHandler = nullptr;
-        }
-        m_firstFrameRenderedRevoker.revoke();
-        CloseTransferredSourceWindow();
-        if (m_moveSizeInput)
-        {
-            if (m_enteredMoveSizeToken.value) { m_moveSizeInput.EnteredMoveSize(m_enteredMoveSizeToken); }
-            if (m_exitedMoveSizeToken.value) { m_moveSizeInput.ExitedMoveSize(m_exitedMoveSizeToken); }
-            m_moveSizeInput = nullptr;
-        }
+        if (m_defaultViewerPromptController) { m_defaultViewerPromptController->Shutdown(); }
+        if (m_windowFullscreenController) { m_windowFullscreenController->Shutdown(); }
         m_workCancelled->store(true, std::memory_order_release);
         CancelPendingSearchDebounce();
         for (auto const& tabEntry : m_openedTabs)
@@ -629,7 +549,6 @@ namespace winrt::urPDF::implementation
         CancelPendingViewStateSave();
         try { DetachDpiObserver(); } catch (...) {}
         try { CancelPendingZoomRender(); } catch (...) {}
-        if (m_defaultViewerPromptController) { m_defaultViewerPromptController->Shutdown(); }
         m_printController.Shutdown();
         m_pageBitmapCache = PageBitmapCache{ 256ull * 1024ull * 1024ull };
     }
@@ -646,6 +565,58 @@ namespace winrt::urPDF::implementation
         if (options.file || !options.filePath.empty()) { m_pendingOpens.push_back({ options }); }
         InitializeComponent();
 
+        m_windowFullscreenController = std::make_unique<WindowFullscreenController>(
+            WindowFullscreenController::Host{
+                .dispatcher = DispatcherQueue(),
+                .appWindow = AppWindow(),
+                .titleBarRow = TitleBarRow(),
+                .appTitleBar = AppTitleBar(),
+                .mainTabView = MainTabView(),
+                .newTabSplitButton = NewTabSplitButton(),
+                .mainToolbar = MainToolbar(),
+                .mainContentBorder = MainContentBorder(),
+                .mainWindowUI = MainWindowUI(),
+                .fullscreenExitButton = FullscreenExitButton(),
+                .documentViewHost = DocumentViewHost(),
+                .searchBar = SearchBar(),
+                .pdfScrollViewer = PdfScrollViewer(),
+                .settingsOverlay = SettingsOverlay(),
+                .rootFrame = RootFrame(),
+                .getWindowHandle = [this]() -> HWND
+                {
+                    HWND hwnd{};
+                    if (auto nativeWindow = try_as<::IWindowNative>(); nativeWindow && SUCCEEDED(nativeWindow->get_WindowHandle(&hwnd)))
+                    {
+                        return hwnd;
+                    }
+                    return nullptr;
+                },
+                .extendsContentIntoTitleBar = [this] { return ExtendsContentIntoTitleBar(); },
+                .setTitleBar = [this](xaml::UIElement const& titleBar) { SetTitleBar(titleBar); },
+                .activateWindow = [this] { Activate(); },
+                .isClosed = [this] { return m_isClosed; },
+                .hasActiveDocument = [this]
+                {
+                    auto session = SelectedPdfDocument();
+                    return session && session->m_layoutLoaded;
+                },
+                .isTabDragging = [] { return TabDragKeyboard.tab != nullptr; },
+                .isPageTextDragging = [this] { return m_pageTextDrag.has_value(); },
+                .beginCompleteDeferredPresentation = [this] { CompleteDeferredPresentation(); },
+                .onMoveSizeEntered = [](winrt::Microsoft::UI::WindowId windowId)
+                {
+                    xaml::Application::Current().as<App>()->WindowMoveSizeEntered(windowId);
+                },
+                .onMoveSizeExited = [](winrt::Microsoft::UI::WindowId windowId)
+                {
+                    xaml::Application::Current().as<App>()->WindowMoveSizeExited(windowId);
+                },
+                .onRequestCloseEmptyWindow = [](winrt::Microsoft::UI::WindowId windowId)
+                {
+                    xaml::Application::Current().as<App>()->RequestCloseEmptyWindow(windowId);
+                }
+            });
+
         m_defaultViewerPromptController = std::make_unique<DefaultViewerPromptController>(
             DefaultViewerPromptController::Host{
                 .dispatcher = DispatcherQueue(),
@@ -655,7 +626,7 @@ namespace winrt::urPDF::implementation
                 .settingsOverlay = SettingsOverlay(),
                 .settingsFrame = SettingsFrame(),
                 .isClosed = [this] { return m_isClosed; },
-                .isPresentationPending = [this] { return m_presentationPending; },
+                .isPresentationPending = [this] { return m_windowFullscreenController->IsPresentationPending(); },
                 .tryClaimPrompt = [] { return xaml::Application::Current().as<App>()->TryClaimDefaultPdfViewerPrompt(); },
                 .applySettingsToWindows = [] { xaml::Application::Current().as<App>()->ApplySettingsToWindows(); }
             });
@@ -697,45 +668,6 @@ namespace winrt::urPDF::implementation
         m_searchDebounceTimer.Tick([weakThis = get_weak()](auto const&, auto const&)
         {
             if (auto self = weakThis.get()) { self->ExecutePendingDebouncedSearch(); }
-        });
-
-        m_fullscreenExitHideTimer = DispatcherQueue().CreateTimer();
-        m_fullscreenExitHideTimer.IsRepeating(false);
-        m_fullscreenExitHideTimer.Interval(std::chrono::milliseconds(600));
-        m_fullscreenExitHideTimer.Tick([weakThis = get_weak()](auto const&, auto const&)
-        {
-            if (auto self = weakThis.get(); self && !self->m_isClosed)
-            {
-                if (!self->m_isPointerOverFullscreenExitButton && !self->IsFocusInsideElement(self->FullscreenExitButton()))
-                {
-                    self->FullscreenExitButton().Visibility(xaml::Visibility::Collapsed);
-                }
-            }
-        });
-
-        m_documentViewPointerMovedHandler = xaml::Input::PointerEventHandler(
-            [weakThis = get_weak()](auto const&, xaml::Input::PointerRoutedEventArgs const& args)
-            {
-                if (auto self = weakThis.get(); self && !self->m_isClosed && self->IsFullscreen())
-                {
-                    self->HandleDocumentViewPointerMoved(args.GetCurrentPoint(self->DocumentViewHost()).Position());
-                }
-            });
-        DocumentViewHost().AddHandler(xaml::UIElement::PointerMovedEvent(),
-            winrt::box_value(m_documentViewPointerMovedHandler), true);
-        DocumentViewHost().PointerExited([weakThis = get_weak()](auto const&, auto const&)
-        {
-            if (auto self = weakThis.get(); self && !self->m_isClosed && self->IsFullscreen())
-            {
-                self->ScheduleFullscreenExitButtonHide();
-            }
-        });
-        FullscreenExitButton().LostFocus([weakThis = get_weak()](auto const&, auto const&)
-        {
-            if (auto self = weakThis.get(); self && !self->m_isClosed && self->IsFullscreen())
-            {
-                self->ScheduleFullscreenExitButtonHide();
-            }
         });
 
         FitPageSplitButton().Loaded([weakThis = get_weak()](auto const&, auto const&)
@@ -789,7 +721,7 @@ namespace winrt::urPDF::implementation
         {
             if (auto self = weakThis.get())
             {
-                self->SaveWindowState();
+                if (self->m_windowFullscreenController) { self->m_windowFullscreenController->SaveWindowState(); }
                 self->ShutdownMuPdfWork();
             }
         });
@@ -802,7 +734,10 @@ namespace winrt::urPDF::implementation
             {
                 self->m_lastPageTextClick.reset();
                 if (self->m_pageTextDrag) { self->EndPageTextDrag(); }
-                if (self->IsFullscreen()) { self->ScheduleFullscreenExitButtonHide(); }
+                if (self->m_windowFullscreenController && self->m_windowFullscreenController->IsFullscreen())
+                {
+                    self->m_windowFullscreenController->ScheduleFullscreenExitButtonHide();
+                }
                 return;
             }
             xaml::Application::Current().as<App>()->WindowActivated(*self);
@@ -814,514 +749,38 @@ namespace winrt::urPDF::implementation
         ExtendsContentIntoTitleBar(true);
         SetTitleBar(AppTitleBar());
 
-        AppTitleBar().LayoutUpdated([weakThis = get_weak()](auto const&, auto const&)
-        {
-            if (auto self = weakThis.get())
-            {
-                self->UpdateTitleBarPassthroughRegions();
-            }
-        });
-
         LoadSettings();
 
-        if (!options.deferPresentation) { RestoreWindowState(); }
-        TrackWindowState();
-    }
-
-
-    void MainWindow::RestoreWindowState()
-    {
-        const auto settings = urpdf::AppSettings::Instance().Get();
-        m_windowState = settings.windowState;
-
-        auto nativeWindow = try_as<::IWindowNative>();
-        HWND hwnd{};
-        if (!nativeWindow || FAILED(nativeWindow->get_WindowHandle(&hwnd))) { return; }
-
-        RECT defaultBounds{};
-        MONITORINFO monitorInfo{};
-        monitorInfo.cbSize = sizeof(monitorInfo);
-        if (!GetWindowRect(hwnd, &defaultBounds)) { return; }
-        HMONITOR monitor = settings.windowState.normalPosition
-            ? urpdf::FindWindowMonitor(settings.windowState.normalPosition->monitorDevice) : nullptr;
-        if (!monitor) { monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST); }
-        if (!GetMonitorInfoW(monitor, &monitorInfo))
-        {
-            monitorInfo.rcWork = defaultBounds;
-        }
-
-        const auto placement = urpdf::ResolveWindowStartupPlacement(settings, defaultBounds, monitorInfo.rcWork);
-        auto appWindow = AppWindow();
-        auto presenter = appWindow.Presenter().try_as<winrt::Microsoft::UI::Windowing::OverlappedPresenter>();
-        if (!presenter) { return; }
-        if (presenter.State() != winrt::Microsoft::UI::Windowing::OverlappedPresenterState::Restored)
-        {
-            presenter.Restore(false);
-        }
-
-        const auto& bounds = placement.normalBounds;
-        appWindow.MoveAndResize({ static_cast<int32_t>(bounds.left), static_cast<int32_t>(bounds.top),
-            static_cast<int32_t>(bounds.right - bounds.left), static_cast<int32_t>(bounds.bottom - bounds.top) });
-        const auto size = appWindow.Size();
-        m_windowState.normalSize = urpdf::WindowSize{ size.Width, size.Height };
-        m_windowState.maximized = placement.maximized;
-        if (placement.maximized) { presenter.Maximize(); }
-    }
-
-    void MainWindow::TrackWindowState()
-    {
-        StopTrackingWindowState();
-        CaptureWindowState();
-
-        m_observedAppWindow = AppWindow();
-        m_windowChangedToken = m_observedAppWindow.Changed(
-            [weakThis = get_weak()](auto const&, winrt::Microsoft::UI::Windowing::AppWindowChangedEventArgs const& args)
-            {
-                if (auto self = weakThis.get(); self && !self->m_isClosed)
-                {
-                    if (args.DidPresenterChange())
-                    {
-                        self->HandleAppWindowPresenterChanged();
-                    }
-                    self->CaptureWindowState();
-                }
-            });
-
-        m_windowClosingToken = m_observedAppWindow.Closing(
-            [weakThis = get_weak()](auto const&, auto const&)
-            {
-                if (auto self = weakThis.get())
-                {
-                    self->CaptureWindowState();
-                    self->SaveWindowState();
-                }
-            });
-    }
-
-    void MainWindow::StopTrackingWindowState() noexcept
-    {
-        if (m_observedAppWindow)
-        {
-            if (m_windowChangedToken)
-            {
-                m_observedAppWindow.Changed(std::exchange(m_windowChangedToken, {}));
-            }
-            if (m_windowClosingToken)
-            {
-                m_observedAppWindow.Closing(std::exchange(m_windowClosingToken, {}));
-            }
-            m_observedAppWindow = nullptr;
-        }
-    }
-
-    void MainWindow::CaptureWindowState()
-    {
-        if (m_isClosed || !m_fullscreenTracker.ShouldCaptureWindowState(IsAppWindowFullscreen())) { return; }
-
-        auto nativeWindow = try_as<::IWindowNative>();
-        HWND hwnd{};
-        if (!nativeWindow || FAILED(nativeWindow->get_WindowHandle(&hwnd))) { return; }
-
-        WINDOWPLACEMENT placement{};
-        placement.length = sizeof(placement);
-        if (GetWindowPlacement(hwnd, &placement))
-        {
-            urpdf::UpdateWindowStateFromPlacement(m_windowState, placement);
-            MONITORINFOEXW monitor{};
-            monitor.cbSize = sizeof(monitor);
-            if (GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor))
-            {
-                const bool toolWindow = (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) != 0;
-                urpdf::UpdateWindowPositionFromPlacement(m_windowState, placement, monitor, toolWindow);
-            }
-        }
-    }
-
-    void MainWindow::SaveWindowState()
-    {
-        auto& settings = urpdf::AppSettings::Instance();
-        if (settings.Get().windowState != m_windowState)
-        {
-            settings.SetWindowState(m_windowState);
-        }
-    }
-
-    bool MainWindow::IsAppWindowFullscreen()
-    {
-        if (m_isClosed) { return false; }
-        auto appWindow = AppWindow();
-        return appWindow && appWindow.Presenter()
-            && appWindow.Presenter().Kind() == winrt::Microsoft::UI::Windowing::AppWindowPresenterKind::FullScreen;
-    }
-
-    bool MainWindow::IsFullscreen()
-    {
-        return m_fullscreenTracker.active || IsAppWindowFullscreen();
-    }
-
-    bool MainWindow::CanEnterFullscreen()
-    {
-        if (m_isClosed
-            || MainWindowUI().Visibility() != xaml::Visibility::Visible
-            || SettingsOverlay().Visibility() == xaml::Visibility::Visible
-            || RootFrame().Visibility() == xaml::Visibility::Visible)
-        {
-            return false;
-        }
-        auto session = SelectedPdfDocument();
-        return session && session->m_layoutLoaded;
-    }
-
-    void MainWindow::EnterFullscreen()
-    {
-        if (!CanEnterFullscreen() || IsFullscreen()) { return; }
-
-        CaptureWindowState();
-        m_preFullscreenPlacement.reset();
-        HWND hwnd{};
-        std::optional<RECT> monitorRect;
-        if (auto nativeWindow = try_as<::IWindowNative>())
-        {
-            WINDOWPLACEMENT placement{};
-            placement.length = sizeof(placement);
-            if (SUCCEEDED(nativeWindow->get_WindowHandle(&hwnd)) && hwnd)
-            {
-                if (GetWindowPlacement(hwnd, &placement))
-                {
-                    m_preFullscreenPlacement = placement;
-                }
-                MONITORINFO monitorInfo{};
-                monitorInfo.cbSize = sizeof(monitorInfo);
-                if (GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitorInfo))
-                {
-                    monitorRect = monitorInfo.rcMonitor;
-                }
-            }
-            else
-            {
-                hwnd = nullptr;
-            }
-        }
-
-        bool wasMaximized = m_windowState.maximized;
-        if (auto overlapped = AppWindow().Presenter().try_as<winrt::Microsoft::UI::Windowing::OverlappedPresenter>())
-        {
-            wasMaximized = overlapped.State() == winrt::Microsoft::UI::Windowing::OverlappedPresenterState::Maximized;
-        }
-
-        m_fullscreenTracker.BeginEnter(wasMaximized);
-        SuppressDwmTransitionsForFullscreenTransition();
-        try
-        {
-            std::optional<ScopedSuppressWindowBoundsChange> suppressBounds;
-            if (wasMaximized && hwnd && monitorRect)
-            {
-                suppressBounds.emplace(hwnd, *monitorRect);
-            }
-            AppWindow().SetPresenter(winrt::Microsoft::UI::Windowing::AppWindowPresenterKind::FullScreen);
-            if (suppressBounds)
-            {
-                suppressBounds->Release();
-            }
-            if (wasMaximized && hwnd && monitorRect && IsAppWindowFullscreen())
-            {
-                RECT currentRect{};
-                if (!GetWindowRect(hwnd, &currentRect) || EqualRect(&currentRect, &*monitorRect) == FALSE)
-                {
-                    SetWindowPos(hwnd, nullptr, monitorRect->left, monitorRect->top,
-                        monitorRect->right - monitorRect->left, monitorRect->bottom - monitorRect->top,
-                        SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-                }
-            }
-        }
-        catch (...)
-        {
-            m_fullscreenTracker.CompleteEnter(IsAppWindowFullscreen());
-            if (!m_fullscreenTracker.active) { m_preFullscreenPlacement.reset(); }
-            ApplyFullscreenChrome(m_fullscreenTracker.active);
-            return;
-        }
-
-        m_fullscreenTracker.CompleteEnter(IsAppWindowFullscreen());
-        if (!m_fullscreenTracker.active) { m_preFullscreenPlacement.reset(); }
-        ApplyFullscreenChrome(m_fullscreenTracker.active);
-        if (m_fullscreenTracker.active && !IsFocusInsideElement(SearchBar()))
-        {
-            PdfScrollViewer().Focus(xaml::FocusState::Programmatic);
-        }
-    }
-
-    void MainWindow::ExitFullscreen()
-    {
-        if (m_isClosed || !IsFullscreen()) { return; }
-
-        const bool restoreMaximized = m_fullscreenTracker.BeginExit();
-        SuppressDwmTransitionsForFullscreenTransition();
-        HWND hwnd{};
-        if (auto nativeWindow = try_as<::IWindowNative>())
-        {
-            if (FAILED(nativeWindow->get_WindowHandle(&hwnd))) { hwnd = nullptr; }
-        }
-
-        try
-        {
-            if (IsAppWindowFullscreen())
-            {
-                std::optional<ScopedSuppressWindowBoundsChange> suppressBounds;
-                if (restoreMaximized && hwnd)
-                {
-                    suppressBounds.emplace(hwnd);
-                }
-                AppWindow().SetPresenter(winrt::Microsoft::UI::Windowing::AppWindowPresenterKind::Overlapped);
-                if (suppressBounds)
-                {
-                    suppressBounds->Release();
-                }
-            }
-            if (restoreMaximized)
-            {
-                if (hwnd && m_preFullscreenPlacement)
-                {
-                    WINDOWPLACEMENT placement = *m_preFullscreenPlacement;
-                    placement.length = sizeof(placement);
-                    placement.showCmd = SW_SHOWMAXIMIZED;
-                    SetWindowPlacement(hwnd, &placement);
-                }
-                if (auto overlapped = AppWindow().Presenter().try_as<winrt::Microsoft::UI::Windowing::OverlappedPresenter>())
-                {
-                    if (overlapped.State() != winrt::Microsoft::UI::Windowing::OverlappedPresenterState::Maximized)
-                    {
-                        overlapped.Maximize();
-                    }
-                }
-            }
-        }
-        catch (...)
-        {
-            m_fullscreenTracker.CompleteExit(IsAppWindowFullscreen());
-            if (!m_fullscreenTracker.active) { m_preFullscreenPlacement.reset(); }
-            ApplyFullscreenChrome(m_fullscreenTracker.active);
-            return;
-        }
-
-        m_fullscreenTracker.CompleteExit(IsAppWindowFullscreen());
-        if (!m_fullscreenTracker.active) { m_preFullscreenPlacement.reset(); }
-        ApplyFullscreenChrome(m_fullscreenTracker.active);
-        CaptureWindowState();
-    }
-
-    void MainWindow::ToggleFullscreen()
-    {
-        if (IsFullscreen())
-        {
-            ExitFullscreen();
-        }
-        else if (CanEnterFullscreen())
-        {
-            EnterFullscreen();
-        }
-    }
-
-    void MainWindow::SetDwmTransitionsDisabled(bool disabled) noexcept
-    {
-        if (m_dwmTransitionsDisabled == disabled) { return; }
-        auto nativeWindow = try_as<::IWindowNative>();
-        HWND hwnd{};
-        if (!nativeWindow || FAILED(nativeWindow->get_WindowHandle(&hwnd)) || !hwnd) { return; }
-        const BOOL value = disabled ? TRUE : FALSE;
-        if (SUCCEEDED(DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, &value, sizeof(value))))
-        {
-            m_dwmTransitionsDisabled = disabled;
-        }
-    }
-
-    void MainWindow::SuppressDwmTransitionsForFullscreenTransition()
-    {
-        m_fullscreenTransitionRenderedRevoker.revoke();
-        SetDwmTransitionsDisabled(true);
-
-        m_fullscreenTransitionRenderedRevoker = xaml::Media::CompositionTarget::Rendered(winrt::auto_revoke,
-            [weakThis = get_weak()](auto const&, auto const&)
-            {
-                if (auto self = weakThis.get())
-                {
-                    self->m_fullscreenTransitionRenderedRevoker.revoke();
-                    self->DispatcherQueue().TryEnqueue(dispatching::DispatcherQueuePriority::Low, [weakThis]()
-                    {
-                        if (auto window = weakThis.get(); window && !window->m_isClosed)
-                        {
-                            window->SetDwmTransitionsDisabled(false);
-                        }
-                    });
-                }
-            });
-    }
-
-    void MainWindow::HandleAppWindowPresenterChanged()
-    {
-        if (m_isClosed) { return; }
-        const bool appWindowFullscreen = IsAppWindowFullscreen();
-        bool chromeChanged = false;
-        const bool restoreMaximized = m_fullscreenTracker.SyncExternalPresenter(appWindowFullscreen, chromeChanged);
-        if (restoreMaximized)
-        {
-            m_fullscreenTracker.transitioning = true;
-            SuppressDwmTransitionsForFullscreenTransition();
-            try
-            {
-                if (auto overlapped = AppWindow().Presenter().try_as<winrt::Microsoft::UI::Windowing::OverlappedPresenter>())
-                {
-                    if (overlapped.State() != winrt::Microsoft::UI::Windowing::OverlappedPresenterState::Maximized)
-                    {
-                        overlapped.Maximize();
-                    }
-                }
-            }
-            catch (...) {}
-            m_fullscreenTracker.transitioning = false;
-        }
-
-        if (chromeChanged)
-        {
-            if (!m_fullscreenTracker.active) { m_preFullscreenPlacement.reset(); }
-            ApplyFullscreenChrome(m_fullscreenTracker.active);
-        }
-        else if (!m_fullscreenTracker.active && !appWindowFullscreen)
-        {
-            UpdateTitleBarPassthroughRegions();
-        }
-    }
-
-    void MainWindow::ApplyFullscreenChrome(bool fullscreen)
-    {
-        if (m_isClosed) { return; }
-
-        HideFullscreenExitButton();
-        if (fullscreen)
-        {
-            TitleBarRow().Height(xaml::GridLength{ 0.0, xaml::GridUnitType::Pixel });
-            AppTitleBar().Visibility(xaml::Visibility::Collapsed);
-            MainToolbar().Visibility(xaml::Visibility::Collapsed);
-            MainContentBorder().CornerRadius(xaml::CornerRadius{ 0.0, 0.0, 0.0, 0.0 });
-            MainContentBorder().BorderThickness(xaml::Thickness{ 0.0, 0.0, 0.0, 0.0 });
-        }
-        else
-        {
-            TitleBarRow().Height(xaml::GridLength{ 40.0, xaml::GridUnitType::Pixel });
-            AppTitleBar().Visibility(xaml::Visibility::Visible);
-            MainToolbar().Visibility(xaml::Visibility::Visible);
-            MainContentBorder().CornerRadius(xaml::CornerRadius{ 8.0, 8.0, 0.0, 0.0 });
-            MainContentBorder().BorderThickness(xaml::Thickness{ 1.0, 0.0, 1.0, 0.0 });
-            SetTitleBar(AppTitleBar());
-        }
-
-        UpdateTitleBarPassthroughRegions();
-        if (!fullscreen)
-        {
-            DispatcherQueue().TryEnqueue([weakThis = get_weak()]()
-            {
-                if (auto self = weakThis.get(); self && !self->m_isClosed)
-                {
-                    self->UpdateTitleBarPassthroughRegions();
-                }
-            });
-        }
-    }
-
-    void MainWindow::ShowFullscreenExitButton()
-    {
-        if (m_isClosed || !IsFullscreen()) { return; }
-        if (m_fullscreenExitHideTimer) { m_fullscreenExitHideTimer.Stop(); }
-        FullscreenExitButton().Visibility(xaml::Visibility::Visible);
-    }
-
-    void MainWindow::ScheduleFullscreenExitButtonHide()
-    {
-        if (m_isClosed || m_isPointerOverFullscreenExitButton || IsFocusInsideElement(FullscreenExitButton())) { return; }
-        if (FullscreenExitButton().Visibility() != xaml::Visibility::Visible) { return; }
-        if (m_fullscreenExitHideTimer && !m_fullscreenExitHideTimer.IsRunning())
-        {
-            m_fullscreenExitHideTimer.Start();
-        }
-    }
-
-    void MainWindow::HideFullscreenExitButton()
-    {
-        m_isPointerOverFullscreenExitButton = false;
-        if (m_fullscreenExitHideTimer) { m_fullscreenExitHideTimer.Stop(); }
-        if (!m_isClosed)
-        {
-            FullscreenExitButton().Visibility(xaml::Visibility::Collapsed);
-        }
-    }
-
-    void MainWindow::HandleDocumentViewPointerMoved(foundation::Point position)
-    {
-        constexpr double topTriggerHeight = 32.0;
-        constexpr double topKeepHeight = 72.0;
-
-        if (m_pageTextDrag) { return; }
-        if (position.Y <= topTriggerHeight)
-        {
-            ShowFullscreenExitButton();
-            return;
-        }
-        if (m_isPointerOverFullscreenExitButton || position.Y <= topKeepHeight)
-        {
-            if (FullscreenExitButton().Visibility() == xaml::Visibility::Visible && m_fullscreenExitHideTimer)
-            {
-                m_fullscreenExitHideTimer.Stop();
-            }
-            return;
-        }
-        ScheduleFullscreenExitButtonHide();
+        m_windowFullscreenController->Initialize(options.deferPresentation);
     }
 
     void MainWindow::ToggleFullscreen_Invoked(xaml::Input::KeyboardAccelerator const&,
         xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args)
     {
-        if (m_isClosed
-            || SettingsOverlay().Visibility() == xaml::Visibility::Visible
-            || RootFrame().Visibility() == xaml::Visibility::Visible)
+        if (m_windowFullscreenController)
         {
-            return;
-        }
-
-        if (IsFullscreen())
-        {
-            ExitFullscreen();
-            args.Handled(true);
-        }
-        else if (CanEnterFullscreen())
-        {
-            EnterFullscreen();
-            args.Handled(true);
+            m_windowFullscreenController->HandleToggleFullscreenAccelerator(args);
         }
     }
 
     void MainWindow::FullscreenButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
-        ToggleFullscreen();
+        if (m_windowFullscreenController) { m_windowFullscreenController->ToggleFullscreen(); }
     }
 
     void MainWindow::FullscreenExitButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
-        ExitFullscreen();
+        if (m_windowFullscreenController) { m_windowFullscreenController->ExitFullscreen(); }
     }
 
     void MainWindow::FullscreenExitButton_PointerEntered(foundation::IInspectable const&, xaml::Input::PointerRoutedEventArgs const&)
     {
-        m_isPointerOverFullscreenExitButton = true;
-        if (m_fullscreenExitHideTimer) { m_fullscreenExitHideTimer.Stop(); }
+        if (m_windowFullscreenController) { m_windowFullscreenController->HandleFullscreenExitButtonPointerEntered(); }
     }
 
     void MainWindow::FullscreenExitButton_PointerExited(foundation::IInspectable const&, xaml::Input::PointerRoutedEventArgs const&)
     {
-        m_isPointerOverFullscreenExitButton = false;
-        if (IsFullscreen())
-        {
-            ScheduleFullscreenExitButtonHide();
-        }
+        if (m_windowFullscreenController) { m_windowFullscreenController->HandleFullscreenExitButtonPointerExited(); }
     }
 
 
@@ -1535,97 +994,10 @@ namespace winrt::urPDF::implementation
     // TABVIEW
     void MainWindow::UpdateTitleBarPassthroughRegions()
     {
-        if (m_isClosed || !ExtendsContentIntoTitleBar()) { return; }
-        auto button = NewTabSplitButton();
-        auto root = button.XamlRoot();
-        if (!root) { return; }
-
-        const bool titleBarVisible = !IsFullscreen() && AppTitleBar().Visibility() == xaml::Visibility::Visible;
-        if (titleBarVisible)
+        if (m_windowFullscreenController)
         {
-            const double rightInset = AppWindow().TitleBar().RightInset() / root.RasterizationScale();
-            auto titleBarMargin = AppTitleBar().Margin();
-            if (titleBarMargin.Right != rightInset)
-            {
-                titleBarMargin.Right = rightInset;
-                AppTitleBar().Margin(titleBarMargin);
-            }
+            m_windowFullscreenController->UpdateTitleBarPassthroughRegions();
         }
-
-        using winrt::Windows::Graphics::RectInt32;
-        std::vector<RectInt32> rects;
-
-        if (titleBarVisible &&
-            MainWindowUI().Visibility() == xaml::Visibility::Visible &&
-            SettingsOverlay().Visibility() != xaml::Visibility::Visible)
-        {
-            const double scale = root.RasterizationScale();
-
-            auto toRect = [scale](xaml::FrameworkElement const& element) -> std::optional<RectInt32>
-            {
-                if (!element.IsLoaded() || element.ActualWidth() <= 0 || element.ActualHeight() <= 0) { return std::nullopt; }
-                const auto bounds = element.TransformToVisual(nullptr).TransformBounds(
-                    { 0, 0, static_cast<float>(element.ActualWidth()), static_cast<float>(element.ActualHeight()) });
-                RectInt32 rect{};
-                rect.X = static_cast<int32_t>(std::floor(bounds.X * scale));
-                rect.Y = static_cast<int32_t>(std::floor(bounds.Y * scale));
-                rect.Width = static_cast<int32_t>(std::ceil((bounds.X + bounds.Width) * scale)) - rect.X;
-                rect.Height = static_cast<int32_t>(std::ceil((bounds.Y + bounds.Height) * scale)) - rect.Y;
-                if (rect.Width <= 0 || rect.Height <= 0) { return std::nullopt; }
-                return rect;
-            };
-
-            if (auto buttonRect = toRect(button))
-            {
-                rects.push_back(*buttonRect);
-            }
-
-            const auto tabView = MainTabView();
-            const auto stripRect = toRect(tabView);
-            if (TabDragKeyboard.tab && stripRect)
-            {
-                rects.push_back(*stripRect);
-            }
-            for (auto const& item : tabView.TabItems())
-            {
-                auto tab = item.try_as<controls::TabViewItem>();
-                if (!tab) { continue; }
-                auto tabRect = toRect(tab);
-                if (!tabRect) { continue; }
-
-                if (stripRect)
-                {
-                    const int32_t left = (std::max)(tabRect->X, stripRect->X);
-                    const int32_t right = (std::min)(tabRect->X + tabRect->Width, stripRect->X + stripRect->Width);
-                    if (right <= left) { continue; }
-                    tabRect->X = left;
-                    tabRect->Width = right - left;
-                }
-                rects.push_back(*tabRect);
-            }
-        }
-
-        auto sameRects = [](std::vector<RectInt32> const& a, std::vector<RectInt32> const& b)
-        {
-            return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(),
-                [](RectInt32 const& l, RectInt32 const& r)
-                {
-                    return l.X == r.X && l.Y == r.Y && l.Width == r.Width && l.Height == r.Height;
-                });
-        };
-        if (m_passthroughRects && sameRects(*m_passthroughRects, rects)) { return; }
-
-        const auto input = winrt::Microsoft::UI::Input::InputNonClientPointerSource::GetForWindowId(AppWindow().Id());
-        const auto region = winrt::Microsoft::UI::Input::NonClientRegionKind::Passthrough;
-        if (!rects.empty())
-        {
-            input.SetRegionRects(region, rects);
-        }
-        else
-        {
-            input.ClearRegionRects(region);
-        }
-        m_passthroughRects = std::move(rects);
     }
 
     void MainWindow::TabView_Loaded(foundation::IInspectable const& sender, xaml::RoutedEventArgs const&)
@@ -1636,25 +1008,9 @@ namespace winrt::urPDF::implementation
             TabView_AddButtonClick(tabView, nullptr);
         }
 
-        if (!m_moveSizeInput)
+        if (m_windowFullscreenController)
         {
-            const auto windowId = AppWindow().Id();
-            auto input = winrt::Microsoft::UI::Input::InputNonClientPointerSource::GetForWindowId(windowId);
-            if (input)
-            {
-                m_moveSizeInput = input;
-                auto weakApp = xaml::Application::Current().as<App>()->get_weak();
-                m_enteredMoveSizeToken = input.EnteredMoveSize(
-                    [weakApp, windowId](auto const&, auto const&)
-                    {
-                        if (auto app = weakApp.get()) { app->WindowMoveSizeEntered(windowId); }
-                    });
-                m_exitedMoveSizeToken = input.ExitedMoveSize(
-                    [weakApp, windowId](auto const&, auto const&)
-                    {
-                        if (auto app = weakApp.get()) { app->WindowMoveSizeExited(windowId); }
-                    });
-            }
+            m_windowFullscreenController->AttachMoveSizeObserver();
         }
 
         m_isTabViewLoaded = true;
@@ -1726,9 +1082,9 @@ namespace winrt::urPDF::implementation
 
         EmptyTabDropZone().Visibility(currentTab ? xaml::Visibility::Visible : xaml::Visibility::Collapsed);
         SyncSearchBarToDocument(nullptr);
-        if (!m_isClosed && tabView.TabItems().Size() > 0 && IsFullscreen())
+        if (!m_isClosed && tabView.TabItems().Size() > 0 && m_windowFullscreenController && m_windowFullscreenController->IsFullscreen())
         {
-            ExitFullscreen();
+            m_windowFullscreenController->ExitFullscreen();
         }
         DisplayPageNumber(0);
         DisplayPageCount(0);
@@ -1820,9 +1176,9 @@ namespace winrt::urPDF::implementation
 
         m_openedTabs.erase(openedTab);
         tabView.TabItems().RemoveAt(index);
-        if (!m_isClosed && tabView.TabItems().Size() > 0 && m_openedTabs.empty() && IsFullscreen())
+        if (!m_isClosed && tabView.TabItems().Size() > 0 && m_openedTabs.empty() && m_windowFullscreenController && m_windowFullscreenController->IsFullscreen())
         {
-            ExitFullscreen();
+            m_windowFullscreenController->ExitFullscreen();
         }
         return session;
     }
@@ -1992,8 +1348,14 @@ namespace winrt::urPDF::implementation
         }
         if (source.MainTabView().TabItems().Size() == 0)
         {
-            if (m_presentationPending) { m_sourceWindowToClose = source.AppWindow().Id(); }
-            else { xaml::Application::Current().as<App>()->RequestCloseEmptyWindow(source.AppWindow().Id()); }
+            if (m_windowFullscreenController && m_windowFullscreenController->IsPresentationPending())
+            {
+                m_windowFullscreenController->SetSourceWindowToClose(source.AppWindow().Id());
+            }
+            else
+            {
+                xaml::Application::Current().as<App>()->RequestCloseEmptyWindow(source.AppWindow().Id());
+            }
         }
         BringToFront();
         return true;
@@ -2194,9 +1556,9 @@ namespace winrt::urPDF::implementation
         {
             Close();
         }
-        else if (!m_isClosed && m_openedTabs.empty() && IsFullscreen())
+        else if (!m_isClosed && m_openedTabs.empty() && m_windowFullscreenController && m_windowFullscreenController->IsFullscreen())
         {
-            ExitFullscreen();
+            m_windowFullscreenController->ExitFullscreen();
         }
     }
 
@@ -2411,41 +1773,18 @@ namespace winrt::urPDF::implementation
 
     void MainWindow::PrepareForDeferredPresentation()
     {
-        HWND hwnd{};
-        auto native = this->try_as<::IWindowNative>();
-        if (!native) { throw winrt::hresult_no_interface(); }
-        winrt::check_hresult(native->get_WindowHandle(&hwnd));
-        const BOOL cloak = TRUE;
-        winrt::check_hresult(DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &cloak, sizeof(cloak)));
-        m_presentationPending = true;
+        if (m_windowFullscreenController) { m_windowFullscreenController->PrepareForDeferredPresentation(); }
     }
 
     void MainWindow::ShowPreparedWindow()
     {
-        if (m_isClosed) { return; }
-        if (!m_presentationPending) { BringToFront(); return; }
-
-        // A cloaked window is still composed by DWM. Wait for its initialized
-        // XAML tree to render before making the native window visible to users.
-        m_firstFrameRenderedRevoker = media::CompositionTarget::Rendered(winrt::auto_revoke,
-            [weakThis = get_weak()](auto const&, auto const&)
-            {
-                auto self = weakThis.get();
-                if (!self || self->m_isClosed || !self->MainWindowUI().IsLoaded()
-                    || self->MainWindowUI().ActualWidth() <= 0) { return; }
-                self->m_firstFrameRenderedRevoker.revoke();
-                self->DispatcherQueue().TryEnqueue([weakThis]
-                    {
-                        if (auto window = weakThis.get()) { window->CompleteDeferredPresentation(); }
-                    });
-            });
-        Activate();
+        if (m_windowFullscreenController) { m_windowFullscreenController->ShowPreparedWindow(); }
     }
 
     winrt::fire_and_forget MainWindow::CompleteDeferredPresentation()
     {
         auto lifetime = get_strong();
-        if (m_isClosed || !m_presentationPending) { co_return; }
+        if (m_isClosed || !m_windowFullscreenController || !m_windowFullscreenController->IsPresentationPending()) { co_return; }
         try
         {
             co_await media::CompositionTarget::GetCompositorForCurrentThread().RequestCommitAsync();
@@ -2455,46 +1794,13 @@ namespace winrt::urPDF::implementation
             // Closing the window can dispose its compositor during the await.
             if (m_isClosed) { co_return; }
         }
-        if (m_isClosed) { co_return; }
-        // Submit the rendered surface before removing the compositor's cloak.
-        DwmFlush();
-        HWND hwnd{};
-        auto native = this->try_as<::IWindowNative>();
-        if (!native) { throw winrt::hresult_no_interface(); }
-        winrt::check_hresult(native->get_WindowHandle(&hwnd));
-        const BOOL cloak = FALSE;
-        winrt::check_hresult(DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &cloak, sizeof(cloak)));
-        m_presentationPending = false;
-        BringToFront();
-        DwmFlush();
-        CloseTransferredSourceWindow();
-    }
-
-    void MainWindow::CloseTransferredSourceWindow()
-    {
-        if (auto source = std::exchange(m_sourceWindowToClose, std::nullopt))
-        {
-            xaml::Application::Current().as<App>()->RequestCloseEmptyWindow(*source);
-        }
+        if (m_isClosed || !m_windowFullscreenController) { co_return; }
+        m_windowFullscreenController->FinishDeferredPresentation();
     }
 
     void MainWindow::BringToFront()
     {
-        if (m_isClosed || m_presentationPending) { return; }
-        if (auto presenter = AppWindow().Presenter().try_as<winrt::Microsoft::UI::Windowing::OverlappedPresenter>())
-        {
-            if (presenter.State() == winrt::Microsoft::UI::Windowing::OverlappedPresenterState::Minimized)
-            {
-                presenter.Restore();
-            }
-        }
-        Activate();
-
-        HWND hwnd{ nullptr };
-        if (auto windowNative = this->try_as<::IWindowNative>(); windowNative && SUCCEEDED(windowNative->get_WindowHandle(&hwnd)) && hwnd)
-        {
-            ::SetForegroundWindow(hwnd);
-        }
+        if (m_windowFullscreenController) { m_windowFullscreenController->BringToFront(); }
     }
 
     void MainWindow::OpenPdfFileAsync(PendingDocumentOpen request)
@@ -4188,20 +3494,6 @@ namespace winrt::urPDF::implementation
         return session && session->m_layoutLoaded;
     }
 
-    bool MainWindow::IsFocusInsideElement(xaml::DependencyObject const& container)
-    {
-        if (m_isClosed || !container) { return false; }
-        auto root = MainWindowUI().XamlRoot();
-        if (!root) { return false; }
-        auto focused = xaml::Input::FocusManager::GetFocusedElement(root).try_as<xaml::DependencyObject>();
-        while (focused)
-        {
-            if (focused == container) { return true; }
-            focused = media::VisualTreeHelper::GetParent(focused);
-        }
-        return false;
-    }
-
     void MainWindow::SyncSearchBarToDocument(std::shared_ptr<PdfDocumentSession> const& session)
     {
         if (m_isClosed) { return; }
@@ -4935,7 +4227,7 @@ namespace winrt::urPDF::implementation
             const bool hasSelection = session->m_textSelection || session->m_wordSelectionPoints
                 || session->m_selectedImage || session->m_pendingImageClick;
 
-            if (session->m_searchBarOpen && (IsFocusInsideElement(SearchBar()) || !hasSelection))
+            if (session->m_searchBarOpen && (IsFocusInsideElement(MainWindowUI().XamlRoot(), SearchBar()) || !hasSelection))
             {
                 CloseSearchBar();
                 args.Handled(true);
@@ -4951,9 +4243,9 @@ namespace winrt::urPDF::implementation
             }
         }
 
-        if (IsFullscreen())
+        if (m_windowFullscreenController && m_windowFullscreenController->IsFullscreen())
         {
-            ExitFullscreen();
+            m_windowFullscreenController->ExitFullscreen();
             args.Handled(true);
         }
     }

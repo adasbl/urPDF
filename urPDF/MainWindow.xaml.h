@@ -18,7 +18,6 @@
 #include "Rendering/PageRenderTypes.h"
 #include "Rendering/PdfDocumentSession.h"
 #include "Settings/AppSettings.h"
-#include "Settings/WindowPlacement.h"
 #include "Startup/WindowCreationOptions.h"
 
 // External libraries
@@ -133,6 +132,7 @@ namespace winrt::urPDF::implementation
     };
 
     class DefaultViewerPromptController;
+    class WindowFullscreenController;
 
     struct MainWindow : MainWindowT<MainWindow>
     {
@@ -257,6 +257,7 @@ namespace winrt::urPDF::implementation
         winrt::event<xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
 
         PrintController m_printController;
+        std::unique_ptr<WindowFullscreenController> m_windowFullscreenController;
         std::unique_ptr<DefaultViewerPromptController> m_defaultViewerPromptController;
         bool m_isRendering{ false };
         urpdf::ViewStateGuard m_viewStateGuard;
@@ -281,25 +282,7 @@ namespace winrt::urPDF::implementation
         bool m_isPageTextLoadRunning{ false };
         std::deque<std::pair<std::weak_ptr<PdfDocumentSession>, int32_t>> m_pageTextLoadQueue;
         bool m_isClosed{ false };
-        urpdf::WindowState m_windowState;
-        urpdf::FullscreenWindowTracker m_fullscreenTracker;
-        std::optional<WINDOWPLACEMENT> m_preFullscreenPlacement;
-        dispatching::DispatcherQueueTimer m_fullscreenExitHideTimer{ nullptr };
-        xaml::Input::PointerEventHandler m_documentViewPointerMovedHandler{ nullptr };
-        xaml::Media::CompositionTarget::Rendered_revoker m_fullscreenTransitionRenderedRevoker;
-        bool m_dwmTransitionsDisabled{ false };
-        bool m_isPointerOverFullscreenExitButton{ false };
-        winrt::Microsoft::UI::Windowing::AppWindow m_observedAppWindow{ nullptr };
-        winrt::event_token m_windowChangedToken{};
-        winrt::event_token m_windowClosingToken{};
-        bool m_presentationPending{ false };
-        xaml::Media::CompositionTarget::Rendered_revoker m_firstFrameRenderedRevoker;
-        std::optional<winrt::Microsoft::UI::WindowId> m_sourceWindowToClose;
         winrt::Windows::Graphics::PointInt32 m_tabDragOffset{};
-        winrt::Microsoft::UI::Input::InputNonClientPointerSource m_moveSizeInput{ nullptr };
-        winrt::event_token m_enteredMoveSizeToken{};
-        winrt::event_token m_exitedMoveSizeToken{};
-        std::optional<std::vector<winrt::Windows::Graphics::RectInt32>> m_passthroughRects;
         xaml::XamlRoot m_observedXamlRoot{ nullptr };
         xaml::XamlRoot::Changed_revoker m_xamlRootChangedRevoker;
         dispatching::DispatcherQueueTimer m_dpiRenderTimer{ nullptr };
@@ -327,7 +310,6 @@ namespace winrt::urPDF::implementation
 
         void CloseTab(controls::TabViewItem const& tab);
         winrt::fire_and_forget CompleteDeferredPresentation();
-        void CloseTransferredSourceWindow();
         bool CanTransferTab(controls::TabViewItem const& tab, bool allowViewRestore);
         bool CanReceiveTabFrom(MainWindow& source, controls::TabViewItem const& tab);
         bool TransferTabFrom(MainWindow& source, controls::TabViewItem const& tab, int32_t index);
@@ -353,25 +335,6 @@ namespace winrt::urPDF::implementation
         void SyncFitPageSplitButtonVisuals();
         void ApplyPageFit(urpdf::PageFitMode mode);
         bool TryAcquireRenderingLock();
-        void RestoreWindowState();
-        void TrackWindowState();
-        void StopTrackingWindowState() noexcept;
-        void CaptureWindowState();
-        void SaveWindowState();
-        bool IsAppWindowFullscreen();
-        bool IsFullscreen();
-        bool CanEnterFullscreen();
-        void EnterFullscreen();
-        void ExitFullscreen();
-        void ToggleFullscreen();
-        void SetDwmTransitionsDisabled(bool disabled) noexcept;
-        void SuppressDwmTransitionsForFullscreenTransition();
-        void HandleAppWindowPresenterChanged();
-        void ApplyFullscreenChrome(bool fullscreen);
-        void ShowFullscreenExitButton();
-        void ScheduleFullscreenExitButtonHide();
-        void HideFullscreenExitButton();
-        void HandleDocumentViewPointerMoved(foundation::Point position);
         void ReleaseRenderingLock();
         void ProcessPendingOpens();
         void SchedulePendingOpens();
@@ -415,7 +378,6 @@ namespace winrt::urPDF::implementation
         void RefreshAllSearchHighlights(std::shared_ptr<PdfDocumentSession> const& session);
         void UpdateSearchBarStatus(std::shared_ptr<PdfDocumentSession> const& session);
         bool CanUseDocumentSearch();
-        bool IsFocusInsideElement(xaml::DependencyObject const& container);
         void OpenSearchBar();
         void CloseSearchBar();
         void SyncSearchBarToDocument(std::shared_ptr<PdfDocumentSession> const& session);
