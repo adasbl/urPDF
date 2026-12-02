@@ -217,6 +217,8 @@
     <ClInclude Include="Printing\PrintController.h" />
     <ClInclude Include="Rendering\MuPdfWorkQueue.h" />
     <ClInclude Include="Rendering\PageBitmapCache.h" />
+    <ClInclude Include="Rendering\PageOverlayController.h" />
+    <ClInclude Include="Rendering\PageOverlayRenderer.h" />
     <ClInclude Include="Rendering\PageRenderTypes.h" />
     <ClInclude Include="Rendering\PdfDocumentSession.h" />
     <ClInclude Include="Rendering\PdfPageRasterizer.h" />
@@ -307,6 +309,8 @@
     <ClCompile Include="Controllers\WindowFullscreenController.cpp" />
     <ClCompile Include="Printing\PrintController.cpp" />
     <ClCompile Include="Rendering\PageBitmapCache.cpp" />
+    <ClCompile Include="Rendering\PageOverlayController.cpp" />
+    <ClCompile Include="Rendering\PageOverlayRenderer.cpp" />
     <ClCompile Include="Rendering\PdfDocumentSession.cpp" />
     <ClCompile Include="Rendering\PdfPageRasterizer.cpp" />
   </ItemGroup>

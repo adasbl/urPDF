@@ -110,6 +110,12 @@
     <ClCompile Include="Rendering\PageBitmapCache.cpp">
       <Filter>Rendering</Filter>
     </ClCompile>
+    <ClCompile Include="Rendering\PageOverlayController.cpp">
+      <Filter>Rendering</Filter>
+    </ClCompile>
+    <ClCompile Include="Rendering\PageOverlayRenderer.cpp">
+      <Filter>Rendering</Filter>
+    </ClCompile>
     <ClCompile Include="Rendering\PdfDocumentSession.cpp">
       <Filter>Rendering</Filter>
     </ClCompile>
@@ -218,6 +224,12 @@
       <Filter>Rendering</Filter>
     </ClInclude>
     <ClInclude Include="Rendering\PageBitmapCache.h">
+      <Filter>Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="Rendering\PageOverlayController.h">
+      <Filter>Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="Rendering\PageOverlayRenderer.h">
       <Filter>Rendering</Filter>
     </ClInclude>
     <ClInclude Include="Rendering\PageRenderTypes.h">

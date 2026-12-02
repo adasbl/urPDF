@@ -6,9 +6,6 @@
 // Project
 #include "Core/DocumentViewState.h"
 #include "Core/PageBitmapCacheKey.h"
-#include "Core/PageCoordinateMapping.h"
-#include "Core/PageLinks.h"
-#include "Core/PageOverlayState.h"
 #include "Core/PageSearch.h"
 #include "Core/PageText.h"
 #include "Pdf/MuPdfRuntime.h"
@@ -69,18 +66,6 @@ namespace winrt::urPDF::implementation
     namespace foundation  = winrt::Windows::Foundation;
     namespace storage     = winrt::Windows::Storage;
 
-    struct PageOverlayElement
-    {
-        urpdf::PageOverlayState state;
-        std::weak_ptr<PdfDocumentSession> session;
-        std::optional<PageBitmap> bitmap;
-        xaml::FrameworkElement::SizeChanged_revoker sizeChangedRevoker;
-        bool linkAreasBuilt{ false };
-        bool imageAreasBuilt{ false };
-        bool searchHighlightsBuilt{ false };
-        bool selectionBuilt{ false };
-    };
-
     struct PageTextClick
     {
         std::weak_ptr<PdfDocumentSession> session;
@@ -132,6 +117,7 @@ namespace winrt::urPDF::implementation
     };
 
     class DefaultViewerPromptController;
+    class PageOverlayController;
     class WindowFullscreenController;
 
     struct MainWindow : MainWindowT<MainWindow>
@@ -259,6 +245,7 @@ namespace winrt::urPDF::implementation
         PrintController m_printController;
         std::unique_ptr<WindowFullscreenController> m_windowFullscreenController;
         std::unique_ptr<DefaultViewerPromptController> m_defaultViewerPromptController;
+        std::unique_ptr<PageOverlayController> m_pageOverlayController;
         bool m_isRendering{ false };
         urpdf::ViewStateGuard m_viewStateGuard;
         bool m_isViewChanging{ false };
@@ -278,7 +265,6 @@ namespace winrt::urPDF::implementation
         xaml::Media::CompositionTarget::Rendering_revoker m_viewStateRenderingRevoker;
         bool m_zoomWasEnabled{ false };
         bool m_isVisibleRenderRunning{ false };
-        bool m_isPageLinksLoadRunning{ false };
         bool m_isPageTextLoadRunning{ false };
         std::deque<std::pair<std::weak_ptr<PdfDocumentSession>, int32_t>> m_pageTextLoadQueue;
         bool m_isClosed{ false };
@@ -295,9 +281,7 @@ namespace winrt::urPDF::implementation
         int m_layoutRotation{ 0 };
         PageBitmapCache m_pageBitmapCache{ 256ull * 1024ull * 1024ull };
         foundation::Collections::IObservableVector<foundation::IInspectable> m_pageRepeaterItems{ nullptr };
-        std::map<xaml::UIElement, std::shared_ptr<PageOverlayElement>> m_pageOverlays;
         bool m_allowSelectingImages{ true };
-        bool m_useWindowsAccentColorForTextSelection{ true };
         std::optional<PageTextDrag> m_pageTextDrag;
         std::optional<PageTextClick> m_lastPageTextClick;
         dispatching::DispatcherQueueTimer m_pageTextScrollTimer{ nullptr };
@@ -346,12 +330,6 @@ namespace winrt::urPDF::implementation
         void RequestDpiRefresh();
         void ApplyPendingDpiRefresh();
         void RebuildPagesContainer(std::shared_ptr<PdfDocumentSession> const& session, std::vector<PageSlot> const& pages, urpdf::ViewStateGuard::Operation operation);
-        void ConfigurePageElement(xaml::UIElement const& element, std::size_t pageIndex);
-        void EnsurePageLinks(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex);
-        void CompletePageLinksLoad(std::weak_ptr<PdfDocumentSession> const& weakSession, std::uint64_t documentId,
-            int32_t pageIndex, std::uint64_t requestId, std::vector<urpdf::PageLink> links, bool loaded, std::exception_ptr error);
-        void BuildPageLinkAreas(xaml::UIElement const& element, PageOverlayElement& entry,
-            std::shared_ptr<PdfDocumentSession> const& session, urpdf::PageOverlayState::Binding binding);
         void EnsurePageText(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex, bool prioritize = false);
         void StartNextPageTextLoad();
         void CompletePageTextLoad(std::weak_ptr<PdfDocumentSession> const& weakSession, std::uint64_t documentId,
@@ -374,8 +352,6 @@ namespace winrt::urPDF::implementation
         void ScrollToSearchMatch(std::shared_ptr<PdfDocumentSession> const& session, urpdf::SearchMatch const& match);
         void NavigateToNextSearchMatch(std::shared_ptr<PdfDocumentSession> const& session);
         void NavigateToPreviousSearchMatch(std::shared_ptr<PdfDocumentSession> const& session);
-        void RefreshPageSearchHighlights(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex);
-        void RefreshAllSearchHighlights(std::shared_ptr<PdfDocumentSession> const& session);
         void UpdateSearchBarStatus(std::shared_ptr<PdfDocumentSession> const& session);
         bool CanUseDocumentSearch();
         void OpenSearchBar();
@@ -385,10 +361,8 @@ namespace winrt::urPDF::implementation
         void UpdateWordTextSelection(std::shared_ptr<PdfDocumentSession> const& session);
         std::shared_ptr<PdfDocumentSession> SelectedPdfDocument();
         void SetPageTextSelection(std::shared_ptr<PdfDocumentSession> const& session, std::optional<urpdf::TextSelection> selection);
-        void RefreshPageTextSelection(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex);
         void ClearPageTextSelection(std::shared_ptr<PdfDocumentSession> const& session);
         void SetSelectedPageImage(std::shared_ptr<PdfDocumentSession> const& session, std::optional<urpdf::PageImageSelection> selection);
-        void RefreshPageImageSelection(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex);
         void ClearPageImageSelection(std::shared_ptr<PdfDocumentSession> const& session);
         void SelectPageWordOrImage(std::shared_ptr<PdfDocumentSession> const& session, urpdf::PendingTextPosition target);
         void ResolvePendingImageClick(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex);
@@ -405,11 +379,6 @@ namespace winrt::urPDF::implementation
         void UpdatePageTextDrag(foundation::Point position);
         void ScrollPageTextDragAtEdge();
         void EndPageTextDrag(bool released = false);
-        void RefreshPageOverlay(xaml::UIElement const& element, urpdf::PageOverlayState::Binding binding);
-        void RefreshRealizedPageOverlays();
-        void ReleasePageOverlay(xaml::UIElement const& element);
-        void ClearPageOverlays(std::uint64_t documentId = 0);
-        std::optional<urpdf::PageCoordinateMapping> TryGetPageCoordinateMapping(int32_t pageIndex);
         void TryRecordFirstVisiblePage(std::shared_ptr<PdfDocumentSession> const& session);
         std::vector<PageRenderRequest> BuildRenderQueue(int32_t pageCount, PageViewRange& viewRange);
         void ReleaseSlotsOutsideRange(std::shared_ptr<PdfDocumentSession> const& session, int32_t keepFirst, int32_t keepLast);

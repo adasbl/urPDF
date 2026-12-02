@@ -4,7 +4,6 @@
 #include "MainWindow.xaml.h"
 #include "Core/BackgroundWork.h"
 #include "Pdf/MuPdfDocument.h"
-#include "Core/ExternalUriPolicy.h"
 #include "LinkHitArea.h"
 #include "TextSelectionLayer.h"
 #if __has_include("MainWindow.g.cpp")
@@ -16,6 +15,8 @@
 #include "Controllers/UiFocusHelpers.h"
 #include "Controllers/WindowFullscreenController.h"
 #include "Rendering/MuPdfWorkQueue.h"
+#include "Rendering/PageOverlayController.h"
+#include "Rendering/PageOverlayRenderer.h"
 #include "Rendering/PdfPageRasterizer.h"
 #include "Settings/AppSettings.h"
 #include "App.xaml.h"
@@ -183,12 +184,6 @@ namespace
         bool rendered{ false };
     };
 
-    struct PageLinksResult
-    {
-        std::vector<urpdf::PageLink> links;
-        bool loaded{ false };
-    };
-
     struct PageTextResult
     {
         urpdf::PageText text;
@@ -199,306 +194,6 @@ namespace
     {
         bool completed{ false };
     };
-
-    winrt::fire_and_forget LaunchExternalUriAsync(std::string utf8Uri)
-    {
-        try
-        {
-            const auto checked = urpdf::TryGetLaunchableExternalUri(utf8Uri);
-            if (!checked) { co_return; }
-            foundation::Uri uri{ winrt::to_hstring(*checked) };
-            if (!urpdf::IsAllowedExternalScheme(winrt::to_string(uri.SchemeName()))) { co_return; }
-            co_await winrt::Windows::System::Launcher::LaunchUriAsync(uri);
-        }
-        catch (...)
-        {
-#ifdef _DEBUG
-            OutputDebugStringW(L"urPDF: external link could not be opened.\n");
-#endif
-        }
-    }
-
-    struct PageElementParts
-    {
-        controls::Border border{ nullptr };
-        controls::Grid content{ nullptr };
-        controls::Image image{ nullptr };
-        winrt::urPDF::TextSelectionLayer selection{ nullptr };
-        controls::Canvas imageAreas{ nullptr };
-        controls::Canvas searchHighlights{ nullptr };
-        controls::Canvas highlights{ nullptr };
-        controls::Canvas overlay{ nullptr };
-    };
-
-    std::optional<PageElementParts> TryGetPageElementParts(xaml::UIElement const& element)
-    {
-        auto border = element ? element.try_as<controls::Border>() : nullptr;
-        auto content = border ? border.Child().try_as<controls::Grid>() : nullptr;
-        if (!content || content.Children().Size() != 3) { return std::nullopt; }
-
-        // Keep the template's child order in one place; Image is replaced in
-        // this slot without replacing the Grid or the overlay above it.
-        auto image = content.Children().GetAt(0).try_as<controls::Image>();
-        auto selection = content.Children().GetAt(1).try_as<winrt::urPDF::TextSelectionLayer>();
-        auto overlay = content.Children().GetAt(2).try_as<controls::Canvas>();
-        const bool hasSelectionCanvases = selection && selection.Children().Size() == 3;
-        auto imageAreas = hasSelectionCanvases ? selection.Children().GetAt(0).try_as<controls::Canvas>() : nullptr;
-        auto searchHighlights = hasSelectionCanvases ? selection.Children().GetAt(1).try_as<controls::Canvas>() : nullptr;
-        auto highlights = hasSelectionCanvases ? selection.Children().GetAt(2).try_as<controls::Canvas>() : nullptr;
-        if (!image || !imageAreas || !searchHighlights || !highlights || !overlay) { return std::nullopt; }
-        return PageElementParts{ border, content, image, selection, imageAreas, searchHighlights, highlights, overlay };
-    }
-
-    xaml::UIElement GetPageElementForTextSelectionLayer(winrt::urPDF::TextSelectionLayer const& layer)
-    {
-        auto content = layer.Parent().try_as<controls::Grid>();
-        return content ? content.Parent().try_as<controls::Border>() : nullptr;
-    }
-
-    bool IsPointerOverPageText(winrt::urPDF::implementation::PageOverlayElement const& entry,
-        winrt::urPDF::TextSelectionLayer const& layer, xaml::Input::PointerRoutedEventArgs const& args)
-    {
-        const auto binding = entry.state.CurrentBinding();
-        auto const& mapping = entry.state.Mapping();
-        auto session = entry.session.lock();
-        if (!binding || !mapping || !session || binding->pageIndex < 0
-            || static_cast<std::size_t>(binding->pageIndex) >= session->m_pageText.size()) { return false; }
-        auto const& slot = session->m_pageText[binding->pageIndex];
-        if (slot.State() != urpdf::PageTextState::ready) { return false; }
-
-        const auto position = args.GetCurrentPoint(layer).Position();
-        const urpdf::ElementPoint point{ position.X, position.Y };
-        if (mapping->IsElementPointInsidePage(point) != true) { return false; }
-        const auto pdfPoint = mapping->ElementToPdfPoint(point);
-        return pdfPoint && urpdf::IsOverText(slot.Text(), *pdfPoint);
-    }
-
-    void UpdatePageTextCursor(winrt::urPDF::TextSelectionLayer const& layer,
-        winrt::urPDF::implementation::PageOverlayElement const* entry, xaml::Input::PointerRoutedEventArgs const& args)
-    {
-        if (args.Pointer().PointerDeviceType() == winrt::Microsoft::UI::Input::PointerDeviceType::Touch) { return; }
-        winrt::get_self<winrt::urPDF::implementation::TextSelectionLayer>(layer)->SetTextCursor(
-            entry && IsPointerOverPageText(*entry, layer, args));
-    }
-
-    void UpdatePageOverlayClip(PageElementParts const& parts, std::optional<urpdf::PageCoordinateMapping> const& mapping = std::nullopt)
-    {
-        foundation::Rect bounds{};
-        if (mapping)
-        {
-            const auto rect = mapping->BitmapRect();
-            bounds = { static_cast<float>(rect.x), static_cast<float>(rect.y),
-                static_cast<float>(rect.width), static_cast<float>(rect.height) };
-        }
-        else
-        {
-            winrt::get_self<winrt::urPDF::implementation::TextSelectionLayer>(parts.selection)->SetTextCursor(false);
-        }
-        parts.selection.Clip().as<media::RectangleGeometry>().Rect(bounds);
-        parts.overlay.Clip().as<media::RectangleGeometry>().Rect(bounds);
-    }
-
-    void ClearPageOverlay(PageElementParts const& parts, winrt::urPDF::implementation::PageOverlayElement* entry)
-    {
-        parts.imageAreas.Children().Clear();
-        parts.searchHighlights.Children().Clear();
-        parts.highlights.Children().Clear();
-        parts.overlay.Children().Clear();
-        if (entry)
-        {
-            entry->linkAreasBuilt = false;
-            entry->imageAreasBuilt = false;
-            entry->searchHighlightsBuilt = false;
-            entry->selectionBuilt = false;
-        }
-    }
-
-    void ClearPageElement(PageElementParts const& parts, winrt::urPDF::implementation::PageOverlayElement* entry = nullptr)
-    {
-        parts.image.Source(nullptr);
-        ClearPageOverlay(parts, entry);
-        UpdatePageOverlayClip(parts);
-        parts.border.Opacity(0.65);
-    }
-
-    void DrawPageImageAreas(controls::Canvas const& canvas, urpdf::PageCoordinateMapping const& mapping,
-        winrt::urPDF::implementation::PdfDocumentSession const& session, int32_t pageIndex)
-    {
-        auto children = canvas.Children();
-        if (pageIndex < 0
-            || static_cast<std::size_t>(pageIndex) >= session.m_pageText.size()
-            || session.m_pageText[pageIndex].State() != urpdf::PageTextState::ready)
-        {
-            children.Clear();
-            return;
-        }
-
-        auto const& images = session.m_pageText[pageIndex].Text().images;
-        if (images.empty())
-        {
-            children.Clear();
-            return;
-        }
-
-        const auto borderStyle = canvas.Resources().Lookup(winrt::box_value(L"PageImageSelectionBorderStyle")).as<xaml::Style>();
-        const auto fillStyle = canvas.Resources().Lookup(winrt::box_value(L"PageImageSelectionFillStyle")).as<xaml::Style>();
-        std::uint32_t count = 0;
-        for (auto const& image : images)
-        {
-            const auto rect = mapping.PdfToElementRect(image.bounds);
-            if (!rect) { continue; }
-
-            auto area = count < children.Size()
-                ? children.GetAt(count).as<controls::Border>() : nullptr;
-            if (!area)
-            {
-                area = controls::Border();
-                children.Append(area);
-            }
-            area.Width(rect->width);
-            area.Height(rect->height);
-            controls::Canvas::SetLeft(area, rect->x);
-            controls::Canvas::SetTop(area, rect->y);
-            xaml::Automation::AutomationProperties::SetName(area, L"Image " + winrt::to_hstring(image.index + 1));
-
-            const bool selected = session.m_selectedImage
-                && session.m_selectedImage->page == pageIndex
-                && session.m_selectedImage->imageIndex == image.index;
-            if (selected)
-            {
-                area.Style(borderStyle);
-                if (!area.Child())
-                {
-                    xaml::Shapes::Rectangle fill;
-                    fill.Style(fillStyle);
-                    area.Child(fill);
-                }
-            }
-            else
-            {
-                area.Style(nullptr);
-                area.BorderThickness({ 0.0, 0.0, 0.0, 0.0 });
-                area.BorderBrush(nullptr);
-                area.Child(nullptr);
-            }
-            ++count;
-        }
-        while (children.Size() > count) { children.RemoveAtEnd(); }
-    }
-
-    void DrawPageSearchMatches(controls::Canvas const& canvas, urpdf::PageCoordinateMapping const& mapping,
-        winrt::urPDF::implementation::PdfDocumentSession const& session, int32_t pageIndex)
-    {
-        auto children = canvas.Children();
-        const auto range = session.m_search.PageMatchesRange(pageIndex);
-        if (range.Empty())
-        {
-            children.Clear();
-            return;
-        }
-
-        const auto matchStyle = canvas.Resources().Lookup(winrt::box_value(L"PageSearchMatchRectangleStyle")).as<xaml::Style>();
-        const auto activeStyle = canvas.Resources().Lookup(winrt::box_value(L"PageActiveSearchMatchRectangleStyle")).as<xaml::Style>();
-        auto const& matches = session.m_search.Matches();
-        const auto activeIndex = session.m_search.ActiveMatchIndex();
-        const std::size_t end = (std::min)(range.end, matches.size());
-
-        std::uint32_t count = 0;
-        for (std::size_t matchIndex = range.begin; matchIndex < end; ++matchIndex)
-        {
-            const bool isActive = activeIndex && *activeIndex == matchIndex;
-            auto const& style = isActive ? activeStyle : matchStyle;
-            for (auto const& bounds : matches[matchIndex].rects)
-            {
-                const auto rect = mapping.PdfToElementRect(bounds);
-                if (!rect) { continue; }
-
-                auto highlight = count < children.Size()
-                    ? children.GetAt(count).as<xaml::Shapes::Rectangle>() : nullptr;
-                if (!highlight)
-                {
-                    highlight = xaml::Shapes::Rectangle();
-                    children.Append(highlight);
-                }
-                if (highlight.Style() != style)
-                {
-                    highlight.Style(style);
-                }
-                highlight.Width(rect->width);
-                highlight.Height(rect->height);
-                controls::Canvas::SetLeft(highlight, rect->x);
-                controls::Canvas::SetTop(highlight, rect->y);
-                ++count;
-            }
-        }
-        while (children.Size() > count) { children.RemoveAtEnd(); }
-    }
-
-    xaml::Style PageSelectionStyle(controls::Canvas const& canvas, bool useWindowsAccentColor)
-    {
-        const wchar_t* styleKey = useWindowsAccentColor
-            ? L"PageSelectionAccentRectangleStyle"
-            : L"PageSelectionBlueRectangleStyle";
-        return canvas.Resources().Lookup(winrt::box_value(styleKey)).as<xaml::Style>();
-    }
-
-    void ApplyPageSelectionStyle(controls::Canvas const& canvas, bool useWindowsAccentColor)
-    {
-        auto children = canvas.Children();
-        if (children.Size() == 0) { return; }
-
-        const auto style = PageSelectionStyle(canvas, useWindowsAccentColor);
-        for (auto const& child : children)
-        {
-            if (auto highlight = child.try_as<xaml::Shapes::Rectangle>(); highlight && highlight.Style() != style)
-            {
-                highlight.Style(style);
-            }
-        }
-    }
-
-    void DrawPageSelection(controls::Canvas const& canvas, urpdf::PageCoordinateMapping const& mapping,
-        winrt::urPDF::implementation::PdfDocumentSession const& session, int32_t pageIndex, bool useWindowsAccentColor)
-    {
-        auto children = canvas.Children();
-        auto const& selection = session.m_textSelection;
-        const auto carets = selection ? urpdf::PageSelectionCarets(*selection, pageIndex) : std::nullopt;
-        if (!carets || pageIndex < 0
-            || static_cast<std::size_t>(pageIndex) >= session.m_pageText.size()
-            || session.m_pageText[pageIndex].State() != urpdf::PageTextState::ready)
-        {
-            children.Clear();
-            return;
-        }
-
-        const auto style = PageSelectionStyle(canvas, useWindowsAccentColor);
-        auto const& text = session.m_pageText[pageIndex].Text();
-        std::uint32_t count = 0;
-        for (auto const& bounds : urpdf::SelectionRects(text, carets->first, carets->second))
-        {
-            const auto rect = mapping.PdfToElementRect(bounds);
-            if (!rect) { continue; }
-
-            auto highlight = count < children.Size()
-                ? children.GetAt(count).as<xaml::Shapes::Rectangle>() : nullptr;
-            if (!highlight)
-            {
-                highlight = xaml::Shapes::Rectangle();
-                highlight.Style(style);
-                children.Append(highlight);
-            }
-            else if (highlight.Style() != style)
-            {
-                highlight.Style(style);
-            }
-            highlight.Width(rect->width);
-            highlight.Height(rect->height);
-            controls::Canvas::SetLeft(highlight, rect->x);
-            controls::Canvas::SetTop(highlight, rect->y);
-            ++count;
-        }
-        while (children.Size() > count) { children.RemoveAtEnd(); }
-    }
 
     void ZoomAroundViewportCenter(controls::ScrollViewer const& scrollViewer, float targetZoom)
     {
@@ -525,7 +220,7 @@ namespace winrt::urPDF::implementation
     {
         if (m_isClosed) { return; }
         m_isClosed = true;
-        try { ClearPageOverlays(); } catch (...) { m_pageOverlays.clear(); }
+        if (m_pageOverlayController) { m_pageOverlayController->Shutdown(); }
         if (m_defaultViewerPromptController) { m_defaultViewerPromptController->Shutdown(); }
         if (m_windowFullscreenController) { m_windowFullscreenController->Shutdown(); }
         m_workCancelled->store(true, std::memory_order_release);
@@ -629,6 +324,50 @@ namespace winrt::urPDF::implementation
                 .isPresentationPending = [this] { return m_windowFullscreenController->IsPresentationPending(); },
                 .tryClaimPrompt = [] { return xaml::Application::Current().as<App>()->TryClaimDefaultPdfViewerPrompt(); },
                 .applySettingsToWindows = [] { xaml::Application::Current().as<App>()->ApplySettingsToWindows(); }
+            });
+
+        m_pageOverlayController = std::make_unique<PageOverlayController>(
+            PageOverlayController::Host{
+                .dispatcher = DispatcherQueue(),
+                .pagesRepeater = PagesRepeater(),
+                .runtime = m_runtime,
+                .workCancelled = m_workCancelled,
+                .isClosed = [this] { return m_isClosed; },
+                .selectedSession = [this] { return SelectedPdfDocument(); },
+                .ownsDocument = [this](std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t documentId)
+                {
+                    return OwnsDocument(session, documentId);
+                },
+                .layoutRotation = [this] { return m_layoutRotation; },
+                .onBeforeClearOverlays = [this](std::uint64_t documentId)
+                {
+                    if (m_lastPageTextClick)
+                    {
+                        const auto session = m_lastPageTextClick->session.lock();
+                        if (!session || documentId == 0 || session->m_documentId == documentId)
+                        {
+                            m_lastPageTextClick.reset();
+                        }
+                    }
+                    if (m_pageTextDrag)
+                    {
+                        auto session = m_pageTextDrag->press.session.lock();
+                        if (documentId == 0 || (session && session->m_documentId == documentId))
+                        {
+                            EndPageTextDrag();
+                        }
+                    }
+                },
+                .onLinkActivated = [this] { m_lastPageTextClick.reset(); },
+                .scrollToPage = [this](int32_t page) { ScrollToPage(page); },
+                .ensurePageText = [this](std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex)
+                {
+                    EnsurePageText(session, pageIndex);
+                },
+                .onPageConfigured = [this](std::shared_ptr<PdfDocumentSession> const& session)
+                {
+                    TryRecordFirstVisiblePage(session);
+                }
             });
 
         m_zoomRenderTimer = DispatcherQueue().CreateTimer();
@@ -893,13 +632,9 @@ namespace winrt::urPDF::implementation
 
     void MainWindow::ApplyTextSelectionColor(bool useWindowsAccentColor)
     {
-        m_useWindowsAccentColorForTextSelection = useWindowsAccentColor;
-        for (auto const& [element, entry] : m_pageOverlays)
+        if (m_pageOverlayController)
         {
-            if (const auto parts = TryGetPageElementParts(element))
-            {
-                ApplyPageSelectionStyle(parts->highlights, useWindowsAccentColor);
-            }
+            m_pageOverlayController->SetUseWindowsAccentColor(useWindowsAccentColor);
         }
     }
 
@@ -1047,7 +782,7 @@ namespace winrt::urPDF::implementation
                 CancelPendingSearchDebounce(removedEntry->second);
             }
         }
-        ClearPageOverlays();
+        m_pageOverlayController->ClearPageOverlays();
         CancelPendingZoomRender();
         auto tabView = sender.as<controls::TabView>();
         auto currentTab = tabView.SelectedItem().try_as<controls::TabViewItem>();
@@ -1164,7 +899,7 @@ namespace winrt::urPDF::implementation
         }
 
         m_pageBitmapCache.ClearDocumentEntries(session->m_documentId);
-        ClearPageOverlays(session->m_documentId);
+        m_pageOverlayController->ClearPageOverlays(session->m_documentId);
         ReleaseSlotsOutsideRange(session, 0, -1);
         for (auto& slot : session->m_renderedPages)
         {
@@ -1541,7 +1276,7 @@ namespace winrt::urPDF::implementation
             CancelPendingSearchDebounce(openedTab->second);
             openedTab->second->ResetSearchSession();
             openedTab->second->CancelWork();
-            ClearPageOverlays(openedTab->second->m_documentId);
+            m_pageOverlayController->ClearPageOverlays(openedTab->second->m_documentId);
             m_pageBitmapCache.ClearDocumentEntries(openedTab->second->m_documentId);
             m_openedTabs.erase(openedTab);
         }
@@ -2069,7 +1804,7 @@ namespace winrt::urPDF::implementation
             {
                 if (auto element = PagesRepeater().TryGetElement(i))
                 {
-                    ConfigurePageElement(element, static_cast<std::size_t>(i));
+                    m_pageOverlayController->ConfigurePageElement(element, static_cast<std::size_t>(i));
                 }
             }
         }
@@ -2151,7 +1886,7 @@ namespace winrt::urPDF::implementation
 
         m_dpiRefreshPending = false;
         PdfScrollViewer().UpdateLayout();
-        RefreshRealizedPageOverlays();
+        m_pageOverlayController->RefreshRealizedPageOverlays();
         RenderVisiblePagesAsync();
     }
 
@@ -2209,7 +1944,7 @@ namespace winrt::urPDF::implementation
 
         if (auto element = PagesRepeater().TryGetElement(pageIndex))
         {
-            ConfigurePageElement(element, static_cast<std::size_t>(pageIndex));
+            m_pageOverlayController->ConfigurePageElement(element, static_cast<std::size_t>(pageIndex));
         }
         return true;
     }
@@ -2465,7 +2200,7 @@ namespace winrt::urPDF::implementation
     void MainWindow::RebuildPagesContainer(std::shared_ptr<PdfDocumentSession> const& session, std::vector<PageSlot> const& pages, urpdf::ViewStateGuard::Operation operation)
     {
         if (!IsCurrentViewOperation(session, operation)) { return; }
-        ClearPageOverlays();
+        m_pageOverlayController->ClearPageOverlays();
         m_presentedTab.reset();
         const int currentRotation = session->m_viewState.rotation;
         const bool bookView = session->m_viewState.bookView;
@@ -2503,339 +2238,9 @@ namespace winrt::urPDF::implementation
         {
             if (auto element = PagesRepeater().TryGetElement(i))
             {
-                ConfigurePageElement(element, static_cast<std::size_t>(i));
+                m_pageOverlayController->ConfigurePageElement(element, static_cast<std::size_t>(i));
             }
         }
-    }
-
-    void MainWindow::ReleasePageOverlay(xaml::UIElement const& element)
-    {
-        auto found = m_pageOverlays.find(element);
-        if (found != m_pageOverlays.end())
-        {
-            auto& entry = *found->second;
-            entry.sizeChangedRevoker.revoke();
-            entry.state.Clear();
-            entry.bitmap.reset();
-            entry.session.reset();
-            m_pageOverlays.erase(found);
-        }
-        if (auto parts = TryGetPageElementParts(element)) { ClearPageElement(*parts); }
-    }
-
-    void MainWindow::ClearPageOverlays(std::uint64_t documentId)
-    {
-        if (m_lastPageTextClick)
-        {
-            const auto session = m_lastPageTextClick->session.lock();
-            if (!session || documentId == 0 || session->m_documentId == documentId) { m_lastPageTextClick.reset(); }
-        }
-        if (m_pageTextDrag)
-        {
-            auto session = m_pageTextDrag->press.session.lock();
-            if (documentId == 0 || (session && session->m_documentId == documentId)) { EndPageTextDrag(); }
-        }
-        std::vector<xaml::UIElement> elements;
-        elements.reserve(m_pageOverlays.size());
-        for (auto const& [element, entry] : m_pageOverlays)
-        {
-            const auto binding = entry->state.CurrentBinding();
-            if (documentId == 0 || (binding && binding->documentId == documentId)) { elements.push_back(element); }
-        }
-        for (auto const& element : elements) { ReleasePageOverlay(element); }
-    }
-
-    void MainWindow::RefreshPageOverlay(xaml::UIElement const& element, urpdf::PageOverlayState::Binding binding)
-    {
-        auto found = m_pageOverlays.find(element);
-        if (found == m_pageOverlays.end() || !found->second->state.IsCurrent(binding)) { return; }
-        auto& entry = *found->second;
-        auto session = entry.session.lock();
-        auto tab = MainTabView().SelectedItem().try_as<controls::TabViewItem>();
-        auto opened = m_openedTabs.find(tab);
-        if (m_isClosed || !session || session->m_documentId != binding.documentId
-            || session->m_renderGeneration.load(std::memory_order_acquire) != binding.generation
-            || opened == m_openedTabs.end() || opened->second != session
-            || m_layoutRotation != NormalizeRotation(session->m_viewState.rotation)
-            || PagesRepeater().GetElementIndex(element) != binding.pageIndex)
-        {
-            ReleasePageOverlay(element);
-            return;
-        }
-        const auto parts = TryGetPageElementParts(element);
-        if (!parts) { ReleasePageOverlay(element); return; }
-        if (!entry.bitmap || parts->image.Source() != entry.bitmap->source)
-        {
-            entry.bitmap.reset();
-            entry.state.ClearRaster(binding);
-            ClearPageOverlay(*parts, &entry);
-            UpdatePageOverlayClip(*parts);
-            return;
-        }
-
-        const urpdf::ElementSize size{ parts->content.ActualWidth(), parts->content.ActualHeight() };
-        const auto previousSize = entry.state.DisplaySize();
-        if (size.width != previousSize.width || size.height != previousSize.height)
-        {
-            // Page-specific features rebuild their drawings for the new mapping.
-            ClearPageOverlay(*parts, &entry);
-        }
-        entry.state.Resize(binding, size);
-        auto const& mapping = entry.state.Mapping();
-        UpdatePageOverlayClip(*parts, mapping);
-        if (!mapping) { return; }
-        if (!entry.imageAreasBuilt)
-        {
-            DrawPageImageAreas(parts->imageAreas, *mapping, *session, binding.pageIndex);
-            entry.imageAreasBuilt = true;
-        }
-        if (!entry.searchHighlightsBuilt)
-        {
-            DrawPageSearchMatches(parts->searchHighlights, *mapping, *session, binding.pageIndex);
-            entry.searchHighlightsBuilt = true;
-        }
-        if (!entry.selectionBuilt)
-        {
-            DrawPageSelection(parts->highlights, *mapping, *session, binding.pageIndex, m_useWindowsAccentColorForTextSelection);
-            entry.selectionBuilt = true;
-        }
-        if (!entry.linkAreasBuilt
-            && binding.pageIndex >= 0 && static_cast<std::size_t>(binding.pageIndex) < session->m_pageLinks.size()
-            && session->m_pageLinks[binding.pageIndex].State() == urpdf::PageLinksState::ready)
-        {
-            BuildPageLinkAreas(element, entry, session, binding);
-        }
-    }
-
-    void MainWindow::RefreshRealizedPageOverlays()
-    {
-        // Snapshot only realized elements; configuration may release entries.
-        std::vector<xaml::UIElement> elements;
-        elements.reserve(m_pageOverlays.size());
-        for (auto const& [element, entry] : m_pageOverlays) { elements.push_back(element); }
-        for (auto const& element : elements)
-        {
-            const auto index = PagesRepeater().GetElementIndex(element);
-            if (index < 0) { ReleasePageOverlay(element); }
-            else { ConfigurePageElement(element, static_cast<std::size_t>(index)); }
-        }
-    }
-
-    std::optional<urpdf::PageCoordinateMapping> MainWindow::TryGetPageCoordinateMapping(int32_t pageIndex)
-    {
-        if (m_isClosed || pageIndex < 0) { return std::nullopt; }
-        auto element = PagesRepeater().TryGetElement(pageIndex);
-        auto found = m_pageOverlays.find(element);
-        if (found == m_pageOverlays.end()) { return std::nullopt; }
-        const auto binding = found->second->state.CurrentBinding();
-        if (!binding) { return std::nullopt; }
-        RefreshPageOverlay(element, *binding);
-        found = m_pageOverlays.find(element);
-        if (found == m_pageOverlays.end() || !found->second->state.IsCurrent(*binding)) { return std::nullopt; }
-        return found->second->state.Mapping();
-    }
-
-    void MainWindow::ConfigurePageElement(xaml::UIElement const& element, std::size_t pageIndex)
-    {
-        auto parts = TryGetPageElementParts(element);
-        if (!parts) { ReleasePageOverlay(element); return; }
-        auto currentTab = MainTabView().SelectedItem().try_as<controls::TabViewItem>();
-        auto openedTab = m_openedTabs.find(currentTab);
-        if (m_isClosed || openedTab == m_openedTabs.end()
-            || pageIndex >= openedTab->second->m_renderedPages.size()
-            || PagesRepeater().GetElementIndex(element) != static_cast<int32_t>(pageIndex))
-        {
-            ReleasePageOverlay(element);
-            return;
-        }
-
-        auto session = openedTab->second;
-        auto found = m_pageOverlays.find(element);
-        if (found == m_pageOverlays.end())
-        {
-            found = m_pageOverlays.emplace(element, std::make_shared<PageOverlayElement>()).first;
-        }
-        auto entry = found->second;
-        const auto previousBinding = entry->state.CurrentBinding();
-        const auto binding = entry->state.Bind(session->m_documentId, static_cast<int>(pageIndex),
-            session->m_renderGeneration.load(std::memory_order_acquire));
-        if (!binding) { ReleasePageOverlay(element); return; }
-        if (previousBinding != binding)
-        {
-            entry->sizeChangedRevoker.revoke();
-            ClearPageElement(*parts, entry.get());
-            entry->bitmap.reset();
-            entry->session = session;
-            entry->sizeChangedRevoker = parts->content.SizeChanged(winrt::auto_revoke,
-                [weakThis = get_weak(), weakElement = winrt::make_weak(element),
-                    weakEntry = std::weak_ptr<PageOverlayElement>(entry), binding = *binding](auto const&, auto const&)
-                {
-                    auto self = weakThis.get();
-                    auto element = weakElement.get();
-                    auto entry = weakEntry.lock();
-                    if (!self || !element || !entry) { return; }
-                    const auto found = self->m_pageOverlays.find(element);
-                    if (found == self->m_pageOverlays.end() || found->second != entry) { return; }
-                    self->RefreshPageOverlay(element, binding);
-                });
-        }
-
-        auto const& page = session->m_renderedPages[pageIndex];
-        // A failed/pending replacement may leave a valid older bitmap visible.
-        if (!page.bitmap || !page.bitmap->source)
-        {
-            entry->bitmap.reset();
-            entry->state.ClearRaster(*binding);
-            ClearPageElement(*parts, entry.get());
-            return;
-        }
-        const bool bitmapChanged = !entry->bitmap || entry->bitmap->source != page.bitmap->source;
-        if (bitmapChanged) { ClearPageOverlay(*parts, entry.get()); }
-        if (parts->image.Source() != page.bitmap->source)
-        {
-            controls::Image freshImage;
-            freshImage.Stretch(media::Stretch::Uniform);
-            freshImage.HorizontalAlignment(xaml::HorizontalAlignment::Stretch);
-            freshImage.VerticalAlignment(xaml::VerticalAlignment::Stretch);
-            freshImage.Source(page.bitmap->source);
-            parts->image.Source(nullptr);
-            parts->content.Children().SetAt(0, freshImage);
-            parts->image = freshImage;
-        }
-        if (bitmapChanged || !entry->bitmap)
-        {
-            entry->bitmap = page.bitmap;
-            entry->state.SetRaster(*binding, entry->bitmap->geometry,
-                { parts->content.ActualWidth(), parts->content.ActualHeight() });
-        }
-        RefreshPageOverlay(element, *binding);
-        EnsurePageLinks(session, static_cast<int32_t>(pageIndex));
-        if ((session->m_textSelection && urpdf::PageSelectionCarets(*session->m_textSelection, binding->pageIndex))
-            || (session->m_selectedImage && session->m_selectedImage->page == binding->pageIndex))
-        {
-            EnsurePageText(session, binding->pageIndex);
-        }
-        parts->border.Opacity(1.0);
-        TryRecordFirstVisiblePage(session);
-    }
-
-    void MainWindow::EnsurePageLinks(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex)
-    {
-        if (m_isClosed || m_isPageLinksLoadRunning || m_workCancelled->load(std::memory_order_acquire)
-            || pageIndex < 0 || static_cast<std::size_t>(pageIndex) >= session->m_pageLinks.size()) { return; }
-        auto& slot = session->m_pageLinks[pageIndex];
-        if (slot.State() != urpdf::PageLinksState::notLoaded) { return; }
-        auto registration = m_runtime->Work().TryRegister();
-        if (!registration) { return; }
-        const auto requestId = *slot.BeginLoad();
-        m_isPageLinksLoadRunning = true;
-        const auto generation = session->m_renderGeneration.load(std::memory_order_acquire);
-        const auto documentId = session->m_documentId;
-        const auto weakSession = std::weak_ptr<PdfDocumentSession>(session);
-        try
-        {
-            auto context = m_runtime->CloneContext();
-            auto cancelled = m_workCancelled;
-            auto dispatcher = DispatcherQueue();
-            QueueMuPdfWork(std::move(registration),
-                [session, context = std::move(context), cancelled, generation, pageIndex]() mutable
-                {
-                    PageLinksResult result;
-                    if (cancelled->load(std::memory_order_acquire)) { return result; }
-                    urpdf::RunDocumentOperation(session->m_documentMutex, session->m_renderGeneration, generation, [&]
-                        {
-                            if (cancelled->load(std::memory_order_acquire)) { return; }
-                            result.links = urpdf::CollectPageLinks(context.get(), session->m_doc, pageIndex);
-                            result.loaded = true;
-                        });
-                    return result;
-                },
-                [weakThis = get_weak(), weakSession, cancelled, dispatcher, documentId, pageIndex, requestId]
-                (std::optional<PageLinksResult> result, std::exception_ptr error)
-                {
-                    PageLinksResult completed;
-                    if (result) { completed = std::move(*result); }
-                    TryPublishResult(dispatcher, cancelled,
-                        [weakThis, weakSession, cancelled, documentId, pageIndex, requestId, completed = std::move(completed), error]() mutable
-                        {
-                            auto self = weakThis.get();
-                            if (!self || cancelled->load(std::memory_order_acquire)) { return; }
-                            self->CompletePageLinksLoad(weakSession, documentId, pageIndex, requestId,
-                                std::move(completed.links), completed.loaded, error);
-                        });
-                });
-        }
-        catch (...)
-        {
-            CompletePageLinksLoad(weakSession, documentId, pageIndex, requestId, {}, false, std::current_exception());
-        }
-    }
-
-    void MainWindow::CompletePageLinksLoad(std::weak_ptr<PdfDocumentSession> const& weakSession, std::uint64_t documentId,
-        int32_t pageIndex, std::uint64_t requestId, std::vector<urpdf::PageLink> links, bool loaded, std::exception_ptr error)
-    {
-        m_isPageLinksLoadRunning = false;
-        if (m_isClosed) { return; }
-        try
-        {
-            auto session = weakSession.lock();
-            const bool belongsToWindow = session && session->m_documentId == documentId
-                && std::any_of(m_openedTabs.begin(), m_openedTabs.end(), [&](auto const& tab) { return tab.second == session; });
-            if (belongsToWindow && pageIndex >= 0 && static_cast<std::size_t>(pageIndex) < session->m_pageLinks.size())
-            {
-                session->m_pageLinks[pageIndex].Complete(requestId, std::move(links), loaded, error != nullptr);
-            }
-            // Also schedules pending pages after this job, including an explicit
-            // retry if a generation change discarded it AFTER the last configure.
-            // A transferred tab resets its pending slots before the new owner
-            // configures them; request IDs reject any old owner's completion.
-            RefreshRealizedPageOverlays();
-        }
-        catch (...)
-        {
-#ifdef _DEBUG
-            OutputDebugStringW(L"urPDF: page link completion could not be applied.\n");
-#endif
-        }
-    }
-
-    void MainWindow::BuildPageLinkAreas(xaml::UIElement const& element, PageOverlayElement& entry,
-        std::shared_ptr<PdfDocumentSession> const& session, urpdf::PageOverlayState::Binding binding)
-    {
-        const auto parts = TryGetPageElementParts(element);
-        const auto& mapping = entry.state.Mapping();
-        if (!parts || !mapping) { return; }
-        for (auto const& link : session->m_pageLinks[binding.pageIndex].Links())
-        {
-            const auto rect = mapping->PdfToElementRect(link.rect);
-            if (!rect) { continue; }
-            auto area = winrt::make<LinkHitArea>();
-            area.Width(rect->width);
-            area.Height(rect->height);
-            controls::Canvas::SetLeft(area, rect->x);
-            controls::Canvas::SetTop(area, rect->y);
-            xaml::Automation::AutomationProperties::SetName(area, link.kind == urpdf::PageLinkKind::external
-                ? winrt::to_hstring(link.uri) : L"Page " + winrt::to_hstring(link.targetPageIndex + 1));
-            area.Tapped([weakThis = get_weak(), weakElement = winrt::make_weak(element), binding, link]
-                (foundation::IInspectable const&, xaml::Input::TappedRoutedEventArgs const& args)
-                {
-                    auto self = weakThis.get();
-                    auto element = weakElement.get();
-                    if (!self || self->m_isClosed || !element) { return; }
-                    auto overlay = self->m_pageOverlays.find(element);
-                    if (overlay == self->m_pageOverlays.end() || !overlay->second->state.IsCurrent(binding)) { return; }
-                    auto tab = self->MainTabView().SelectedItem().try_as<controls::TabViewItem>();
-                    auto opened = self->m_openedTabs.find(tab);
-                    if (opened == self->m_openedTabs.end() || opened->second->m_documentId != binding.documentId
-                        || opened->second->m_renderGeneration.load(std::memory_order_acquire) != binding.generation) { return; }
-                    self->m_lastPageTextClick.reset();
-                    args.Handled(true);
-                    if (link.kind == urpdf::PageLinkKind::external) { LaunchExternalUriAsync(link.uri); }
-                    else { self->ScrollToPage(link.targetPageIndex + 1); }
-                });
-            parts->overlay.Children().Append(area);
-        }
-        entry.linkAreasBuilt = true;
     }
 
     void MainWindow::EnsurePageText(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex, bool prioritize)
@@ -2938,8 +2343,8 @@ namespace winrt::urPDF::implementation
                     if (wordEndpoint) { UpdateWordTextSelection(session); }
                     else { ResolvePendingTextPositions(session, pageIndex); }
                     ResolvePendingImageClick(session, pageIndex);
-                    RefreshPageTextSelection(session, pageIndex);
-                    RefreshPageImageSelection(session, pageIndex);
+                    m_pageOverlayController->RefreshTextSelection(session, pageIndex);
+                    m_pageOverlayController->RefreshImageSelection(session, pageIndex);
                 }
                 else if ((session->m_pendingTextAnchor && session->m_pendingTextAnchor->page == pageIndex)
                     || (session->m_pendingTextFocus && session->m_pendingTextFocus->page == pageIndex)
@@ -3082,7 +2487,7 @@ namespace winrt::urPDF::implementation
             {
                 session->m_search.Complete(*requestId, true, false);
             }
-            RefreshAllSearchHighlights(session);
+            m_pageOverlayController->RefreshAllSearchHighlights(session);
             UpdateSearchBarStatus(session);
             return;
         }
@@ -3093,7 +2498,7 @@ namespace winrt::urPDF::implementation
         const auto requestIdOpt = session->m_search.BeginSearch(query);
         if (!requestIdOpt)
         {
-            RefreshAllSearchHighlights(session);
+            m_pageOverlayController->RefreshAllSearchHighlights(session);
             UpdateSearchBarStatus(session);
             return;
         }
@@ -3101,7 +2506,7 @@ namespace winrt::urPDF::implementation
 
         auto sessionCancelled = std::make_shared<std::atomic<bool>>(false);
         session->m_searchCancelled = sessionCancelled;
-        RefreshAllSearchHighlights(session);
+        m_pageOverlayController->RefreshAllSearchHighlights(session);
         UpdateSearchBarStatus(session);
 
         const std::uint64_t documentId = session->m_documentId;
@@ -3224,7 +2629,7 @@ namespace winrt::urPDF::implementation
         CancelPendingSearchDebounce(session);
         session->ResetSearchSession();
         session->m_searchDraftQuery.clear();
-        RefreshAllSearchHighlights(session);
+        m_pageOverlayController->RefreshAllSearchHighlights(session);
         UpdateSearchBarStatus(session);
     }
 
@@ -3281,7 +2686,7 @@ namespace winrt::urPDF::implementation
 
         for (int32_t pageIndex : updatedPages)
         {
-            RefreshPageSearchHighlights(session, pageIndex);
+            m_pageOverlayController->RefreshSearchHighlights(session, pageIndex);
         }
 
         if (selectedNow)
@@ -3317,7 +2722,7 @@ namespace winrt::urPDF::implementation
                 {
                     if (auto const* active = session->m_search.ActiveMatch())
                     {
-                        RefreshPageSearchHighlights(session, active->pageIndex);
+                        m_pageOverlayController->RefreshSearchHighlights(session, active->pageIndex);
                         ScrollToSearchMatch(session, *active);
                     }
                 }
@@ -3325,7 +2730,7 @@ namespace winrt::urPDF::implementation
         }
         else
         {
-            RefreshAllSearchHighlights(session);
+            m_pageOverlayController->RefreshAllSearchHighlights(session);
         }
 
         UpdateSearchBarStatus(session);
@@ -3381,9 +2786,9 @@ namespace winrt::urPDF::implementation
         if (!active) { return; }
         if (previousPage && *previousPage != active->pageIndex)
         {
-            RefreshPageSearchHighlights(session, *previousPage);
+            m_pageOverlayController->RefreshSearchHighlights(session, *previousPage);
         }
-        RefreshPageSearchHighlights(session, active->pageIndex);
+        m_pageOverlayController->RefreshSearchHighlights(session, active->pageIndex);
         ScrollToSearchMatch(session, *active);
         UpdateSearchBarStatus(session);
     }
@@ -3399,44 +2804,11 @@ namespace winrt::urPDF::implementation
         if (!active) { return; }
         if (previousPage && *previousPage != active->pageIndex)
         {
-            RefreshPageSearchHighlights(session, *previousPage);
+            m_pageOverlayController->RefreshSearchHighlights(session, *previousPage);
         }
-        RefreshPageSearchHighlights(session, active->pageIndex);
+        m_pageOverlayController->RefreshSearchHighlights(session, active->pageIndex);
         ScrollToSearchMatch(session, *active);
         UpdateSearchBarStatus(session);
-    }
-
-    void MainWindow::RefreshPageSearchHighlights(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex)
-    {
-        if (m_isClosed || !session || pageIndex < 0) { return; }
-        auto element = PagesRepeater().TryGetElement(pageIndex);
-        auto found = m_pageOverlays.find(element);
-        if (found == m_pageOverlays.end() || found->second->session.lock() != session) { return; }
-        if (const auto binding = found->second->state.CurrentBinding())
-        {
-            found->second->searchHighlightsBuilt = false;
-            RefreshPageOverlay(element, *binding);
-        }
-    }
-
-    void MainWindow::RefreshAllSearchHighlights(std::shared_ptr<PdfDocumentSession> const& session)
-    {
-        if (m_isClosed || !session) { return; }
-        std::vector<std::pair<xaml::UIElement, urpdf::PageOverlayState::Binding>> targets;
-        targets.reserve(m_pageOverlays.size());
-        for (auto const& [element, entry] : m_pageOverlays)
-        {
-            if (entry->session.lock() != session) { continue; }
-            if (const auto binding = entry->state.CurrentBinding())
-            {
-                entry->searchHighlightsBuilt = false;
-                targets.emplace_back(element, *binding);
-            }
-        }
-        for (auto const& [element, binding] : targets)
-        {
-            RefreshPageOverlay(element, binding);
-        }
     }
 
     void MainWindow::UpdateSearchBarStatus(std::shared_ptr<PdfDocumentSession> const& session)
@@ -3747,7 +3119,7 @@ namespace winrt::urPDF::implementation
         if (session->m_textSelection == selection) { return; }
         const auto previous = std::exchange(session->m_textSelection, selection);
         std::vector<int32_t> changedPages;
-        for (auto const& [element, entry] : m_pageOverlays)
+        for (auto const& [element, entry] : m_pageOverlayController->Overlays())
         {
             const auto binding = entry->state.CurrentBinding();
             if (!binding || entry->session.lock() != session) { continue; }
@@ -3758,20 +3130,8 @@ namespace winrt::urPDF::implementation
         }
         for (auto page : changedPages)
         {
-            RefreshPageTextSelection(session, page);
+            m_pageOverlayController->RefreshTextSelection(session, page);
             if (selection && urpdf::PageSelectionCarets(*selection, page)) { EnsurePageText(session, page); }
-        }
-    }
-
-    void MainWindow::RefreshPageTextSelection(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex)
-    {
-        auto element = PagesRepeater().TryGetElement(pageIndex);
-        auto found = m_pageOverlays.find(element);
-        if (found == m_pageOverlays.end() || found->second->session.lock() != session) { return; }
-        if (const auto binding = found->second->state.CurrentBinding())
-        {
-            found->second->selectionBuilt = false;
-            RefreshPageOverlay(element, *binding);
         }
     }
 
@@ -3801,23 +3161,11 @@ namespace winrt::urPDF::implementation
         }
         if (session->m_selectedImage == selection) { return; }
         const auto previous = std::exchange(session->m_selectedImage, selection);
-        if (previous) { RefreshPageImageSelection(session, previous->page); }
+        if (previous) { m_pageOverlayController->RefreshImageSelection(session, previous->page); }
         if (selection && (!previous || previous->page != selection->page))
         {
-            RefreshPageImageSelection(session, selection->page);
+            m_pageOverlayController->RefreshImageSelection(session, selection->page);
             EnsurePageText(session, selection->page);
-        }
-    }
-
-    void MainWindow::RefreshPageImageSelection(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex)
-    {
-        auto element = PagesRepeater().TryGetElement(pageIndex);
-        auto found = m_pageOverlays.find(element);
-        if (found == m_pageOverlays.end() || found->second->session.lock() != session) { return; }
-        if (const auto binding = found->second->state.CurrentBinding())
-        {
-            found->second->imageAreasBuilt = false;
-            RefreshPageOverlay(element, *binding);
         }
     }
 
@@ -4133,9 +3481,9 @@ namespace winrt::urPDF::implementation
             targetImage = session->m_selectedImage;
             if (const auto element = PagesRepeater().TryGetElement(targetImage->page))
             {
-                const auto found = m_pageOverlays.find(element);
+                const auto* overlay = m_pageOverlayController->TryGetOverlay(element);
                 const auto parts = TryGetPageElementParts(element);
-                if (found != m_pageOverlays.end() && parts && found->second->state.Mapping()
+                if (overlay && parts && overlay->state.Mapping()
                     && targetImage->page >= 0
                     && static_cast<std::size_t>(targetImage->page) < session->m_pageText.size()
                     && session->m_pageText[targetImage->page].State() == urpdf::PageTextState::ready)
@@ -4143,7 +3491,7 @@ namespace winrt::urPDF::implementation
                     if (const auto* image = urpdf::FindPageImage(
                         session->m_pageText[targetImage->page].Text().images, targetImage->imageIndex))
                     {
-                        if (const auto rect = found->second->state.Mapping()->PdfToElementRect(image->bounds))
+                        if (const auto rect = overlay->state.Mapping()->PdfToElementRect(image->bounds))
                         {
                             const foundation::Point center{
                                 static_cast<float>(rect->x + rect->width / 2.0),
@@ -4343,11 +3691,11 @@ namespace winrt::urPDF::implementation
     {
         if (m_isClosed) { return; }
         auto layer = sender.as<winrt::urPDF::TextSelectionLayer>();
-        auto found = m_pageOverlays.find(GetPageElementForTextSelectionLayer(layer));
-        if (found == m_pageOverlays.end()) { return; }
-        const auto binding = found->second->state.CurrentBinding();
-        auto session = found->second->session.lock();
-        UpdatePageTextCursor(layer, found->second.get(), args);
+        const auto* overlay = m_pageOverlayController->TryGetOverlay(GetPageElementForTextSelectionLayer(layer));
+        if (!overlay) { return; }
+        const auto binding = overlay->state.CurrentBinding();
+        auto session = overlay->session.lock();
+        UpdatePageTextCursor(layer, overlay, args);
         if (session && binding) { EnsurePageText(session, binding->pageIndex); }
     }
 
@@ -4359,11 +3707,11 @@ namespace winrt::urPDF::implementation
         // route through the selection layer.
         auto layer = sender.as<winrt::urPDF::TextSelectionLayer>();
         auto element = GetPageElementForTextSelectionLayer(layer);
-        auto found = m_pageOverlays.find(element);
-        if (found == m_pageOverlays.end()) { return; }
-        const auto binding = found->second->state.CurrentBinding();
-        const auto& mapping = found->second->state.Mapping();
-        auto session = found->second->session.lock();
+        const auto* overlay = m_pageOverlayController->TryGetOverlay(element);
+        if (!overlay) { return; }
+        const auto binding = overlay->state.CurrentBinding();
+        const auto& mapping = overlay->state.Mapping();
+        auto session = overlay->session.lock();
         if (!mapping || !binding || !session || binding->pageIndex < 0
             || static_cast<std::size_t>(binding->pageIndex) >= session->m_pageText.size()) { return; }
 
@@ -4441,8 +3789,8 @@ namespace winrt::urPDF::implementation
     {
         if (m_isClosed) { return; }
         const auto layer = sender.as<winrt::urPDF::TextSelectionLayer>();
-        const auto found = m_pageOverlays.find(GetPageElementForTextSelectionLayer(layer));
-        UpdatePageTextCursor(layer, found != m_pageOverlays.end() ? found->second.get() : nullptr, args);
+        const auto* overlay = m_pageOverlayController->TryGetOverlay(GetPageElementForTextSelectionLayer(layer));
+        UpdatePageTextCursor(layer, overlay, args);
     }
 
     void MainWindow::PageText_PointerMoved(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args)
@@ -4508,7 +3856,7 @@ namespace winrt::urPDF::implementation
         xaml::UIElement nearestElement{ nullptr };
         PageOverlayElement const* nearestEntry = nullptr;
         std::tuple<float, float, int32_t> nearestScore;
-        for (auto const& [element, entry] : m_pageOverlays)
+        for (auto const& [element, entry] : m_pageOverlayController->Overlays())
         {
             const auto binding = entry->state.CurrentBinding();
             if (!binding || binding->generation != generation || entry->session.lock() != session
@@ -4669,12 +4017,18 @@ namespace winrt::urPDF::implementation
 
     void MainWindow::PagesRepeater_ElementPrepared(foundation::IInspectable const&, controls::ItemsRepeaterElementPreparedEventArgs const& args)
     {
-        ConfigurePageElement(args.Element(), static_cast<std::size_t>(args.Index()));
+        if (m_pageOverlayController)
+        {
+            m_pageOverlayController->ConfigurePageElement(args.Element(), static_cast<std::size_t>(args.Index()));
+        }
     }
 
     void MainWindow::PagesRepeater_ElementClearing(foundation::IInspectable const&, controls::ItemsRepeaterElementClearingEventArgs const& args)
     {
-        ReleasePageOverlay(args.Element());
+        if (m_pageOverlayController)
+        {
+            m_pageOverlayController->ReleasePageOverlay(args.Element());
+        }
     }
 
 
@@ -4790,7 +4144,7 @@ namespace winrt::urPDF::implementation
         m_pendingRestoreHasAnchor = session->m_hasViewAnchor;
         m_viewRestorePhase = ViewRestorePhase::Layout;
 
-        ClearPageOverlays();
+        m_pageOverlayController->ClearPageOverlays();
         m_presentedTab.reset();
         PagesRepeater().ItemsSource(nullptr);
         m_pageRepeaterItems = nullptr;
@@ -5091,7 +4445,7 @@ namespace winrt::urPDF::implementation
     {
         const bool zoomChanged = session->m_viewState.zoom != zoom;
         session->m_viewState.zoom = zoom;
-        RefreshRealizedPageOverlays();
+        m_pageOverlayController->RefreshRealizedPageOverlays();
         auto pendingTab = m_pendingZoomTab.lock();
         if (zoom == session->m_renderZoom)
         {
