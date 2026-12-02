@@ -212,6 +212,7 @@
     <ClInclude Include="Startup\CommandLine.h" />
     <ClInclude Include="Settings\SettingsStore.h" />
     <ClInclude Include="Printing\PrintController.h" />
+    <ClInclude Include="Rendering\PageRenderTypes.h" />
   </ItemGroup>
   <ItemGroup>
     <ApplicationDefinition Include="App.xaml" />

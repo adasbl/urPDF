@@ -190,6 +190,9 @@
     <ClInclude Include="Printing\PrintController.h">
       <Filter>Printing</Filter>
     </ClInclude>
+    <ClInclude Include="Rendering\PageRenderTypes.h">
+      <Filter>Rendering</Filter>
+    </ClInclude>
     <ClInclude Include="Startup\ActivationArguments.h">
       <Filter>Startup</Filter>
     </ClInclude>
