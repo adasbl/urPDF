@@ -107,6 +107,9 @@
     <ClCompile Include="Rendering\PdfDocumentSession.cpp">
       <Filter>Rendering</Filter>
     </ClCompile>
+    <ClCompile Include="Rendering\PdfPageRasterizer.cpp">
+      <Filter>Rendering</Filter>
+    </ClCompile>
     <ClCompile Include="Startup\ActivationArguments.cpp">
       <Filter>Startup</Filter>
     </ClCompile>
@@ -196,6 +199,9 @@
     <ClInclude Include="Printing\PrintController.h">
       <Filter>Printing</Filter>
     </ClInclude>
+    <ClInclude Include="Rendering\MuPdfWorkQueue.h">
+      <Filter>Rendering</Filter>
+    </ClInclude>
     <ClInclude Include="Rendering\PageBitmapCache.h">
       <Filter>Rendering</Filter>
     </ClInclude>
@@ -203,6 +209,9 @@
       <Filter>Rendering</Filter>
     </ClInclude>
     <ClInclude Include="Rendering\PdfDocumentSession.h">
+      <Filter>Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="Rendering\PdfPageRasterizer.h">
       <Filter>Rendering</Filter>
     </ClInclude>
     <ClInclude Include="Startup\ActivationArguments.h">

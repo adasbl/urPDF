@@ -12,6 +12,8 @@
 #endif
 
 // Project
+#include "Rendering/MuPdfWorkQueue.h"
+#include "Rendering/PdfPageRasterizer.h"
 #include "Settings/AppSettings.h"
 #include "Settings/DefaultPdfViewer.h"
 #include "Settings/WindowPlacement.h"
@@ -43,7 +45,6 @@ extern "C" {
 #include <shobjidl_core.h>
 #include <commctrl.h>
 #include <dwmapi.h>
-#include <MemoryBuffer.h>
 #include <microsoft.ui.xaml.window.h>
 #include <winrt/Windows.Storage.h>
 #include <winrt/Windows.Storage.Pickers.h>
@@ -171,38 +172,6 @@ namespace
         catch (winrt::hresult_error const& error) { return error.message(); }
         catch (std::exception const& error) { return winrt::to_hstring(error.what()); }
         catch (...) { return L"The document could not be opened."; }
-    }
-
-    template<typename Work, typename Publish>
-    void QueueMuPdfWork(urpdf::BackgroundWorkTracker::Registration registration, Work work, Publish publish)
-    {
-        struct Job
-        {
-            urpdf::BackgroundWorkTracker::Registration registration;
-            std::optional<Work> work;
-            Publish publish;
-        };
-
-        auto job = std::make_shared<Job>(Job{ std::move(registration), std::move(work), std::move(publish) });
-        winrt::Windows::System::Threading::ThreadPool::RunAsync([job](foundation::IAsyncAction const&)
-            {
-                urpdf::ExecuteTrackedWork(std::move(job->registration), job->work, job->publish);
-            });
-    }
-
-    template<typename Callback>
-    bool TryPublishResult(dispatching::DispatcherQueue const& dispatcher,
-        std::shared_ptr<std::atomic<bool>> const& cancelled, Callback callback) noexcept
-    {
-        if (cancelled->load(std::memory_order_acquire)) { return false; }
-        try
-        {
-            if (dispatcher.TryEnqueue(std::move(callback))) { return true; }
-        }
-        catch (...) {}
-
-        cancelled->store(true, std::memory_order_release);
-        return false;
     }
 
     struct DocumentLayoutResult
@@ -535,12 +504,6 @@ namespace
         while (children.Size() > count) { children.RemoveAtEnd(); }
     }
 
-    int NormalizeRotation(int rotation) noexcept
-    {
-        rotation %= 360;
-        return rotation < 0 ? rotation + 360 : rotation;
-    }
-
     void ZoomAroundViewportCenter(controls::ScrollViewer const& scrollViewer, float targetZoom)
     {
         const double currentZoom = scrollViewer.ZoomFactor();
@@ -550,134 +513,6 @@ namespace
         const double centerY = (scrollViewer.VerticalOffset() + halfViewportHeight) / currentZoom;
 
         scrollViewer.ChangeView( (std::max)(0.0, centerX * targetZoom - halfViewportWidth), (std::max)(0.0, centerY * targetZoom - halfViewportHeight), targetZoom);
-    }
-
-    bool ValidPageBounds(fz_rect bounds) noexcept
-    {
-        return std::isfinite(bounds.x0) && std::isfinite(bounds.y0) && std::isfinite(bounds.x1) && std::isfinite(bounds.y1) && bounds.x1 > bounds.x0 && bounds.y1 > bounds.y0 && !fz_is_infinite_rect(bounds);
-    }
-
-    bool TryPageRasterBounds(fz_rect pageBounds, int rotation, int bucket, fz_matrix& transform, fz_irect& bbox, bool allowEmpty = false)
-    {
-        if (!ValidPageBounds(pageBounds)) { return false; }
-        const double scale = urpdf::RenderScaleForBucket(bucket);
-        if (scale <= 0.0 || scale > (std::numeric_limits<float>::max)()) { return false; }
-        const float rasterScale = static_cast<float>(scale);
-        if (rasterScale == 0.0f) { return allowEmpty; }
-        transform = fz_concat(fz_scale(rasterScale, rasterScale), fz_rotate(NormalizeRotation(rotation)));
-        const fz_rect rect = fz_transform_rect(pageBounds, transform);
-        for (float coordinate : { rect.x0, rect.y0, rect.x1, rect.y1 })
-        {
-            if (!std::isfinite(coordinate) || coordinate <= static_cast<float>(FZ_MIN_INF_RECT) || coordinate >= static_cast<float>(FZ_MAX_INF_RECT)) { return false; }
-        }
-        bbox = fz_round_rect(rect);
-        if (bbox.x1 == bbox.x0) { ++bbox.x1; }
-        if (bbox.y1 == bbox.y0) { ++bbox.y1; }
-        const std::int64_t width = static_cast<std::int64_t>(bbox.x1) - bbox.x0;
-        const std::int64_t height = static_cast<std::int64_t>(bbox.y1) - bbox.y0;
-        std::size_t bufferBytes = 0;
-        return urpdf::TryBitmapBufferSize(width, height, bufferBytes);
-    }
-
-    int LimitedPageRenderScaleBucket(fz_rect pageBounds, int rotation, double requestedScale)
-    {
-        if (!ValidPageBounds(pageBounds)) { return 0; }
-        const int bucket = urpdf::SelectLimitedRenderScaleBucket(urpdf::RenderScaleBucket(requestedScale), [&](int candidate)
-            {
-                fz_matrix transform;
-                fz_irect bbox;
-                return TryPageRasterBounds(pageBounds, rotation, candidate, transform, bbox, true);
-            });
-        fz_matrix transform;
-        fz_irect bbox;
-        return TryPageRasterBounds(pageBounds, rotation, bucket, transform, bbox) ? bucket : 0;
-    }
-
-    fz_pixmap* RenderPagePixmap(fz_context* ctx, fz_document* doc, int pageIndex, fz_rect pageBounds, int bucket, int rotation,
-        urpdf::PageRasterGeometry& geometry)
-    {
-        fz_matrix transform;
-        fz_irect bbox;
-        if (!TryPageRasterBounds(pageBounds, rotation, bucket, transform, bbox)) { return nullptr; }
-        fz_page* page = nullptr;
-        fz_device* dev = nullptr;
-        fz_pixmap* pix = nullptr;
-
-        fz_var(page);
-        fz_var(dev);
-        fz_var(pix);
-
-        fz_try(ctx)
-        {
-            page = fz_load_page(ctx, doc, pageIndex);
-            pix = fz_new_pixmap_with_bbox(ctx, fz_device_bgr(ctx), bbox, nullptr, 1);
-            fz_clear_pixmap_with_value(ctx, pix, 255);
-            dev = fz_new_draw_device(ctx, fz_identity, pix);
-            fz_run_page(ctx, page, dev, transform, nullptr);
-            fz_close_device(ctx, dev);
-        }
-        fz_always(ctx)
-        {
-            fz_drop_device(ctx, dev);
-            fz_drop_page(ctx, page);
-        }
-        fz_catch(ctx)
-        {
-            fz_drop_pixmap(ctx, pix);
-            fz_report_error(ctx);
-            pix = nullptr;
-        }
-
-        if (pix)
-        {
-            geometry = { { pageBounds.x0, pageBounds.y0, pageBounds.x1, pageBounds.y1 },
-                { transform.a, transform.b, transform.c, transform.d, transform.e, transform.f },
-                { bbox.x0, bbox.y0, bbox.x1, bbox.y1 },
-                { fz_pixmap_width(ctx, pix), fz_pixmap_height(ctx, pix) } };
-        }
-        return pix;
-    }
-
-    std::optional<winrt::urPDF::implementation::SoftwarePageBitmap> RenderPageToSoftwareBitmap(
-        fz_context* ctx, fz_document* doc, int pageIndex, fz_rect pageBounds, int renderScaleBucket, int rotation)
-    {
-        const double renderScale = urpdf::RenderScaleForBucket(renderScaleBucket);
-        if (renderScale <= 0.0) { return std::nullopt; }
-
-        graphics::SoftwareBitmap bitmap{ nullptr };
-        urpdf::PageRasterGeometry geometry;
-        fz_pixmap* pix = RenderPagePixmap(ctx, doc, pageIndex, pageBounds, renderScaleBucket, rotation, geometry);
-        if (pix)
-        {
-            const int width = fz_pixmap_width(ctx, pix);
-            const int height = fz_pixmap_height(ctx, pix);
-            const std::size_t sourceStride = static_cast<std::size_t>(fz_pixmap_stride(ctx, pix));
-            const unsigned char* samples = fz_pixmap_samples(ctx, pix);
-
-            try
-            {
-                bitmap = graphics::SoftwareBitmap(graphics::BitmapPixelFormat::Bgra8, width, height, graphics::BitmapAlphaMode::Premultiplied);
-                graphics::BitmapBuffer buffer = bitmap.LockBuffer(graphics::BitmapBufferAccessMode::Write);
-                const graphics::BitmapPlaneDescription plane = buffer.GetPlaneDescription(0);
-                foundation::IMemoryBufferReference reference = buffer.CreateReference();
-                uint8_t* data = reference.data();
-
-                const std::size_t rowBytes = static_cast<std::size_t>(width) * 4;
-                for (int y = 0; y < height; ++y)
-                {
-                    memcpy(data + plane.StartIndex + static_cast<std::size_t>(y) * plane.Stride, samples + static_cast<std::size_t>(y) * sourceStride, rowBytes);
-                }
-            }
-            catch (...)
-            {
-                bitmap = nullptr;
-            }
-
-            fz_drop_pixmap(ctx, pix);
-        }
-
-        if (!bitmap) { return std::nullopt; }
-        return winrt::urPDF::implementation::SoftwarePageBitmap{ bitmap, geometry };
     }
 
     // Blocks SetPresenter's intermediate restored-size SetWindowPos when transitioning between Maximized and FullScreen.

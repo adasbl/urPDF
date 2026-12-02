@@ -212,9 +212,11 @@
     <ClInclude Include="Startup\CommandLine.h" />
     <ClInclude Include="Settings\SettingsStore.h" />
     <ClInclude Include="Printing\PrintController.h" />
+    <ClInclude Include="Rendering\MuPdfWorkQueue.h" />
     <ClInclude Include="Rendering\PageBitmapCache.h" />
     <ClInclude Include="Rendering\PageRenderTypes.h" />
     <ClInclude Include="Rendering\PdfDocumentSession.h" />
+    <ClInclude Include="Rendering\PdfPageRasterizer.h" />
   </ItemGroup>
   <ItemGroup>
     <ApplicationDefinition Include="App.xaml" />
@@ -301,6 +303,7 @@
     <ClCompile Include="Printing\PrintController.cpp" />
     <ClCompile Include="Rendering\PageBitmapCache.cpp" />
     <ClCompile Include="Rendering\PdfDocumentSession.cpp" />
+    <ClCompile Include="Rendering\PdfPageRasterizer.cpp" />
   </ItemGroup>
   <ItemGroup>
     <Midl Include="AboutPage.idl">
