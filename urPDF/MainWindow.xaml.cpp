@@ -691,6 +691,11 @@ namespace winrt::urPDF::implementation
         }
     }
 
+    void MainWindow::ExitMenuItem_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        xaml::Application::Current().as<App>()->ExitApplication();
+    }
+
 
     // TABVIEW
     void MainWindow::UpdateTitleBarPassthroughRegions()

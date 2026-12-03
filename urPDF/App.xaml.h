@@ -47,6 +47,7 @@ namespace winrt::urPDF::implementation
         void WindowMoveSizeEntered(Microsoft::UI::WindowId const& id);
         void WindowMoveSizeExited(Microsoft::UI::WindowId const& id);
         void ApplySettingsToWindows();
+        void ExitApplication();
         bool TryClaimDefaultPdfViewerPrompt() noexcept;
         std::shared_ptr<::urpdf::MuPdfRuntime> MuPdfRuntime() const noexcept;
         std::uint64_t AllocateDocumentId() noexcept;

@@ -37,10 +37,10 @@
             <Border x:Name="AppTitleBar" Grid.Row="0" Background="Transparent">
                 <Border.ContextFlyout>
                     <MenuFlyout>
-                        <MenuFlyoutItem Text="About urPDF"/>
-                        <MenuFlyoutItem Text="Preferences"/>
+                        <MenuFlyoutItem Text="About urPDF" Click="AboutButton_Click"/>
+                        <MenuFlyoutItem Text="Preferences" Click="SettingsButton_Click"/>
                         <MenuFlyoutSeparator />
-                        <MenuFlyoutItem Text="Exit"/>
+                        <MenuFlyoutItem Text="Exit" Click="ExitMenuItem_Click"/>
                     </MenuFlyout>
                 </Border.ContextFlyout>
 

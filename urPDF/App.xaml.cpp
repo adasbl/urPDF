@@ -504,6 +504,15 @@ namespace winrt::urPDF::implementation
         }
     }
 
+    void App::ExitApplication()
+    {
+        auto windows = m_windows;
+        for (auto const& window : windows)
+        {
+            window.Close();
+        }
+    }
+
     bool App::TryClaimDefaultPdfViewerPrompt() noexcept
     {
         if (m_defaultPdfViewerPromptClaimed) { return false; }

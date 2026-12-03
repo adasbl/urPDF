@@ -123,6 +123,7 @@ namespace winrt::urPDF::implementation
         void PreviousPageButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
         void BookViewButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
         void AboutButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
+        void ExitMenuItem_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
         winrt::fire_and_forget PrintButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
         void CloseSettings_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&);
         void DefaultPdfViewerPromptDismiss_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
