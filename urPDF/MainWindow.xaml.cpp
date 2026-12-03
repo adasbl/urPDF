@@ -19,8 +19,8 @@
 #include "Rendering/PageRenderController.h"
 #include "Settings/AppSettings.h"
 #include "App.xaml.h"
-#include "SettingsPage.h"
-#include "AboutPage.h"
+#include "SettingsPage.xaml.h"
+#include "AboutPage.xaml.h"
 
 // Standard C++
 #include <filesystem>

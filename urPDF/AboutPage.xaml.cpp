@@ -1,7 +1,7 @@
 ﻿#include "pch.h"
 
 // Corresponding
-#include "AboutPage.h"
+#include "AboutPage.xaml.h"
 
 // Generated
 #if __has_include("AboutPage.g.cpp")

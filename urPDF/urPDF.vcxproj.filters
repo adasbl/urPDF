@@ -44,10 +44,10 @@
     <ClCompile Include="MainWindow.xaml.cpp">
       <Filter>UI\Windows</Filter>
     </ClCompile>
-    <ClCompile Include="AboutPage.cpp">
+    <ClCompile Include="AboutPage.xaml.cpp">
       <Filter>UI\Pages</Filter>
     </ClCompile>
-    <ClCompile Include="SettingsPage.cpp">
+    <ClCompile Include="SettingsPage.xaml.cpp">
       <Filter>UI\Pages</Filter>
     </ClCompile>
     <ClCompile Include="PdfPageLayout.cpp">
@@ -160,10 +160,10 @@
     <ClInclude Include="MainWindow.xaml.h">
       <Filter>UI\Windows</Filter>
     </ClInclude>
-    <ClInclude Include="AboutPage.h">
+    <ClInclude Include="AboutPage.xaml.h">
       <Filter>UI\Pages</Filter>
     </ClInclude>
-    <ClInclude Include="SettingsPage.h">
+    <ClInclude Include="SettingsPage.xaml.h">
       <Filter>UI\Pages</Filter>
     </ClInclude>
     <ClInclude Include="PdfPageLayout.h">

@@ -6,7 +6,7 @@
 // Project
 #include "Settings/AppSettings.h"
 #include "Settings/DefaultPdfViewer.h"
-#include "SettingsPage.h"
+#include "SettingsPage.xaml.h"
 
 // Standard C++
 #include <utility>
