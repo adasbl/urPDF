@@ -236,4 +236,108 @@ namespace urpdf
             return false;
         }
     };
+
+    inline double ResolveFullscreenExitHintTopMargin(
+        double hostWidth,
+        double bannerWidth,
+        bool searchBarVisible,
+        double searchBarLeft,
+        double searchBarBottom,
+        double defaultTopMargin = 16.0,
+        double horizontalClearance = 12.0,
+        double verticalClearance = 12.0) noexcept
+    {
+        if (!searchBarVisible || hostWidth <= 0.0 || bannerWidth <= 0.0 || searchBarBottom <= 0.0)
+        {
+            return defaultTopMargin;
+        }
+
+        const double centeredBannerRight = (hostWidth + bannerWidth) * 0.5;
+        if (centeredBannerRight + horizontalClearance > searchBarLeft)
+        {
+            return (std::max)(defaultTopMargin, searchBarBottom + verticalClearance);
+        }
+
+        return defaultTopMargin;
+    }
+
+    struct FullscreenExitHintState
+    {
+        enum class Phase
+        {
+            Hidden,
+            Showing,
+            Visible,
+            Hiding
+        };
+
+        struct TimeoutHideTransition
+        {
+            bool changed{ false };
+            bool shouldAnimate{ false };
+            std::uint64_t generation{ 0 };
+        };
+
+        Phase phase{ Phase::Hidden };
+        std::uint64_t generation{ 0 };
+
+        bool IsActive() const noexcept
+        {
+            return phase != Phase::Hidden;
+        }
+
+        std::uint64_t BeginShow(bool animationsEnabled) noexcept
+        {
+            ++generation;
+            phase = animationsEnabled ? Phase::Showing : Phase::Visible;
+            return generation;
+        }
+
+        bool CompleteFadeIn(std::uint64_t completedGeneration) noexcept
+        {
+            if (completedGeneration != generation || phase != Phase::Showing)
+            {
+                return false;
+            }
+            phase = Phase::Visible;
+            return true;
+        }
+
+        TimeoutHideTransition BeginTimeoutHide(bool animationsEnabled) noexcept
+        {
+            if (phase != Phase::Showing && phase != Phase::Visible)
+            {
+                return {};
+            }
+            ++generation;
+            if (animationsEnabled)
+            {
+                phase = Phase::Hiding;
+                return { true, true, generation };
+            }
+            phase = Phase::Hidden;
+            return { true, false, generation };
+        }
+
+        bool CompleteFadeOut(std::uint64_t completedGeneration) noexcept
+        {
+            if (completedGeneration != generation || phase != Phase::Hiding)
+            {
+                return false;
+            }
+            phase = Phase::Hidden;
+            return true;
+        }
+
+        bool DismissImmediately() noexcept
+        {
+            if (phase == Phase::Hidden)
+            {
+                return false;
+            }
+            ++generation;
+            phase = Phase::Hidden;
+            return true;
+        }
+    };
 }
