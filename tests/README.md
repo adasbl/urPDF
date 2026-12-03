@@ -40,6 +40,11 @@ and the available scroll range at document boundaries.
 including screen edges, smaller monitors, negative coordinates, taskbar offsets,
 fallback sizes, and drag offsets larger than the destination window.
 
+`ActivationArgumentsTests.cpp` checks forwarded launch-argument parsing and
+relative-path detection (`Startup/ActivationArguments`), including unpackaged
+and packaged command lines, Unicode paths, UNC paths, normalization, and
+rejection of relative paths or missing arguments.
+
 The separate `urPDF.RuntimeTests` project loads the same MuPDF installation as
 the application. It checks shared resources and locks, runtime lifetime, and
 concurrent context cloning, transferring prepared contexts to workers, and

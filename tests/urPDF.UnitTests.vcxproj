@@ -56,6 +56,7 @@
   <ItemGroup>
     <ClCompile Include="PdfRenderScaleTests.cpp" />
     <ClCompile Include="PdfBitmapLimitsTests.cpp" />
+    <ClCompile Include="ActivationArgumentsTests.cpp" />
     <ClCompile Include="AppSettingsTests.cpp" />
     <ClCompile Include="DefaultPdfViewerTests.cpp" />
     <ClCompile Include="WindowPlacementTests.cpp" />
@@ -83,6 +84,7 @@
     <ClCompile Include="BackgroundWorkTests.cpp" />
     <ClCompile Include="..\urPDF\Settings\AppSettings.cpp" />
     <ClCompile Include="..\urPDF\Settings\DefaultPdfViewer.cpp" />
+    <ClCompile Include="..\urPDF\Startup\ActivationArguments.cpp" />
     <ClCompile Include="..\urPDF\Core\DocumentViewState.cpp" />
     <ClCompile Include="..\urPDF\Core\PageLayoutGeometry.cpp" />
     <ClCompile Include="..\urPDF\Core\PageCoordinateGeometry.cpp" />
@@ -99,6 +101,7 @@
     <ClInclude Include="..\urPDF\Settings\DefaultPdfViewer.h" />
     <ClInclude Include="..\urPDF\Settings\WindowPlacement.h" />
     <ClInclude Include="..\urPDF\Settings\SettingsStore.h" />
+    <ClInclude Include="..\urPDF\Startup\ActivationArguments.h" />
     <None Include="README.md" />
     <None Include="WindowSettings.Integration.ps1" />
   </ItemGroup>
