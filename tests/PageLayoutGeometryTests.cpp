@@ -1,5 +1,5 @@
 #include "CppUnitTest.h"
-#include "../urPDF/PageLayoutGeometry.h"
+#include "Core/PageLayoutGeometry.h"
 
 #include <algorithm>
 #include <limits>

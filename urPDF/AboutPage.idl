@@ -4,6 +4,7 @@ namespace urPDF
     runtimeclass AboutPage : Microsoft.UI.Xaml.Controls.Page
     {
         AboutPage();
-        Int32 MyProperty;
+
+        event Windows.Foundation.EventHandler<Object> BackRequested;
     }
 }

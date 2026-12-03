@@ -38,6 +38,7 @@
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
+      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory)\..\urPDF;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <WarningLevel>Level4</WarningLevel>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
@@ -55,6 +56,7 @@
   <ItemGroup>
     <ClCompile Include="PdfRenderScaleTests.cpp" />
     <ClCompile Include="PdfBitmapLimitsTests.cpp" />
+    <ClCompile Include="ActivationArgumentsTests.cpp" />
     <ClCompile Include="AppSettingsTests.cpp" />
     <ClCompile Include="DefaultPdfViewerTests.cpp" />
     <ClCompile Include="WindowPlacementTests.cpp" />
@@ -68,36 +70,38 @@
     <ClCompile Include="PageImagesStateTests.cpp" />
     <ClCompile Include="PageSearchTests.cpp" />
     <ClCompile Include="PageTextStateTests.cpp" />
-    <ClCompile Include="..\urPDF\ExternalUriPolicy.cpp" />
-    <ClCompile Include="..\urPDF\PageLinks.cpp" />
-    <ClCompile Include="..\urPDF\PageImages.cpp" />
-    <ClCompile Include="..\urPDF\PageSearch.cpp" />
-    <ClCompile Include="..\urPDF\PageText.cpp" />
-    <ClInclude Include="..\urPDF\ExternalUriPolicy.h" />
-    <ClInclude Include="..\urPDF\PageLinks.h" />
-    <ClInclude Include="..\urPDF\PageImages.h" />
-    <ClInclude Include="..\urPDF\PageSearch.h" />
-    <ClInclude Include="..\urPDF\PageText.h" />
+    <ClCompile Include="..\urPDF\Core\ExternalUriPolicy.cpp" />
+    <ClCompile Include="..\urPDF\Core\PageLinks.cpp" />
+    <ClCompile Include="..\urPDF\Core\PageImages.cpp" />
+    <ClCompile Include="..\urPDF\Core\PageSearch.cpp" />
+    <ClCompile Include="..\urPDF\Core\PageText.cpp" />
+    <ClInclude Include="..\urPDF\Core\ExternalUriPolicy.h" />
+    <ClInclude Include="..\urPDF\Core\PageLinks.h" />
+    <ClInclude Include="..\urPDF\Core\PageImages.h" />
+    <ClInclude Include="..\urPDF\Core\PageSearch.h" />
+    <ClInclude Include="..\urPDF\Core\PageText.h" />
     <ClCompile Include="DocumentOperationTests.cpp" />
     <ClCompile Include="BackgroundWorkTests.cpp" />
-    <ClCompile Include="..\urPDF\AppSettings.cpp" />
-    <ClCompile Include="..\urPDF\DefaultPdfViewer.cpp" />
-    <ClCompile Include="..\urPDF\DocumentViewState.cpp" />
-    <ClCompile Include="..\urPDF\PageLayoutGeometry.cpp" />
-    <ClCompile Include="..\urPDF\PageCoordinateGeometry.cpp" />
-    <ClCompile Include="..\urPDF\PageCoordinateMapping.cpp" />
-    <ClInclude Include="..\urPDF\PdfRenderScale.h" />
-    <ClInclude Include="..\urPDF\DocumentViewState.h" />
-    <ClInclude Include="..\urPDF\PageLayoutGeometry.h" />
-    <ClInclude Include="..\urPDF\PageCoordinateGeometry.h" />
-    <ClInclude Include="..\urPDF\PageCoordinateMapping.h" />
-    <ClInclude Include="..\urPDF\PageOverlayState.h" />
-    <ClInclude Include="..\urPDF\DocumentOperation.h" />
-    <ClInclude Include="..\urPDF\BackgroundWork.h" />
-    <ClInclude Include="..\urPDF\AppSettings.h" />
-    <ClInclude Include="..\urPDF\DefaultPdfViewer.h" />
-    <ClInclude Include="..\urPDF\WindowPlacement.h" />
-    <ClInclude Include="..\urPDF\SettingsStore.h" />
+    <ClCompile Include="..\urPDF\Settings\AppSettings.cpp" />
+    <ClCompile Include="..\urPDF\Settings\DefaultPdfViewer.cpp" />
+    <ClCompile Include="..\urPDF\Startup\ActivationArguments.cpp" />
+    <ClCompile Include="..\urPDF\Core\DocumentViewState.cpp" />
+    <ClCompile Include="..\urPDF\Core\PageLayoutGeometry.cpp" />
+    <ClCompile Include="..\urPDF\Core\PageCoordinateGeometry.cpp" />
+    <ClCompile Include="..\urPDF\Core\PageCoordinateMapping.cpp" />
+    <ClInclude Include="..\urPDF\Core\PageBitmapCacheKey.h" />
+    <ClInclude Include="..\urPDF\Core\PdfRenderScale.h" />
+    <ClInclude Include="..\urPDF\Core\DocumentViewState.h" />
+    <ClInclude Include="..\urPDF\Core\PageLayoutGeometry.h" />
+    <ClInclude Include="..\urPDF\Core\PageCoordinateGeometry.h" />
+    <ClInclude Include="..\urPDF\Core\PageCoordinateMapping.h" />
+    <ClInclude Include="..\urPDF\Core\PageOverlayState.h" />
+    <ClInclude Include="..\urPDF\Core\BackgroundWork.h" />
+    <ClInclude Include="..\urPDF\Settings\AppSettings.h" />
+    <ClInclude Include="..\urPDF\Settings\DefaultPdfViewer.h" />
+    <ClInclude Include="..\urPDF\Settings\WindowPlacement.h" />
+    <ClInclude Include="..\urPDF\Settings\SettingsStore.h" />
+    <ClInclude Include="..\urPDF\Startup\ActivationArguments.h" />
     <None Include="README.md" />
     <None Include="WindowSettings.Integration.ps1" />
   </ItemGroup>

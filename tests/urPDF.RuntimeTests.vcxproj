@@ -43,6 +43,7 @@
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
+      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory)\..\urPDF;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <WarningLevel>Level4</WarningLevel>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
@@ -61,23 +62,22 @@
     <ClCompile Include="PageLinksTests.cpp" />
     <ClCompile Include="PageImagesTests.cpp" />
     <ClCompile Include="PageTextTests.cpp" />
-    <ClCompile Include="..\urPDF\ExternalUriPolicy.cpp" />
-    <ClCompile Include="..\urPDF\PageLinks.cpp" />
-    <ClCompile Include="..\urPDF\PageImages.cpp" />
-    <ClCompile Include="..\urPDF\PageSearch.cpp" />
-    <ClCompile Include="..\urPDF\PageText.cpp" />
-    <ClInclude Include="..\urPDF\ExternalUriPolicy.h" />
-    <ClInclude Include="..\urPDF\PageLinks.h" />
-    <ClInclude Include="..\urPDF\PageImages.h" />
-    <ClInclude Include="..\urPDF\PageSearch.h" />
-    <ClInclude Include="..\urPDF\PageText.h" />
+    <ClCompile Include="..\urPDF\Core\ExternalUriPolicy.cpp" />
+    <ClCompile Include="..\urPDF\Core\PageLinks.cpp" />
+    <ClCompile Include="..\urPDF\Core\PageImages.cpp" />
+    <ClCompile Include="..\urPDF\Core\PageSearch.cpp" />
+    <ClCompile Include="..\urPDF\Core\PageText.cpp" />
+    <ClInclude Include="..\urPDF\Core\ExternalUriPolicy.h" />
+    <ClInclude Include="..\urPDF\Core\PageLinks.h" />
+    <ClInclude Include="..\urPDF\Core\PageImages.h" />
+    <ClInclude Include="..\urPDF\Core\PageSearch.h" />
+    <ClInclude Include="..\urPDF\Core\PageText.h" />
     <ClCompile Include="MuPdfRuntimeTests.cpp" />
-    <ClCompile Include="..\urPDF\MuPdfDocument.cpp" />
-    <ClCompile Include="..\urPDF\MuPdfRuntime.cpp" />
-    <ClInclude Include="..\urPDF\DocumentOperation.h" />
-    <ClInclude Include="..\urPDF\MuPdfDocument.h" />
-    <ClInclude Include="..\urPDF\MuPdfRuntime.h" />
-    <ClInclude Include="..\urPDF\BackgroundWork.h" />
+    <ClCompile Include="..\urPDF\Pdf\MuPdfDocument.cpp" />
+    <ClCompile Include="..\urPDF\Pdf\MuPdfRuntime.cpp" />
+    <ClInclude Include="..\urPDF\Pdf\MuPdfDocument.h" />
+    <ClInclude Include="..\urPDF\Pdf\MuPdfRuntime.h" />
+    <ClInclude Include="..\urPDF\Core\BackgroundWork.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Import Project="$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.targets" Condition="'$(VcpkgTargetsImported)' != 'true' and Exists('$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.targets')" />

@@ -1,5 +1,5 @@
 #include "CppUnitTest.h"
-#include "../urPDF/PdfRenderScale.h"
+#include "Core/PdfRenderScale.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 

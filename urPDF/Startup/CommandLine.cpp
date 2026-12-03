@@ -4,8 +4,8 @@
 #include "CommandLine.h"
 
 // Project
-#include "AppSettings.h"
-#include "SettingsStore.h"
+#include "Settings/AppSettings.h"
+#include "Settings/SettingsStore.h"
 
 // Standard C++
 #include <filesystem>

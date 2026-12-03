@@ -1,0 +1,373 @@
+#include "pch.h"
+
+// Corresponding
+#include "Controllers/DocumentOpenController.h"
+
+// Project
+#include "Controllers/DocumentViewportController.h"
+#include "Controllers/TabController.h"
+#include "Core/BackgroundWork.h"
+#include "Pdf/MuPdfDocument.h"
+#include "Rendering/MuPdfWorkQueue.h"
+#include "Rendering/PageRenderController.h"
+
+// Standard C++
+#include <algorithm>
+#include <chrono>
+#include <cwctype>
+#include <string>
+#include <utility>
+
+// Windows SDK / WinRT
+#include <shobjidl_core.h>
+#include <winrt/Windows.Storage.Pickers.h>
+
+namespace pickers = winrt::Windows::Storage::Pickers;
+
+namespace
+{
+    struct DocumentLayoutResult
+    {
+        int pagecount{ 0 };
+        std::vector<fz_rect> pageBounds;
+    };
+}
+
+namespace winrt::urPDF::implementation
+{
+    bool IsPdfFile(storage::StorageFile const& file)
+    {
+        std::wstring fileType{ file.FileType() };
+        std::transform(fileType.begin(), fileType.end(), fileType.begin(),
+            [](wchar_t character) { return static_cast<wchar_t>(std::towlower(character)); });
+        return fileType == L".pdf";
+    }
+
+    winrt::hstring CurrentOpenErrorMessage()
+    {
+        try { throw; }
+        catch (winrt::hresult_error const& error) { return error.message(); }
+        catch (std::exception const& error) { return winrt::to_hstring(error.what()); }
+        catch (...) { return L"The document could not be opened."; }
+    }
+
+    DocumentOpenController::DocumentOpenController(Host host)
+        : m_host(std::move(host))
+    {
+    }
+
+    DocumentOpenController::~DocumentOpenController()
+    {
+        Shutdown();
+    }
+
+    void DocumentOpenController::SetTabController(TabController* tabController) noexcept
+    {
+        m_host.tabController = tabController;
+    }
+
+    bool DocumentOpenController::IsClosed() const
+    {
+        return !m_alive || (m_host.isClosed && m_host.isClosed());
+    }
+
+    void DocumentOpenController::Shutdown() noexcept
+    {
+        if (!m_alive) { return; }
+        m_alive.reset();
+        if (m_loadingSession)
+        {
+            m_loadingSession->CancelWork(false);
+        }
+        m_loadingSession.reset();
+        m_loadingTargetTab.reset();
+        m_pendingOpens.clear();
+        try { if (m_openErrorDialog) { m_openErrorDialog.Hide(); } } catch (...) {}
+        m_openErrorDialog = nullptr;
+        m_openErrorMessages.clear();
+        m_host.viewportController = nullptr;
+        m_host.renderController = nullptr;
+        m_host.tabController = nullptr;
+        m_host.runtime.reset();
+        m_host.workCancelled.reset();
+    }
+
+    bool DocumentOpenController::IsOpeningDocument() const noexcept
+    {
+        return m_isOpeningDocument;
+    }
+
+    bool DocumentOpenController::HasLoadingSession() const noexcept
+    {
+        return m_loadingSession != nullptr;
+    }
+
+    bool DocumentOpenController::IsBusyOpening() const noexcept
+    {
+        return m_isOpeningDocument || m_loadingSession != nullptr;
+    }
+
+    void DocumentOpenController::QueueInitialDocument(urpdf::WindowCreationOptions const& options)
+    {
+        if (options.file || !options.filePath.empty())
+        {
+            m_pendingOpens.push_back({ options });
+        }
+    }
+
+    foundation::IAsyncOperation<storage::StorageFile> DocumentOpenController::PickPdfFileAsync()
+    {
+        pickers::FileOpenPicker filePicker;
+        filePicker.FileTypeFilter().Append(L".pdf");
+
+        HWND hwnd = m_host.getWindowHandle ? m_host.getWindowHandle() : nullptr;
+        filePicker.as<::IInitializeWithWindow>()->Initialize(hwnd);
+
+        return filePicker.PickSingleFileAsync();
+    }
+
+    bool DocumentOpenController::QueueOpenError(winrt::hstring message)
+    {
+        if (IsClosed()) { return false; }
+        m_openErrorMessages.push_back(std::move(message));
+        return m_openErrorMessages.size() == 1;
+    }
+
+    controls::ContentDialog DocumentOpenController::PrepareNextOpenErrorDialog()
+    {
+        if (IsClosed() || m_openErrorMessages.empty()) { return nullptr; }
+        m_openErrorDialog = controls::ContentDialog();
+        m_openErrorDialog.XamlRoot(m_host.mainWindowUI.XamlRoot());
+        m_openErrorDialog.Title(winrt::box_value(L"Couldn't open document"));
+        m_openErrorDialog.Content(winrt::box_value(m_openErrorMessages.front()));
+        m_openErrorDialog.CloseButtonText(L"OK");
+        return m_openErrorDialog;
+    }
+
+    void DocumentOpenController::FinishOpenErrorDialog()
+    {
+        m_openErrorDialog = nullptr;
+        if (!m_openErrorMessages.empty())
+        {
+            m_openErrorMessages.pop_front();
+        }
+    }
+
+    void DocumentOpenController::ClearOpenErrorQueue()
+    {
+        m_openErrorDialog = nullptr;
+        m_openErrorMessages.clear();
+    }
+
+    void DocumentOpenController::OpenDocument(urpdf::WindowCreationOptions const& document,
+        std::optional<winrt::weak_ref<controls::TabViewItem>> targetTab)
+    {
+        if (IsClosed() || (!document.file && document.filePath.empty())) { return; }
+        m_pendingOpens.push_back({ document, std::move(targetTab) });
+        ProcessPendingOpens();
+    }
+
+    void DocumentOpenController::ProcessPendingOpens()
+    {
+        while (!IsClosed() && m_host.tabController && m_host.tabController->IsTabViewLoaded()
+            && !m_isOpeningDocument && !m_loadingSession && !m_isResolvingPendingOpen && !m_pendingOpens.empty())
+        {
+            auto request = std::move(m_pendingOpens.front());
+            m_pendingOpens.pop_front();
+            if (request.document.file)
+            {
+                OpenPdfFileAsync(std::move(request));
+            }
+            else if (m_host.beginResolvePathOpen)
+            {
+                m_isResolvingPendingOpen = true;
+                m_host.beginResolvePathOpen(std::move(request));
+            }
+        }
+    }
+
+    void DocumentOpenController::CompletePathResolution(PendingDocumentOpen request,
+        storage::StorageFile file, winrt::hstring errorMessage)
+    {
+        m_isResolvingPendingOpen = false;
+        if (IsClosed()) { return; }
+        if (!errorMessage.empty())
+        {
+            if (m_host.showOpenError) { m_host.showOpenError(std::move(errorMessage)); }
+        }
+        else
+        {
+            request.document.file = std::move(file);
+            m_pendingOpens.push_front(std::move(request));
+        }
+        ProcessPendingOpens();
+    }
+
+    void DocumentOpenController::SchedulePendingOpens()
+    {
+        if (IsClosed() || m_pendingOpensQueued || m_pendingOpens.empty() || !m_host.dispatcher) { return; }
+        std::weak_ptr<bool> weakAlive = m_alive;
+        m_pendingOpensQueued = m_host.dispatcher.TryEnqueue(dispatching::DispatcherQueuePriority::Low,
+            [this, weakAlive]
+            {
+                if (weakAlive.expired()) { return; }
+                m_pendingOpensQueued = false;
+                ProcessPendingOpens();
+            });
+    }
+
+    bool DocumentOpenController::TryBeginDocumentOpen()
+    {
+        if (IsClosed() || !m_host.workCancelled
+            || m_host.workCancelled->load(std::memory_order_acquire) || m_isOpeningDocument)
+        {
+            return false;
+        }
+
+        if (m_host.viewportController) { m_host.viewportController->SavePresentedViewState(); }
+        if (m_host.renderController) { m_host.renderController->CancelPendingZoomRender(); }
+        m_isOpeningDocument = true;
+        if (m_host.updateTitleBarPassthroughRegions) { m_host.updateTitleBarPassthroughRegions(); }
+        if (m_host.viewportController) { m_host.viewportController->SuspendZoomForDocumentOpen(); }
+        if (m_host.zoomInButton) { m_host.zoomInButton.IsEnabled(false); }
+        if (m_host.zoomOutButton) { m_host.zoomOutButton.IsEnabled(false); }
+        if (m_host.rotateButton) { m_host.rotateButton.IsEnabled(false); }
+        return true;
+    }
+
+    void DocumentOpenController::EndDocumentOpen()
+    {
+        if (m_host.viewportController) { m_host.viewportController->ResumeZoomAfterDocumentOpen(); }
+        m_isOpeningDocument = false;
+        if (m_host.updateTitleBarPassthroughRegions) { m_host.updateTitleBarPassthroughRegions(); }
+        if (m_host.zoomInButton) { m_host.zoomInButton.IsEnabled(true); }
+        if (m_host.zoomOutButton) { m_host.zoomOutButton.IsEnabled(true); }
+        if (m_host.rotateButton) { m_host.rotateButton.IsEnabled(true); }
+        if (m_host.renderController) { m_host.renderController->RequestDpiRefreshIfPending(); }
+        SchedulePendingOpens();
+    }
+
+    void DocumentOpenController::OpenPdfFileAsync(PendingDocumentOpen request)
+    {
+        auto const& file = request.document.file;
+        if (!TryBeginDocumentOpen()) { return; }
+        winrt::hstring errorMessage;
+        try
+        {
+            if (!m_host.runtime)
+            {
+                EndDocumentOpen();
+                return;
+            }
+            auto registration = m_host.runtime->Work().TryRegister();
+            if (!registration)
+            {
+                EndDocumentOpen();
+                return;
+            }
+            const auto openStartedAt = std::chrono::steady_clock::now();
+            auto session = std::make_shared<PdfDocumentSession>(m_host.runtime, winrt::to_string(file.Path()));
+            m_loadingSession = session;
+            m_loadingTargetTab = std::move(request.targetTab);
+            session->m_renderMetrics.openStartedAt = openStartedAt;
+            session->m_documentId = m_host.allocateDocumentId ? m_host.allocateDocumentId() : 0;
+            session->m_fileName = file.Name();
+            session->m_openedFilePath = file.Path();
+            const auto generation = session->m_renderGeneration.fetch_add(1, std::memory_order_acq_rel) + 1;
+            auto context = session->m_runtime->CloneContext();
+            auto weakSession = std::weak_ptr<PdfDocumentSession>(session);
+            auto cancelled = m_host.workCancelled;
+            auto dispatcher = m_host.dispatcher;
+            std::weak_ptr<bool> weakAlive = m_alive;
+            QueueMuPdfWork(std::move(registration),
+                [session = std::move(session), context = std::move(context), cancelled, generation]() mutable
+                {
+                    DocumentLayoutResult result;
+                    if (cancelled->load(std::memory_order_acquire)) { return result; }
+                    urpdf::RunDocumentOperation(session->m_documentMutex, session->m_renderGeneration, generation, [&]
+                        {
+                            if (cancelled->load(std::memory_order_acquire)) { return; }
+                            session->OpenDocument();
+                            if (cancelled->load(std::memory_order_acquire)) { return; }
+                            result.pagecount = urpdf::CountDocumentPages(context.get(), session->m_doc);
+                            result.pageBounds = urpdf::CollectPageBounds(context.get(), session->m_doc, result.pagecount);
+                        });
+                    return result;
+                },
+                [this, weakAlive, weakSession, cancelled, dispatcher, generation]
+                (std::optional<DocumentLayoutResult> result, std::exception_ptr error)
+                {
+                    auto layout = result ? std::move(*result) : DocumentLayoutResult{};
+                    TryPublishResult(dispatcher, cancelled,
+                        [this, weakAlive, weakSession, cancelled, generation, layout = std::move(layout), error]() mutable
+                        {
+                            if (weakAlive.expired() || cancelled->load(std::memory_order_acquire)) { return; }
+                            if (auto session = weakSession.lock())
+                            {
+                                CompleteDocumentOpen(session, generation, layout.pagecount, std::move(layout.pageBounds), error);
+                            }
+                        });
+                });
+        }
+        catch (...)
+        {
+            errorMessage = CurrentOpenErrorMessage();
+            m_loadingSession.reset();
+            m_loadingTargetTab.reset();
+            EndDocumentOpen();
+        }
+        if (!errorMessage.empty() && m_host.showOpenError) { m_host.showOpenError(std::move(errorMessage)); }
+    }
+
+    void DocumentOpenController::CompleteDocumentOpen(std::shared_ptr<PdfDocumentSession> const& session,
+        std::uint64_t generation, int pagecount, std::vector<fz_rect> pageBounds, std::exception_ptr error)
+    {
+        if (IsClosed() || m_loadingSession != session) { return; }
+        m_loadingSession.reset();
+        auto requestedTarget = std::exchange(m_loadingTargetTab, std::nullopt);
+        if (session->m_renderGeneration.load(std::memory_order_acquire) != generation)
+        {
+            EndDocumentOpen();
+            return;
+        }
+        controls::TabViewItem loadingTabItem{ nullptr };
+        winrt::hstring errorMessage;
+        try
+        {
+            if (error) { std::rethrow_exception(error); }
+            std::vector<PageSlot> slots(pagecount);
+            for (int i = 0; i < pagecount; ++i)
+            {
+                slots[i].pdfBounds = pageBounds.at(i);
+                slots[i].generation = generation;
+            }
+            session->m_pagecount = pagecount;
+            session->m_pageBounds = std::move(pageBounds);
+            session->m_renderedPages = std::move(slots);
+            session->m_pageLinks.resize(pagecount);
+            session->m_pageText.resize(pagecount);
+            session->m_layoutLoaded = true;
+
+            if (m_host.tabController)
+            {
+                m_host.tabController->PresentOpenedSession(session, requestedTarget, loadingTabItem);
+            }
+            EndDocumentOpen();
+            if (m_host.viewportController && !m_host.viewportController->IsViewStatePending() && m_host.renderController)
+            {
+                m_host.renderController->RenderVisiblePagesAsync();
+            }
+        }
+        catch (...)
+        {
+            errorMessage = CurrentOpenErrorMessage();
+            ++session->m_renderGeneration;
+            if (loadingTabItem && m_host.tabController)
+            {
+                m_host.tabController->CloseFailedOpeningTab(loadingTabItem);
+            }
+            EndDocumentOpen();
+        }
+        if (!errorMessage.empty() && m_host.showOpenError) { m_host.showOpenError(std::move(errorMessage)); }
+    }
+}

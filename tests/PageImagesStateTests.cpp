@@ -1,5 +1,5 @@
 #include "CppUnitTest.h"
-#include "../urPDF/PageImages.h"
+#include "Core/PageImages.h"
 
 #include <limits>
 #include <vector>

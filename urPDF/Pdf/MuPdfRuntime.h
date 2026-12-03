@@ -1,6 +1,6 @@
 #pragma once
 
-#include "BackgroundWork.h"
+#include "Core/BackgroundWork.h"
 
 extern "C" {
 #include <mupdf/fitz.h>

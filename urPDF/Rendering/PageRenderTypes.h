@@ -1,0 +1,121 @@
+#pragma once
+
+// Project
+#include "Core/PageCoordinateGeometry.h"
+
+// External libraries
+extern "C" {
+#include <mupdf/fitz.h>
+}
+
+// Standard C++
+#include <chrono>
+#include <cstdint>
+#include <optional>
+
+// Windows SDK / WinRT
+#include <winrt/Windows.Graphics.Imaging.h>
+#include <winrt/Microsoft.UI.Xaml.Media.Imaging.h>
+
+namespace winrt::urPDF::implementation
+{
+    enum class PageRenderState
+    {
+        ready,
+        unloaded,
+        loading,
+        error
+    };
+
+    enum class PageRenderOutcome
+    {
+        applied,
+        discarded,
+        error
+    };
+
+    struct PageRenderMetrics
+    {
+        double elapsedMs{ 0.0 };
+        std::uint64_t generation{ 0 };
+        double zoom{ 1.0 };
+        double renderScale{ 0.0 };
+        int renderScaleBucket{ 0 };
+        int rotation{ 0 };
+        bool bitmapCreated{ false };
+        int32_t pixelWidth{ 0 };
+        int32_t pixelHeight{ 0 };
+        std::uint64_t pixelCount{ 0 };
+        std::uint64_t estimatedBufferBytes{ 0 };
+        std::uint64_t documentId{ 0 };
+        int32_t pageNumber{ 0 };
+        PageRenderOutcome status{ PageRenderOutcome::discarded };
+    };
+
+    struct DocumentRenderMetrics
+    {
+        std::optional<std::chrono::steady_clock::time_point> openStartedAt;
+        std::optional<double> firstPageAttachedMs;
+        std::optional<int32_t> firstVisiblePageIndex;
+        std::optional<PageRenderMetrics> lastRenderAttempt;
+        double totalRenderMs{ 0.0 };
+        std::uint64_t appliedRenderCount{ 0 };
+        std::uint64_t discardedRenderCount{ 0 };
+        std::uint64_t failedRenderCount{ 0 };
+    };
+
+    // A bitmap and the exact raster geometry that produced it travel together.
+    struct PageBitmap
+    {
+        winrt::Microsoft::UI::Xaml::Media::Imaging::WriteableBitmap source{ nullptr };
+        urpdf::PageRasterGeometry geometry;
+    };
+
+    struct SoftwarePageBitmap
+    {
+        winrt::Windows::Graphics::Imaging::SoftwareBitmap source{ nullptr };
+        urpdf::PageRasterGeometry geometry;
+    };
+
+    struct PageSlot
+    {
+        fz_rect pdfBounds{};
+        PageRenderState state{ PageRenderState::unloaded };
+        std::optional<PageBitmap> bitmap;
+        std::uint64_t generation{ 0 };
+        int renderScaleBucket{ 0 };
+
+        std::optional<PageRenderMetrics> lastRenderMetrics;
+
+        bool requestInFlight{ false };
+        std::uint64_t requestGeneration{ 0 };
+        int requestRenderScaleBucket{ 0 };
+        int requestRotation{ 0 };
+
+        bool IsRequestInFlight(std::uint64_t generationValue, int scaleBucket, int rotation) const noexcept
+        {
+            return requestInFlight && requestGeneration == generationValue && requestRenderScaleBucket == scaleBucket && requestRotation == rotation;
+        }
+    };
+
+    enum class PageRenderPriority
+    {
+        visible = 0,
+        prefetch = 1
+    };
+
+    struct PageRenderRequest
+    {
+        int32_t pageIndex{ 0 };
+        PageRenderPriority priority{ PageRenderPriority::visible };
+        int32_t distance{ 0 };
+    };
+
+    struct PageViewRange
+    {
+        int32_t firstVisible{ 0 };
+        int32_t lastVisible{ -1 };
+        int32_t keepFirst{ 0 };
+        int32_t keepLast{ -1 };
+    };
+}

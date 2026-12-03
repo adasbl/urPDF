@@ -1,5 +1,5 @@
 #include "CppUnitTest.h"
-#include "../urPDF/PageText.h"
+#include "Core/PageText.h"
 
 #include <string_view>
 

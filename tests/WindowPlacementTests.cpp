@@ -1,5 +1,5 @@
 #include "CppUnitTest.h"
-#include "../urPDF/WindowPlacement.h"
+#include "Settings/WindowPlacement.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 

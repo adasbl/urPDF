@@ -1,5 +1,5 @@
 #include "CppUnitTest.h"
-#include "../urPDF/DocumentViewState.h"
+#include "Core/DocumentViewState.h"
 
 #include <vector>
 #include <limits>

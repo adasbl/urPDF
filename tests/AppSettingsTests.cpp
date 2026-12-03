@@ -1,6 +1,6 @@
 #include "CppUnitTest.h"
-#include "../urPDF/AppSettings.h"
-#include "../urPDF/WindowPlacement.h"
+#include "Settings/AppSettings.h"
+#include "Settings/WindowPlacement.h"
 
 #include <map>
 #include <memory>

@@ -1,10 +1,10 @@
 #include "pch.h"
 #include "App.xaml.h"
 #include "MainWindow.xaml.h"
-#include "ActivationArguments.h"
-#include "AppSettings.h"
-#include "CommandLine.h"
-#include "MuPdfRuntime.h"
+#include "Startup/ActivationArguments.h"
+#include "Settings/AppSettings.h"
+#include "Startup/CommandLine.h"
+#include "Pdf/MuPdfRuntime.h"
 
 #include <cstdlib>
 #include <algorithm>
@@ -501,6 +501,15 @@ namespace winrt::urPDF::implementation
         for (auto const& window : windows)
         {
             get_self<MainWindow>(window.as<winrt::urPDF::MainWindow>())->LoadSettings();
+        }
+    }
+
+    void App::ExitApplication()
+    {
+        auto windows = m_windows;
+        for (auto const& window : windows)
+        {
+            window.Close();
         }
     }
 

@@ -1,5 +1,5 @@
 #include "CppUnitTest.h"
-#include "../urPDF/ExternalUriPolicy.h"
+#include "Core/ExternalUriPolicy.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 

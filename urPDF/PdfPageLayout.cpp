@@ -2,7 +2,7 @@
 
 // Corresponding
 #include "PdfPageLayout.h"
-#include "PageLayoutGeometry.h"
+#include "Core/PageLayoutGeometry.h"
 
 // Generated
 #include "PdfPageLayout.g.cpp"

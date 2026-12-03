@@ -1,7 +1,7 @@
 ﻿#include "pch.h"
 
 // Corresponding
-#include "SettingsPage.h"
+#include "SettingsPage.xaml.h"
 
 // Generated
 #if __has_include("SettingsPage.g.cpp")
@@ -9,8 +9,8 @@
 #endif
 
 // Project
-#include "AppSettings.h"
-#include "DefaultPdfViewer.h"
+#include "Settings/AppSettings.h"
+#include "Settings/DefaultPdfViewer.h"
 
 // Standard C++
 #include <cstdint>
@@ -28,26 +28,11 @@ namespace foundation = winrt::Windows::Foundation;
 
 namespace winrt::urPDF::implementation
 {
-    int32_t SettingsPage::MyProperty()
-    {
-        throw winrt::hresult_not_implemented();
-    }
-
-    void SettingsPage::MyProperty(int32_t /* value */)
-    {
-        throw winrt::hresult_not_implemented();
-    }
-
     SettingsPage::SettingsPage()
     {
         InitializeComponent();
         LoadSavedSettings();
         m_isInitializing = false;
-    }
-
-    void SettingsPage::ClickHandler(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
-    {
-        Button().Content(winrt::box_value(L"Clicked"));
     }
 
     void SettingsPage::BackButton_Click(foundation::IInspectable const& /* sender */, xaml::RoutedEventArgs const& /* e */)

@@ -1,5 +1,5 @@
 #include "CppUnitTest.h"
-#include "../urPDF/MuPdfRuntime.h"
+#include "Pdf/MuPdfRuntime.h"
 
 #include <future>
 #include <stdexcept>

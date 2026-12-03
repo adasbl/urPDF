@@ -125,6 +125,7 @@
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <PrecompiledHeaderOutputFile>$(IntDir)pch.pch</PrecompiledHeaderOutputFile>
+      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <WarningLevel>Level4</WarningLevel>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
@@ -163,37 +164,37 @@
     <Manifest Include="app.manifest" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="AboutPage.h">
+    <ClInclude Include="AboutPage.xaml.h">
       <DependentUpon>AboutPage.xaml</DependentUpon>
       <SubType>Code</SubType>
     </ClInclude>
-    <ClInclude Include="ActivationArguments.h" />
-    <ClInclude Include="AppSettings.h" />
-    <ClInclude Include="DefaultPdfViewer.h" />
-    <ClInclude Include="WindowPlacement.h" />
-    <ClInclude Include="MuPdfDocument.h" />
-    <ClInclude Include="MuPdfRuntime.h" />
-    <ClInclude Include="WindowCreationOptions.h" />
+    <ClInclude Include="Startup\ActivationArguments.h" />
+    <ClInclude Include="Settings\AppSettings.h" />
+    <ClInclude Include="Settings\DefaultPdfViewer.h" />
+    <ClInclude Include="Settings\WindowPlacement.h" />
+    <ClInclude Include="Pdf\MuPdfDocument.h" />
+    <ClInclude Include="Pdf\MuPdfRuntime.h" />
+    <ClInclude Include="Startup\WindowCreationOptions.h" />
     <ClInclude Include="pch.h" />
-    <ClInclude Include="PdfRenderScale.h" />
-    <ClInclude Include="DocumentViewState.h" />
-    <ClInclude Include="PageLayoutGeometry.h" />
-    <ClInclude Include="PageCoordinateGeometry.h" />
-    <ClInclude Include="PageCoordinateMapping.h" />
-    <ClInclude Include="PageOverlayState.h" />
-    <ClInclude Include="ExternalUriPolicy.h" />
-    <ClInclude Include="PageLinks.h" />
-    <ClInclude Include="PageImages.h" />
-    <ClInclude Include="PageSearch.h" />
-    <ClInclude Include="PageText.h" />
+    <ClInclude Include="Core\PageBitmapCacheKey.h" />
+    <ClInclude Include="Core\PdfRenderScale.h" />
+    <ClInclude Include="Core\DocumentViewState.h" />
+    <ClInclude Include="Core\PageLayoutGeometry.h" />
+    <ClInclude Include="Core\PageCoordinateGeometry.h" />
+    <ClInclude Include="Core\PageCoordinateMapping.h" />
+    <ClInclude Include="Core\PageOverlayState.h" />
+    <ClInclude Include="Core\ExternalUriPolicy.h" />
+    <ClInclude Include="Core\PageLinks.h" />
+    <ClInclude Include="Core\PageImages.h" />
+    <ClInclude Include="Core\PageSearch.h" />
+    <ClInclude Include="Core\PageText.h" />
     <ClInclude Include="LinkHitArea.h">
       <DependentUpon>LinkHitArea.idl</DependentUpon>
     </ClInclude>
     <ClInclude Include="TextSelectionLayer.h">
       <DependentUpon>TextSelectionLayer.idl</DependentUpon>
     </ClInclude>
-    <ClInclude Include="DocumentOperation.h" />
-    <ClInclude Include="BackgroundWork.h" />
+    <ClInclude Include="Core\BackgroundWork.h" />
     <ClInclude Include="App.xaml.h">
       <DependentUpon>App.xaml</DependentUpon>
     </ClInclude>
@@ -204,12 +205,30 @@
     <ClInclude Include="PdfPageLayout.h">
       <DependentUpon>PdfPageLayout.idl</DependentUpon>
     </ClInclude>
-    <ClInclude Include="SettingsPage.h">
+    <ClInclude Include="SettingsPage.xaml.h">
       <DependentUpon>SettingsPage.xaml</DependentUpon>
       <SubType>Code</SubType>
     </ClInclude>
-    <ClInclude Include="CommandLine.h" />
-    <ClInclude Include="SettingsStore.h" />
+    <ClInclude Include="Startup\CommandLine.h" />
+    <ClInclude Include="Settings\SettingsStore.h" />
+    <ClInclude Include="Controllers\DefaultViewerPromptController.h" />
+    <ClInclude Include="Controllers\DocumentOpenController.h" />
+    <ClInclude Include="Controllers\DocumentSearchController.h" />
+    <ClInclude Include="Controllers\DocumentViewportController.h" />
+    <ClInclude Include="Controllers\PageImageExporter.h" />
+    <ClInclude Include="Controllers\PageSelectionController.h" />
+    <ClInclude Include="Controllers\TabController.h" />
+    <ClInclude Include="Controllers\UiFocusHelpers.h" />
+    <ClInclude Include="Controllers\WindowFullscreenController.h" />
+    <ClInclude Include="Printing\PrintController.h" />
+    <ClInclude Include="Rendering\MuPdfWorkQueue.h" />
+    <ClInclude Include="Rendering\PageBitmapCache.h" />
+    <ClInclude Include="Rendering\PageOverlayController.h" />
+    <ClInclude Include="Rendering\PageOverlayRenderer.h" />
+    <ClInclude Include="Rendering\PageRenderController.h" />
+    <ClInclude Include="Rendering\PageRenderTypes.h" />
+    <ClInclude Include="Rendering\PdfDocumentSession.h" />
+    <ClInclude Include="Rendering\PdfPageRasterizer.h" />
   </ItemGroup>
   <ItemGroup>
     <ApplicationDefinition Include="App.xaml" />
@@ -220,37 +239,40 @@
     <Page Include="SettingsPage.xaml">
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="Styles\ViewerStyles.xaml">
+      <SubType>Designer</SubType>
+    </Page>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="AboutPage.cpp">
+    <ClCompile Include="AboutPage.xaml.cpp">
       <DependentUpon>AboutPage.xaml</DependentUpon>
       <SubType>Code</SubType>
     </ClCompile>
-    <ClCompile Include="ActivationArguments.cpp">
+    <ClCompile Include="Startup\ActivationArguments.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="AppSettings.cpp">
+    <ClCompile Include="Settings\AppSettings.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="DefaultPdfViewer.cpp">
+    <ClCompile Include="Settings\DefaultPdfViewer.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="MuPdfDocument.cpp">
+    <ClCompile Include="Pdf\MuPdfDocument.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="ExternalUriPolicy.cpp">
+    <ClCompile Include="Core\ExternalUriPolicy.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="PageLinks.cpp">
+    <ClCompile Include="Core\PageLinks.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="PageImages.cpp">
+    <ClCompile Include="Core\PageImages.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="PageSearch.cpp">
+    <ClCompile Include="Core\PageSearch.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="PageText.cpp">
+    <ClCompile Include="Core\PageText.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="LinkHitArea.cpp">
@@ -259,19 +281,19 @@
     <ClCompile Include="TextSelectionLayer.cpp">
       <DependentUpon>TextSelectionLayer.idl</DependentUpon>
     </ClCompile>
-    <ClCompile Include="MuPdfRuntime.cpp">
+    <ClCompile Include="Pdf\MuPdfRuntime.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="DocumentViewState.cpp">
+    <ClCompile Include="Core\DocumentViewState.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="PageLayoutGeometry.cpp">
+    <ClCompile Include="Core\PageLayoutGeometry.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="PageCoordinateGeometry.cpp">
+    <ClCompile Include="Core\PageCoordinateGeometry.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="PageCoordinateMapping.cpp">
+    <ClCompile Include="Core\PageCoordinateMapping.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="pch.cpp">
@@ -287,12 +309,27 @@
       <DependentUpon>PdfPageLayout.idl</DependentUpon>
     </ClCompile>
     <ClCompile Include="$(GeneratedFilesDir)module.g.cpp" />
-    <ClCompile Include="SettingsPage.cpp">
+    <ClCompile Include="SettingsPage.xaml.cpp">
       <DependentUpon>SettingsPage.xaml</DependentUpon>
       <SubType>Code</SubType>
     </ClCompile>
-    <ClCompile Include="CommandLine.cpp" />
-    <ClCompile Include="SettingsStore.cpp" />
+    <ClCompile Include="Startup\CommandLine.cpp" />
+    <ClCompile Include="Settings\SettingsStore.cpp" />
+    <ClCompile Include="Controllers\DefaultViewerPromptController.cpp" />
+    <ClCompile Include="Controllers\DocumentOpenController.cpp" />
+    <ClCompile Include="Controllers\DocumentSearchController.cpp" />
+    <ClCompile Include="Controllers\DocumentViewportController.cpp" />
+    <ClCompile Include="Controllers\PageImageExporter.cpp" />
+    <ClCompile Include="Controllers\PageSelectionController.cpp" />
+    <ClCompile Include="Controllers\TabController.cpp" />
+    <ClCompile Include="Controllers\WindowFullscreenController.cpp" />
+    <ClCompile Include="Printing\PrintController.cpp" />
+    <ClCompile Include="Rendering\PageBitmapCache.cpp" />
+    <ClCompile Include="Rendering\PageOverlayController.cpp" />
+    <ClCompile Include="Rendering\PageOverlayRenderer.cpp" />
+    <ClCompile Include="Rendering\PageRenderController.cpp" />
+    <ClCompile Include="Rendering\PdfDocumentSession.cpp" />
+    <ClCompile Include="Rendering\PdfPageRasterizer.cpp" />
   </ItemGroup>
   <ItemGroup>
     <Midl Include="AboutPage.idl">
