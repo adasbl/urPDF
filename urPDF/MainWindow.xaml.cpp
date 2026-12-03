@@ -12,7 +12,7 @@
 
 // Project
 #include "Controllers/DefaultViewerPromptController.h"
-#include "Controllers/UiFocusHelpers.h"
+#include "Controllers/DocumentSearchController.h"
 #include "Controllers/WindowFullscreenController.h"
 #include "Rendering/MuPdfWorkQueue.h"
 #include "Rendering/PageOverlayController.h"
@@ -53,14 +53,12 @@ extern "C" {
 #include <winrt/Windows.ApplicationModel.DataTransfer.DragDrop.h>
 #include <winrt/Windows.Graphics.Imaging.h>
 #include <winrt/Windows.System.Threading.h>
-#include <winrt/Windows.System.h>
 #include <winrt/Microsoft.UI.Xaml.Automation.h>
 #include <winrt/Microsoft.UI.Xaml.Input.h>
 #include <winrt/Microsoft.UI.Xaml.Media.Imaging.h>
 #include <winrt/Microsoft.UI.Dispatching.h>
 #include <winrt/Microsoft.UI.Windowing.h>
 #include <winrt/Microsoft.UI.Input.h>
-#include <winrt/Windows.UI.Core.h>
 #include <winrt/Windows.UI.Xaml.Interop.h>
 
 
@@ -82,8 +80,6 @@ namespace
     constexpr int SlotRetainMarginPages = 3;
     constexpr auto ZoomRenderDebounce = std::chrono::milliseconds(200);
     constexpr auto DpiRenderDebounce = std::chrono::milliseconds(200);
-    constexpr auto SearchDebounce = std::chrono::milliseconds(200);
-    constexpr std::size_t SearchPublishBatchPages = 8;
     constexpr wchar_t TabDragProperty[] = L"urPDF.Tab";
 
     bool NeedsPageText(urpdf::PageTextSlot const& slot) noexcept
@@ -190,11 +186,6 @@ namespace
         bool loaded{ false };
     };
 
-    struct DocumentSearchResult
-    {
-        bool completed{ false };
-    };
-
     void ZoomAroundViewportCenter(controls::ScrollViewer const& scrollViewer, float targetZoom)
     {
         const double currentZoom = scrollViewer.ZoomFactor();
@@ -220,11 +211,11 @@ namespace winrt::urPDF::implementation
     {
         if (m_isClosed) { return; }
         m_isClosed = true;
+        if (m_documentSearchController) { m_documentSearchController->Shutdown(); }
         if (m_pageOverlayController) { m_pageOverlayController->Shutdown(); }
         if (m_defaultViewerPromptController) { m_defaultViewerPromptController->Shutdown(); }
         if (m_windowFullscreenController) { m_windowFullscreenController->Shutdown(); }
         m_workCancelled->store(true, std::memory_order_release);
-        CancelPendingSearchDebounce();
         for (auto const& tabEntry : m_openedTabs)
         {
             tabEntry.second->CancelWork();
@@ -370,6 +361,39 @@ namespace winrt::urPDF::implementation
                 }
             });
 
+        m_documentSearchController = std::make_unique<DocumentSearchController>(
+            DocumentSearchController::Host{
+                .dispatcher = DispatcherQueue(),
+                .searchBar = SearchBar(),
+                .searchTextBox = SearchTextBox(),
+                .searchStatusText = SearchStatusText(),
+                .searchProgressRing = SearchProgressRing(),
+                .searchPreviousButton = SearchPreviousButton(),
+                .searchNextButton = SearchNextButton(),
+                .searchButton = SearchButton(),
+                .pdfScrollViewer = PdfScrollViewer(),
+                .settingsOverlay = SettingsOverlay(),
+                .rootFrame = RootFrame(),
+                .runtime = m_runtime,
+                .workCancelled = m_workCancelled,
+                .overlayController = m_pageOverlayController.get(),
+                .isClosed = [this] { return m_isClosed; },
+                .selectedSession = [this] { return SelectedPdfDocument(); },
+                .ownsDocument = [this](std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t documentId)
+                {
+                    return OwnsDocument(session, documentId);
+                },
+                .visiblePageNumber = [this](std::shared_ptr<PdfDocumentSession> const& session)
+                {
+                    return VisiblePageNumber(session);
+                },
+                .readViewGeometry = [this](std::shared_ptr<PdfDocumentSession> const& session,
+                    std::vector<urpdf::PageRect>& pages, urpdf::ViewportGeometry& viewport)
+                {
+                    ReadViewGeometry(session, pages, viewport);
+                }
+            });
+
         m_zoomRenderTimer = DispatcherQueue().CreateTimer();
         m_zoomRenderTimer.IsRepeating(false);
         m_zoomRenderTimer.Interval(ZoomRenderDebounce);
@@ -399,14 +423,6 @@ namespace winrt::urPDF::implementation
         m_pageTextScrollTimer.Tick([weakThis = get_weak()](auto const&, auto const&)
         {
             if (auto self = weakThis.get()) { self->ScrollPageTextDragAtEdge(); }
-        });
-
-        m_searchDebounceTimer = DispatcherQueue().CreateTimer();
-        m_searchDebounceTimer.IsRepeating(false);
-        m_searchDebounceTimer.Interval(SearchDebounce);
-        m_searchDebounceTimer.Tick([weakThis = get_weak()](auto const&, auto const&)
-        {
-            if (auto self = weakThis.get()) { self->ExecutePendingDebouncedSearch(); }
         });
 
         FitPageSplitButton().Loaded([weakThis = get_weak()](auto const&, auto const&)
@@ -779,7 +795,7 @@ namespace winrt::urPDF::implementation
             {
                 SaveViewState(removedEntry->second);
                 CancelSelectionCopy(removedEntry->second);
-                CancelPendingSearchDebounce(removedEntry->second);
+                m_documentSearchController->CancelPendingSearchDebounce(removedEntry->second);
             }
         }
         m_pageOverlayController->ClearPageOverlays();
@@ -887,7 +903,7 @@ namespace winrt::urPDF::implementation
 
         ClearPageTextSelection(session);
         ClearPageImageSelection(session);
-        ResetPendingDocumentSearch(session);
+        m_documentSearchController->ResetPendingDocumentSearch(session);
         const auto generation = session->m_renderGeneration.fetch_add(1, std::memory_order_acq_rel) + 1;
         for (auto& links : session->m_pageLinks) { links.ResetPending(); }
         for (auto& text : session->m_pageText) { text.ResetPending(); }
@@ -1273,7 +1289,7 @@ namespace winrt::urPDF::implementation
             }
             ClearPageTextSelection(openedTab->second);
             ClearPageImageSelection(openedTab->second);
-            CancelPendingSearchDebounce(openedTab->second);
+            m_documentSearchController->CancelPendingSearchDebounce(openedTab->second);
             openedTab->second->ResetSearchSession();
             openedTab->second->CancelWork();
             m_pageOverlayController->ClearPageOverlays(openedTab->second->m_documentId);
@@ -2382,684 +2398,64 @@ namespace winrt::urPDF::implementation
                 [&](auto const& tab) { return tab.second == session; });
     }
 
-    void MainWindow::CancelPendingSearchDebounce(std::shared_ptr<PdfDocumentSession> const& session) noexcept
-    {
-        if (session && m_pendingSearchTab.lock() != session) { return; }
-        if (m_searchDebounceTimer)
-        {
-            try { m_searchDebounceTimer.Stop(); } catch (...) {}
-        }
-        m_pendingSearchTab.reset();
-        m_pendingSearchQuery.clear();
-    }
-
-    void MainWindow::CancelActiveSearchSession(std::shared_ptr<PdfDocumentSession> const& session) noexcept
-    {
-        if (session) { session->CancelActiveSearch(); }
-    }
-
-    void MainWindow::ScheduleDocumentSearch(std::shared_ptr<PdfDocumentSession> const& session, std::wstring query)
-    {
-        if (m_isClosed || !session || !OwnsDocument(session, session->m_documentId)) { return; }
-        session->m_searchDraftQuery = query;
-        if (urpdf::IsBlankSearchQuery(query))
-        {
-            ClearDocumentSearch(session);
-            return;
-        }
-        if (m_searchDebounceTimer)
-        {
-            m_searchDebounceTimer.Stop();
-            m_pendingSearchTab = session;
-            m_pendingSearchQuery = std::move(query);
-            m_searchDebounceTimer.Start();
-            return;
-        }
-        StartDocumentSearch(session, query);
-    }
-
-    void MainWindow::ExecutePendingDebouncedSearch()
-    {
-        auto session = m_pendingSearchTab.lock();
-        auto query = std::move(m_pendingSearchQuery);
-        m_pendingSearchTab.reset();
-        m_pendingSearchQuery.clear();
-        if (m_isClosed || !session || !OwnsDocument(session, session->m_documentId)) { return; }
-        StartDocumentSearch(session, query);
-    }
-
-    void MainWindow::TriggerImmediateDocumentSearch(std::shared_ptr<PdfDocumentSession> const& session, std::wstring_view query)
-    {
-        if (m_isClosed || !session || !OwnsDocument(session, session->m_documentId)) { return; }
-        CancelPendingSearchDebounce(session);
-        session->m_searchDraftQuery.assign(query);
-
-        if (urpdf::IsBlankSearchQuery(query))
-        {
-            ClearDocumentSearch(session);
-            return;
-        }
-
-        if (session->m_search.Query() == query)
-        {
-            const auto state = session->m_search.State();
-            if (state == urpdf::SearchStatus::ready)
-            {
-                NavigateToNextSearchMatch(session);
-                return;
-            }
-            if (state == urpdf::SearchStatus::searching)
-            {
-                if (session->m_search.MatchCount() > 0)
-                {
-                    NavigateToNextSearchMatch(session);
-                }
-                return;
-            }
-        }
-
-        StartDocumentSearch(session, query);
-    }
-
-    void MainWindow::StartDocumentSearch(std::shared_ptr<PdfDocumentSession> const& session, std::wstring_view query)
-    {
-        if (m_isClosed || m_workCancelled->load(std::memory_order_acquire)
-            || !session || !session->m_layoutLoaded || !session->m_doc
-            || !OwnsDocument(session, session->m_documentId))
-        {
-            return;
-        }
-
-        CancelPendingSearchDebounce(session);
-        session->m_searchDraftQuery.assign(query);
-
-        if (urpdf::IsBlankSearchQuery(query))
-        {
-            ClearDocumentSearch(session);
-            return;
-        }
-
-        CancelActiveSearchSession(session);
-
-        if (session->m_pagecount <= 0)
-        {
-            if (const auto requestId = session->m_search.BeginSearch(query))
-            {
-                session->m_search.Complete(*requestId, true, false);
-            }
-            m_pageOverlayController->RefreshAllSearchHighlights(session);
-            UpdateSearchBarStatus(session);
-            return;
-        }
-
-        auto registration = m_runtime->Work().TryRegister();
-        if (!registration) { return; }
-
-        const auto requestIdOpt = session->m_search.BeginSearch(query);
-        if (!requestIdOpt)
-        {
-            m_pageOverlayController->RefreshAllSearchHighlights(session);
-            UpdateSearchBarStatus(session);
-            return;
-        }
-        const std::uint64_t requestId = *requestIdOpt;
-
-        auto sessionCancelled = std::make_shared<std::atomic<bool>>(false);
-        session->m_searchCancelled = sessionCancelled;
-        m_pageOverlayController->RefreshAllSearchHighlights(session);
-        UpdateSearchBarStatus(session);
-
-        const std::uint64_t documentId = session->m_documentId;
-        const int pageCount = session->m_pagecount;
-        const auto weakSession = std::weak_ptr<PdfDocumentSession>(session);
-
-        try
-        {
-            std::string utf8Needle = winrt::to_string(query);
-            auto context = m_runtime->CloneContext();
-            auto windowCancelled = m_workCancelled;
-            auto dispatcher = DispatcherQueue();
-            auto weakThis = get_weak();
-
-            QueueMuPdfWork(std::move(registration),
-                [session, context = std::move(context), windowCancelled, sessionCancelled, dispatcher,
-                 weakThis, weakSession, documentId, requestId, pageCount, utf8Needle = std::move(utf8Needle)]() mutable
-                {
-                    DocumentSearchResult result;
-                    std::vector<PageSearchBatch> pendingBatch;
-                    pendingBatch.reserve(SearchPublishBatchPages);
-                    bool publishedAny = false;
-
-                    auto flushBatch = [&]() noexcept -> bool
-                    {
-                        if (pendingBatch.empty()) { return true; }
-                        if (windowCancelled->load(std::memory_order_acquire)
-                            || sessionCancelled->load(std::memory_order_acquire))
-                        {
-                            return false;
-                        }
-                        auto batchToPublish = std::move(pendingBatch);
-                        pendingBatch.clear();
-                        publishedAny = true;
-                        return TryPublishResult(dispatcher, windowCancelled,
-                            [weakThis, weakSession, windowCancelled, sessionCancelled, documentId, requestId,
-                             batch = std::move(batchToPublish)]() mutable
-                            {
-                                auto self = weakThis.get();
-                                if (!self || self->m_isClosed
-                                    || windowCancelled->load(std::memory_order_acquire)
-                                    || sessionCancelled->load(std::memory_order_acquire))
-                                {
-                                    return;
-                                }
-                                self->ApplyDocumentSearchBatch(weakSession, documentId, requestId, std::move(batch));
-                            });
-                    };
-
-                    for (int pageIndex = 0; pageIndex < pageCount; ++pageIndex)
-                    {
-                        if (windowCancelled->load(std::memory_order_acquire)
-                            || sessionCancelled->load(std::memory_order_acquire))
-                        {
-                            return result;
-                        }
-
-                        // Release m_documentMutex between pages so rendering and page interaction stay responsive.
-                        // Intentionally independent of m_renderGeneration (zoom/rotation/DPI do not alter text).
-                        std::vector<urpdf::SearchMatch> pageMatches;
-                        {
-                            std::lock_guard lock(session->m_documentMutex);
-                            if (windowCancelled->load(std::memory_order_acquire)
-                                || sessionCancelled->load(std::memory_order_acquire)
-                                || !session->m_doc)
-                            {
-                                return result;
-                            }
-                            pageMatches = urpdf::SearchPage(context.get(), session->m_doc, pageIndex, utf8Needle.c_str());
-                        }
-
-                        if (!pageMatches.empty())
-                        {
-                            pendingBatch.push_back(PageSearchBatch{ pageIndex, std::move(pageMatches) });
-                            if (!publishedAny || pendingBatch.size() >= SearchPublishBatchPages)
-                            {
-                                if (!flushBatch()) { return result; }
-                            }
-                        }
-                    }
-
-                    if (!flushBatch()) { return result; }
-                    if (windowCancelled->load(std::memory_order_acquire)
-                        || sessionCancelled->load(std::memory_order_acquire))
-                    {
-                        return result;
-                    }
-
-                    result.completed = true;
-                    return result;
-                },
-                [weakThis, weakSession, windowCancelled, sessionCancelled, dispatcher, documentId, requestId]
-                (std::optional<DocumentSearchResult> result, std::exception_ptr error)
-                {
-                    if (sessionCancelled->load(std::memory_order_acquire)) { return; }
-                    const bool completed = result && result->completed;
-                    TryPublishResult(dispatcher, windowCancelled,
-                        [weakThis, weakSession, windowCancelled, sessionCancelled, documentId, requestId, completed, error]() mutable
-                        {
-                            auto self = weakThis.get();
-                            if (!self || self->m_isClosed
-                                || windowCancelled->load(std::memory_order_acquire)
-                                || sessionCancelled->load(std::memory_order_acquire))
-                            {
-                                return;
-                            }
-                            self->CompleteDocumentSearch(weakSession, documentId, requestId, completed, error);
-                        });
-                });
-        }
-        catch (...)
-        {
-            CompleteDocumentSearch(weakSession, documentId, requestId, false, std::current_exception());
-        }
-    }
-
-    void MainWindow::ClearDocumentSearch(std::shared_ptr<PdfDocumentSession> const& session)
-    {
-        if (!session) { return; }
-        CancelPendingSearchDebounce(session);
-        session->ResetSearchSession();
-        session->m_searchDraftQuery.clear();
-        m_pageOverlayController->RefreshAllSearchHighlights(session);
-        UpdateSearchBarStatus(session);
-    }
-
-    void MainWindow::CloseDocumentSearch(std::shared_ptr<PdfDocumentSession> const& session)
-    {
-        if (!session) { return; }
-        session->m_searchBarOpen = false;
-        ClearDocumentSearch(session);
-    }
-
-    void MainWindow::ResetPendingDocumentSearch(std::shared_ptr<PdfDocumentSession> const& session) noexcept
-    {
-        if (!session) { return; }
-        CancelPendingSearchDebounce(session);
-        CancelActiveSearchSession(session);
-        session->m_search.ResetPending();
-    }
-
-    void MainWindow::ApplyDocumentSearchBatch(std::weak_ptr<PdfDocumentSession> const& weakSession, std::uint64_t documentId,
-        std::uint64_t requestId, std::vector<PageSearchBatch> batches)
-    {
-        if (m_isClosed) { return; }
-        auto session = weakSession.lock();
-        if (!OwnsDocument(session, documentId)) { return; }
-        if (session->m_search.State() != urpdf::SearchStatus::searching
-            || session->m_search.RequestId() != requestId)
-        {
-            return;
-        }
-
-        const int32_t currentPage = CurrentSearchPageIndex(session);
-        bool reachedCurrentOrLater = false;
-        std::vector<int32_t> updatedPages;
-        updatedPages.reserve(batches.size());
-
-        for (auto& batch : batches)
-        {
-            const bool hadMatches = !batch.matches.empty();
-            if (session->m_search.AppendPageMatches(requestId, batch.pageIndex, std::move(batch.matches)) && hadMatches)
-            {
-                updatedPages.push_back(batch.pageIndex);
-                if (batch.pageIndex >= currentPage)
-                {
-                    reachedCurrentOrLater = true;
-                }
-            }
-        }
-
-        bool selectedNow = false;
-        if (!session->m_search.ActiveMatchIndex() && reachedCurrentOrLater)
-        {
-            selectedNow = session->m_search.SelectInitialMatch(currentPage).has_value();
-        }
-
-        for (int32_t pageIndex : updatedPages)
-        {
-            m_pageOverlayController->RefreshSearchHighlights(session, pageIndex);
-        }
-
-        if (selectedNow)
-        {
-            if (auto const* active = session->m_search.ActiveMatch())
-            {
-                ScrollToSearchMatch(session, *active);
-            }
-        }
-
-        UpdateSearchBarStatus(session);
-    }
-
-    void MainWindow::CompleteDocumentSearch(std::weak_ptr<PdfDocumentSession> const& weakSession, std::uint64_t documentId,
-        std::uint64_t requestId, bool completed, std::exception_ptr error)
-    {
-        if (m_isClosed) { return; }
-        auto session = weakSession.lock();
-        if (!OwnsDocument(session, documentId)) { return; }
-        if (!session->m_search.Complete(requestId, completed, error != nullptr))
-        {
-            return;
-        }
-
-        session->m_searchCancelled.reset();
-
-        if (session->m_search.State() == urpdf::SearchStatus::ready)
-        {
-            if (!session->m_search.ActiveMatchIndex() && session->m_search.MatchCount() > 0)
-            {
-                const int32_t currentPage = CurrentSearchPageIndex(session);
-                if (session->m_search.SelectInitialMatch(currentPage))
-                {
-                    if (auto const* active = session->m_search.ActiveMatch())
-                    {
-                        m_pageOverlayController->RefreshSearchHighlights(session, active->pageIndex);
-                        ScrollToSearchMatch(session, *active);
-                    }
-                }
-            }
-        }
-        else
-        {
-            m_pageOverlayController->RefreshAllSearchHighlights(session);
-        }
-
-        UpdateSearchBarStatus(session);
-    }
-
-    int32_t MainWindow::CurrentSearchPageIndex(std::shared_ptr<PdfDocumentSession> const& session)
-    {
-        if (!session) { return 0; }
-        if (session == SelectedPdfDocument())
-        {
-            if (const auto visible = VisiblePageNumber(session))
-            {
-                return (std::max)(*visible - 1, 0);
-            }
-        }
-        return (std::max)(session->m_currentPageIndex - 1, 0);
-    }
-
-    void MainWindow::ScrollToSearchMatch(std::shared_ptr<PdfDocumentSession> const& session, urpdf::SearchMatch const& match)
-    {
-        if (m_isClosed || !session || session != SelectedPdfDocument()) { return; }
-        if (match.pageIndex < 0
-            || static_cast<std::size_t>(match.pageIndex) >= session->m_pageBounds.size())
-        {
-            return;
-        }
-
-        std::vector<urpdf::PageRect> pages;
-        urpdf::ViewportGeometry viewport;
-        ReadViewGeometry(session, pages, viewport);
-        if (static_cast<std::size_t>(match.pageIndex) >= pages.size()) { return; }
-
-        auto const& rawBounds = session->m_pageBounds[match.pageIndex];
-        const urpdf::PdfPageBounds pageBounds{ rawBounds.x0, rawBounds.y0, rawBounds.x1, rawBounds.y1 };
-        const auto matchBounds = urpdf::TrySearchMatchBounds(match.rects, pageBounds);
-        if (!matchBounds) { return; }
-
-        const auto offsets = urpdf::CalculateSearchMatchScrollOffsets(
-            *matchBounds, pageBounds, pages[match.pageIndex], viewport, session->m_viewState.rotation);
-        if (!offsets) { return; }
-
-        PdfScrollViewer().ChangeView(offsets->x, offsets->y, nullptr);
-    }
-
-    void MainWindow::NavigateToNextSearchMatch(std::shared_ptr<PdfDocumentSession> const& session)
-    {
-        if (m_isClosed || !session || session->m_search.MatchCount() == 0) { return; }
-        const std::optional<int32_t> previousPage = session->m_search.ActiveMatch()
-            ? std::optional<int32_t>{ session->m_search.ActiveMatch()->pageIndex }
-            : std::nullopt;
-        if (!session->m_search.NextMatch()) { return; }
-        auto const* active = session->m_search.ActiveMatch();
-        if (!active) { return; }
-        if (previousPage && *previousPage != active->pageIndex)
-        {
-            m_pageOverlayController->RefreshSearchHighlights(session, *previousPage);
-        }
-        m_pageOverlayController->RefreshSearchHighlights(session, active->pageIndex);
-        ScrollToSearchMatch(session, *active);
-        UpdateSearchBarStatus(session);
-    }
-
-    void MainWindow::NavigateToPreviousSearchMatch(std::shared_ptr<PdfDocumentSession> const& session)
-    {
-        if (m_isClosed || !session || session->m_search.MatchCount() == 0) { return; }
-        const std::optional<int32_t> previousPage = session->m_search.ActiveMatch()
-            ? std::optional<int32_t>{ session->m_search.ActiveMatch()->pageIndex }
-            : std::nullopt;
-        if (!session->m_search.PreviousMatch()) { return; }
-        auto const* active = session->m_search.ActiveMatch();
-        if (!active) { return; }
-        if (previousPage && *previousPage != active->pageIndex)
-        {
-            m_pageOverlayController->RefreshSearchHighlights(session, *previousPage);
-        }
-        m_pageOverlayController->RefreshSearchHighlights(session, active->pageIndex);
-        ScrollToSearchMatch(session, *active);
-        UpdateSearchBarStatus(session);
-    }
-
-    void MainWindow::UpdateSearchBarStatus(std::shared_ptr<PdfDocumentSession> const& session)
-    {
-        if (m_isClosed || !session || session != SelectedPdfDocument()) { return; }
-
-        const auto state = session->m_search.State();
-        const std::size_t total = session->m_search.MatchCount();
-        const auto active = session->m_search.ActiveMatchIndex();
-        const bool isSearching = state == urpdf::SearchStatus::searching;
-
-        SearchProgressRing().IsActive(isSearching);
-        SearchProgressRing().Visibility(isSearching ? xaml::Visibility::Visible : xaml::Visibility::Collapsed);
-
-        std::wstring statusText;
-        if (total > 0)
-        {
-            if (active)
-            {
-                statusText = std::to_wstring(*active + 1) + L" of " + std::to_wstring(total);
-            }
-            else
-            {
-                statusText = std::to_wstring(total);
-            }
-        }
-        else if (isSearching)
-        {
-            statusText = L"Searching...";
-        }
-        else if (state == urpdf::SearchStatus::ready)
-        {
-            statusText = L"No results";
-        }
-        else if (state == urpdf::SearchStatus::failed)
-        {
-            statusText = L"Search failed";
-        }
-
-        SearchStatusText().Text(statusText);
-        const bool canNavigate = total > 0;
-        SearchPreviousButton().IsEnabled(canNavigate);
-        SearchNextButton().IsEnabled(canNavigate);
-    }
-
-    bool MainWindow::CanUseDocumentSearch()
-    {
-        if (m_isClosed
-            || SettingsOverlay().Visibility() == xaml::Visibility::Visible
-            || RootFrame().Visibility() == xaml::Visibility::Visible)
-        {
-            return false;
-        }
-        auto session = SelectedPdfDocument();
-        return session && session->m_layoutLoaded;
-    }
-
     void MainWindow::SyncSearchBarToDocument(std::shared_ptr<PdfDocumentSession> const& session)
     {
         if (m_isClosed) { return; }
-
-        if (!session || !session->m_layoutLoaded)
+        const bool hasDocument = session && session->m_layoutLoaded;
+        FitPageSplitButton().IsEnabled(hasDocument);
+        FullscreenButton().IsEnabled(hasDocument);
+        if (m_documentSearchController)
         {
-            SearchButton().IsEnabled(false);
-            FitPageSplitButton().IsEnabled(false);
-            FullscreenButton().IsEnabled(false);
-            SearchBar().Visibility(xaml::Visibility::Collapsed);
-            m_isSyncingSearchText = true;
-            SearchTextBox().Text(L"");
-            m_isSyncingSearchText = false;
-            SearchProgressRing().IsActive(false);
-            SearchProgressRing().Visibility(xaml::Visibility::Collapsed);
-            SearchStatusText().Text(L"");
-            SearchPreviousButton().IsEnabled(false);
-            SearchNextButton().IsEnabled(false);
-            return;
+            m_documentSearchController->SyncSearchBarToDocument(session);
         }
-
-        SearchButton().IsEnabled(true);
-        FitPageSplitButton().IsEnabled(true);
-        FullscreenButton().IsEnabled(true);
-        SearchBar().Visibility(session->m_searchBarOpen ? xaml::Visibility::Visible : xaml::Visibility::Collapsed);
-
-        std::wstring const& queryText = !session->m_searchDraftQuery.empty()
-            ? session->m_searchDraftQuery
-            : session->m_search.Query();
-        if (std::wstring_view{ SearchTextBox().Text() } != queryText)
-        {
-            m_isSyncingSearchText = true;
-            SearchTextBox().Text(queryText);
-            m_isSyncingSearchText = false;
-        }
-
-        if (session->m_searchBarOpen
-            && session->m_search.State() == urpdf::SearchStatus::idle
-            && !urpdf::IsBlankSearchQuery(queryText))
-        {
-            StartDocumentSearch(session, queryText);
-            return;
-        }
-
-        UpdateSearchBarStatus(session);
-    }
-
-    void MainWindow::OpenSearchBar()
-    {
-        if (!CanUseDocumentSearch()) { return; }
-        auto session = SelectedPdfDocument();
-        if (!session) { return; }
-
-        session->m_searchBarOpen = true;
-        SyncSearchBarToDocument(session);
-        if (SearchTextBox().Focus(xaml::FocusState::Programmatic))
-        {
-            SearchTextBox().SelectAll();
-        }
-        else
-        {
-            DispatcherQueue().TryEnqueue([weakThis = get_weak()]()
-            {
-                if (auto self = weakThis.get(); self && !self->m_isClosed
-                    && self->SearchBar().Visibility() == xaml::Visibility::Visible)
-                {
-                    self->SearchTextBox().Focus(xaml::FocusState::Programmatic);
-                    self->SearchTextBox().SelectAll();
-                }
-            });
-        }
-    }
-
-    void MainWindow::CloseSearchBar()
-    {
-        if (m_isClosed) { return; }
-        if (auto session = SelectedPdfDocument())
-        {
-            CloseDocumentSearch(session);
-        }
-        SearchBar().Visibility(xaml::Visibility::Collapsed);
-        m_isSyncingSearchText = true;
-        SearchTextBox().Text(L"");
-        m_isSyncingSearchText = false;
-        SearchProgressRing().IsActive(false);
-        SearchProgressRing().Visibility(xaml::Visibility::Collapsed);
-        SearchStatusText().Text(L"");
-        SearchPreviousButton().IsEnabled(false);
-        SearchNextButton().IsEnabled(false);
-        PdfScrollViewer().Focus(xaml::FocusState::Programmatic);
     }
 
     void MainWindow::SearchButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
-        OpenSearchBar();
+        if (m_documentSearchController) { m_documentSearchController->HandleSearchButtonClick(); }
     }
 
     void MainWindow::FindInDocument_Invoked(xaml::Input::KeyboardAccelerator const&,
         xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args)
     {
-        if (!CanUseDocumentSearch()) { return; }
-        OpenSearchBar();
-        args.Handled(true);
+        if (m_documentSearchController) { m_documentSearchController->HandleFindInDocumentAccelerator(args); }
     }
 
     void MainWindow::FindNext_Invoked(xaml::Input::KeyboardAccelerator const&,
         xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args)
     {
-        if (!CanUseDocumentSearch()) { return; }
-        auto session = SelectedPdfDocument();
-        if (!session || !session->m_searchBarOpen) { return; }
-
-        std::wstring query{ SearchTextBox().Text() };
-        TriggerImmediateDocumentSearch(session, query);
-        args.Handled(true);
+        if (m_documentSearchController) { m_documentSearchController->HandleFindNextAccelerator(args); }
     }
 
     void MainWindow::FindPrevious_Invoked(xaml::Input::KeyboardAccelerator const&,
         xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args)
     {
-        if (!CanUseDocumentSearch()) { return; }
-        auto session = SelectedPdfDocument();
-        if (!session || !session->m_searchBarOpen) { return; }
-
-        std::wstring query{ SearchTextBox().Text() };
-        const auto state = session->m_search.State();
-        if (session->m_search.Query() == query
-            && (state == urpdf::SearchStatus::ready
-                || (state == urpdf::SearchStatus::searching && session->m_search.MatchCount() > 0)))
-        {
-            NavigateToPreviousSearchMatch(session);
-        }
-        else
-        {
-            TriggerImmediateDocumentSearch(session, query);
-        }
-        args.Handled(true);
+        if (m_documentSearchController) { m_documentSearchController->HandleFindPreviousAccelerator(args); }
     }
 
     void MainWindow::SearchTextBox_TextChanged(foundation::IInspectable const&, controls::TextChangedEventArgs const&)
     {
-        if (m_isClosed || m_isSyncingSearchText) { return; }
-        auto session = SelectedPdfDocument();
-        if (!session || !session->m_searchBarOpen) { return; }
-
-        std::wstring query{ SearchTextBox().Text() };
-        ScheduleDocumentSearch(session, std::move(query));
+        if (m_documentSearchController) { m_documentSearchController->HandleSearchTextChanged(); }
     }
 
     void MainWindow::SearchTextBox_KeyDown(foundation::IInspectable const&, xaml::Input::KeyRoutedEventArgs const& args)
     {
-        if (m_isClosed || args.Key() != winrt::Windows::System::VirtualKey::Enter) { return; }
-        auto session = SelectedPdfDocument();
-        if (!session || !session->m_searchBarOpen) { return; }
-
-        const auto shiftState = winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(
-            winrt::Windows::System::VirtualKey::Shift);
-        const bool shiftPressed = (shiftState & winrt::Windows::UI::Core::CoreVirtualKeyStates::Down)
-            == winrt::Windows::UI::Core::CoreVirtualKeyStates::Down;
-
-        std::wstring query{ SearchTextBox().Text() };
-        const auto state = session->m_search.State();
-        if (shiftPressed && session->m_search.Query() == query
-            && (state == urpdf::SearchStatus::ready
-                || (state == urpdf::SearchStatus::searching && session->m_search.MatchCount() > 0)))
-        {
-            NavigateToPreviousSearchMatch(session);
-        }
-        else
-        {
-            TriggerImmediateDocumentSearch(session, query);
-        }
-        args.Handled(true);
+        if (m_documentSearchController) { m_documentSearchController->HandleSearchTextBoxKeyDown(args); }
     }
 
     void MainWindow::SearchPreviousButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
-        if (auto session = SelectedPdfDocument())
-        {
-            NavigateToPreviousSearchMatch(session);
-        }
+        if (m_documentSearchController) { m_documentSearchController->HandleSearchPreviousButtonClick(); }
     }
 
     void MainWindow::SearchNextButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
-        if (auto session = SelectedPdfDocument())
-        {
-            NavigateToNextSearchMatch(session);
-        }
+        if (m_documentSearchController) { m_documentSearchController->HandleSearchNextButtonClick(); }
     }
 
     void MainWindow::SearchCloseButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
-        CloseSearchBar();
+        if (m_documentSearchController) { m_documentSearchController->HandleSearchCloseButtonClick(); }
     }
 
     void MainWindow::ResolvePendingTextPositions(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex)
@@ -3575,9 +2971,10 @@ namespace winrt::urPDF::implementation
             const bool hasSelection = session->m_textSelection || session->m_wordSelectionPoints
                 || session->m_selectedImage || session->m_pendingImageClick;
 
-            if (session->m_searchBarOpen && (IsFocusInsideElement(MainWindowUI().XamlRoot(), SearchBar()) || !hasSelection))
+            if (session->m_searchBarOpen && m_documentSearchController
+                && (m_documentSearchController->IsFocusInsideSearchBar() || !hasSelection))
             {
-                CloseSearchBar();
+                m_documentSearchController->CloseSearchBar();
                 args.Handled(true);
                 return;
             }

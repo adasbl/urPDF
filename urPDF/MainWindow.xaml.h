@@ -6,7 +6,6 @@
 // Project
 #include "Core/DocumentViewState.h"
 #include "Core/PageBitmapCacheKey.h"
-#include "Core/PageSearch.h"
 #include "Core/PageText.h"
 #include "Pdf/MuPdfRuntime.h"
 #include "PdfPageLayout.h"
@@ -98,12 +97,6 @@ namespace winrt::urPDF::implementation
         urpdf::PageImageSelection selection;
     };
 
-    struct PageSearchBatch
-    {
-        int32_t pageIndex{ 0 };
-        std::vector<urpdf::SearchMatch> matches;
-    };
-
     struct PendingDocumentOpen
     {
         urpdf::WindowCreationOptions document;
@@ -117,6 +110,7 @@ namespace winrt::urPDF::implementation
     };
 
     class DefaultViewerPromptController;
+    class DocumentSearchController;
     class PageOverlayController;
     class WindowFullscreenController;
 
@@ -246,6 +240,7 @@ namespace winrt::urPDF::implementation
         std::unique_ptr<WindowFullscreenController> m_windowFullscreenController;
         std::unique_ptr<DefaultViewerPromptController> m_defaultViewerPromptController;
         std::unique_ptr<PageOverlayController> m_pageOverlayController;
+        std::unique_ptr<DocumentSearchController> m_documentSearchController;
         bool m_isRendering{ false };
         urpdf::ViewStateGuard m_viewStateGuard;
         bool m_isViewChanging{ false };
@@ -287,10 +282,6 @@ namespace winrt::urPDF::implementation
         dispatching::DispatcherQueueTimer m_pageTextScrollTimer{ nullptr };
         std::optional<PendingSelectionCopy> m_pendingSelectionCopy;
         std::optional<ContextMenuImageTarget> m_contextMenuImage;
-        dispatching::DispatcherQueueTimer m_searchDebounceTimer{ nullptr };
-        std::weak_ptr<PdfDocumentSession> m_pendingSearchTab;
-        std::wstring m_pendingSearchQuery;
-        bool m_isSyncingSearchText{ false };
 
         void CloseTab(controls::TabViewItem const& tab);
         winrt::fire_and_forget CompleteDeferredPresentation();
@@ -335,27 +326,6 @@ namespace winrt::urPDF::implementation
         void CompletePageTextLoad(std::weak_ptr<PdfDocumentSession> const& weakSession, std::uint64_t documentId,
             int32_t pageIndex, std::uint64_t requestId, urpdf::PageText text, bool loaded, std::exception_ptr error);
         bool OwnsDocument(std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t documentId) const noexcept;
-        void CancelPendingSearchDebounce(std::shared_ptr<PdfDocumentSession> const& session = nullptr) noexcept;
-        void CancelActiveSearchSession(std::shared_ptr<PdfDocumentSession> const& session) noexcept;
-        void ScheduleDocumentSearch(std::shared_ptr<PdfDocumentSession> const& session, std::wstring query);
-        void ExecutePendingDebouncedSearch();
-        void TriggerImmediateDocumentSearch(std::shared_ptr<PdfDocumentSession> const& session, std::wstring_view query);
-        void StartDocumentSearch(std::shared_ptr<PdfDocumentSession> const& session, std::wstring_view query);
-        void ClearDocumentSearch(std::shared_ptr<PdfDocumentSession> const& session);
-        void CloseDocumentSearch(std::shared_ptr<PdfDocumentSession> const& session);
-        void ResetPendingDocumentSearch(std::shared_ptr<PdfDocumentSession> const& session) noexcept;
-        void ApplyDocumentSearchBatch(std::weak_ptr<PdfDocumentSession> const& weakSession, std::uint64_t documentId,
-            std::uint64_t requestId, std::vector<PageSearchBatch> batches);
-        void CompleteDocumentSearch(std::weak_ptr<PdfDocumentSession> const& weakSession, std::uint64_t documentId,
-            std::uint64_t requestId, bool completed, std::exception_ptr error);
-        int32_t CurrentSearchPageIndex(std::shared_ptr<PdfDocumentSession> const& session);
-        void ScrollToSearchMatch(std::shared_ptr<PdfDocumentSession> const& session, urpdf::SearchMatch const& match);
-        void NavigateToNextSearchMatch(std::shared_ptr<PdfDocumentSession> const& session);
-        void NavigateToPreviousSearchMatch(std::shared_ptr<PdfDocumentSession> const& session);
-        void UpdateSearchBarStatus(std::shared_ptr<PdfDocumentSession> const& session);
-        bool CanUseDocumentSearch();
-        void OpenSearchBar();
-        void CloseSearchBar();
         void SyncSearchBarToDocument(std::shared_ptr<PdfDocumentSession> const& session);
         void ResolvePendingTextPositions(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex);
         void UpdateWordTextSelection(std::shared_ptr<PdfDocumentSession> const& session);

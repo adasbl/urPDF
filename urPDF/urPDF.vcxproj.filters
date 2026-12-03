@@ -86,6 +86,9 @@
     <ClCompile Include="Controllers\DefaultViewerPromptController.cpp">
       <Filter>Controllers</Filter>
     </ClCompile>
+    <ClCompile Include="Controllers\DocumentSearchController.cpp">
+      <Filter>Controllers</Filter>
+    </ClCompile>
     <ClCompile Include="Controllers\WindowFullscreenController.cpp">
       <Filter>Controllers</Filter>
     </ClCompile>
@@ -191,6 +194,9 @@
       <Filter>Core</Filter>
     </ClInclude>
     <ClInclude Include="Controllers\DefaultViewerPromptController.h">
+      <Filter>Controllers</Filter>
+    </ClInclude>
+    <ClInclude Include="Controllers\DocumentSearchController.h">
       <Filter>Controllers</Filter>
     </ClInclude>
     <ClInclude Include="Controllers\UiFocusHelpers.h">
