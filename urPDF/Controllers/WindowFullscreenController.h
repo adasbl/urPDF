@@ -22,6 +22,7 @@
 #include <winrt/Microsoft.UI.Xaml.Controls.h>
 #include <winrt/Microsoft.UI.Xaml.Input.h>
 #include <winrt/Microsoft.UI.Xaml.Media.h>
+#include <winrt/Microsoft.UI.Xaml.Media.Animation.h>
 
 namespace winrt::urPDF::implementation
 {
@@ -40,8 +41,9 @@ namespace winrt::urPDF::implementation
             winrt::Microsoft::UI::Xaml::Controls::Border mainContentBorder{ nullptr };
             winrt::Microsoft::UI::Xaml::FrameworkElement mainWindowUI{ nullptr };
             winrt::Microsoft::UI::Xaml::Controls::Button fullscreenExitButton{ nullptr };
-            winrt::Microsoft::UI::Xaml::UIElement documentViewHost{ nullptr };
-            winrt::Microsoft::UI::Xaml::UIElement searchBar{ nullptr };
+            winrt::Microsoft::UI::Xaml::FrameworkElement fullscreenExitHintBanner{ nullptr };
+            winrt::Microsoft::UI::Xaml::FrameworkElement documentViewHost{ nullptr };
+            winrt::Microsoft::UI::Xaml::FrameworkElement searchBar{ nullptr };
             winrt::Microsoft::UI::Xaml::Controls::Control pdfScrollViewer{ nullptr };
             winrt::Microsoft::UI::Xaml::UIElement settingsOverlay{ nullptr };
             winrt::Microsoft::UI::Xaml::UIElement rootFrame{ nullptr };
@@ -110,6 +112,17 @@ namespace winrt::urPDF::implementation
         void ApplyFullscreenChrome(bool fullscreen);
         void ShowFullscreenExitButton();
         void HideFullscreenExitButton();
+        void ShowFullscreenExitHintBanner();
+        void HideFullscreenExitHintBanner(bool immediate);
+        void StartFullscreenExitHintFade(
+            double fromOpacity,
+            double toOpacity,
+            winrt::Windows::Foundation::TimeSpan duration,
+            winrt::Microsoft::UI::Xaml::Media::Animation::EasingMode easingMode,
+            std::uint64_t generation,
+            bool isFadeOut);
+        void StopFullscreenExitHintAnimation() noexcept;
+        void UpdateFullscreenExitHintLayout();
         void HandleDocumentViewPointerMoved(winrt::Windows::Foundation::Point position);
 
         Host m_host;
@@ -117,10 +130,17 @@ namespace winrt::urPDF::implementation
 
         urpdf::WindowState m_windowState;
         urpdf::FullscreenWindowTracker m_fullscreenTracker;
+        urpdf::FullscreenExitHintState m_fullscreenExitHintState;
         std::optional<WINDOWPLACEMENT> m_preFullscreenPlacement;
         winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer m_fullscreenExitHideTimer{ nullptr };
+        winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer m_fullscreenExitHintTimer{ nullptr };
+        winrt::Microsoft::UI::Xaml::Media::Animation::Storyboard m_fullscreenExitHintStoryboard{ nullptr };
+        winrt::event_token m_fullscreenExitHintStoryboardCompletedToken{};
         winrt::Microsoft::UI::Xaml::Input::PointerEventHandler m_documentViewPointerMovedHandler{ nullptr };
         winrt::event_token m_documentViewPointerExitedToken{};
+        winrt::event_token m_documentViewSizeChangedToken{};
+        winrt::event_token m_fullscreenExitHintBannerSizeChangedToken{};
+        winrt::event_token m_searchBarSizeChangedToken{};
         winrt::event_token m_fullscreenExitButtonLostFocusToken{};
         winrt::event_token m_appTitleBarLayoutUpdatedToken{};
         winrt::Microsoft::UI::Xaml::Media::CompositionTarget::Rendered_revoker m_fullscreenTransitionRenderedRevoker;

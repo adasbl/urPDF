@@ -125,6 +125,7 @@ namespace winrt::urPDF::implementation
                 .mainContentBorder = MainContentBorder(),
                 .mainWindowUI = MainWindowUI(),
                 .fullscreenExitButton = FullscreenExitButton(),
+                .fullscreenExitHintBanner = FullscreenExitHintBanner(),
                 .documentViewHost = DocumentViewHost(),
                 .searchBar = SearchBar(),
                 .pdfScrollViewer = PdfScrollViewer(),
