@@ -213,6 +213,8 @@
     <ClInclude Include="Settings\SettingsStore.h" />
     <ClInclude Include="Controllers\DefaultViewerPromptController.h" />
     <ClInclude Include="Controllers\DocumentSearchController.h" />
+    <ClInclude Include="Controllers\PageImageExporter.h" />
+    <ClInclude Include="Controllers\PageSelectionController.h" />
     <ClInclude Include="Controllers\UiFocusHelpers.h" />
     <ClInclude Include="Controllers\WindowFullscreenController.h" />
     <ClInclude Include="Printing\PrintController.h" />
@@ -308,6 +310,8 @@
     <ClCompile Include="Settings\SettingsStore.cpp" />
     <ClCompile Include="Controllers\DefaultViewerPromptController.cpp" />
     <ClCompile Include="Controllers\DocumentSearchController.cpp" />
+    <ClCompile Include="Controllers\PageImageExporter.cpp" />
+    <ClCompile Include="Controllers\PageSelectionController.cpp" />
     <ClCompile Include="Controllers\WindowFullscreenController.cpp" />
     <ClCompile Include="Printing\PrintController.cpp" />
     <ClCompile Include="Rendering\PageBitmapCache.cpp" />

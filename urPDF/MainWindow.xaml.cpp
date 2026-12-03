@@ -4,8 +4,6 @@
 #include "MainWindow.xaml.h"
 #include "Core/BackgroundWork.h"
 #include "Pdf/MuPdfDocument.h"
-#include "LinkHitArea.h"
-#include "TextSelectionLayer.h"
 #if __has_include("MainWindow.g.cpp")
 #include "MainWindow.g.cpp"
 #endif
@@ -13,6 +11,8 @@
 // Project
 #include "Controllers/DefaultViewerPromptController.h"
 #include "Controllers/DocumentSearchController.h"
+#include "Controllers/PageImageExporter.h"
+#include "Controllers/PageSelectionController.h"
 #include "Controllers/WindowFullscreenController.h"
 #include "Rendering/MuPdfWorkQueue.h"
 #include "Rendering/PageOverlayController.h"
@@ -81,12 +81,6 @@ namespace
     constexpr auto ZoomRenderDebounce = std::chrono::milliseconds(200);
     constexpr auto DpiRenderDebounce = std::chrono::milliseconds(200);
     constexpr wchar_t TabDragProperty[] = L"urPDF.Tab";
-
-    bool NeedsPageText(urpdf::PageTextSlot const& slot) noexcept
-    {
-        const auto state = slot.State();
-        return state == urpdf::PageTextState::notLoaded || state == urpdf::PageTextState::loading;
-    }
 
     struct TabDragKeyboardState
     {
@@ -180,12 +174,6 @@ namespace
         bool rendered{ false };
     };
 
-    struct PageTextResult
-    {
-        urpdf::PageText text;
-        bool loaded{ false };
-    };
-
     void ZoomAroundViewportCenter(controls::ScrollViewer const& scrollViewer, float targetZoom)
     {
         const double currentZoom = scrollViewer.ZoomFactor();
@@ -211,6 +199,8 @@ namespace winrt::urPDF::implementation
     {
         if (m_isClosed) { return; }
         m_isClosed = true;
+        if (m_pageSelectionController) { m_pageSelectionController->Shutdown(); }
+        if (m_pageImageExporter) { m_pageImageExporter->Shutdown(); }
         if (m_documentSearchController) { m_documentSearchController->Shutdown(); }
         if (m_pageOverlayController) { m_pageOverlayController->Shutdown(); }
         if (m_defaultViewerPromptController) { m_defaultViewerPromptController->Shutdown(); }
@@ -228,8 +218,6 @@ namespace winrt::urPDF::implementation
         m_loadingTargetTab.reset();
         m_openedTabs.clear();
         m_pendingOpens.clear();
-        m_pageTextLoadQueue.clear();
-        m_pendingSelectionCopy.reset();
         m_runtime.reset();
         try { if (m_openErrorDialog) { m_openErrorDialog.Hide(); } } catch (...) {}
         CancelPendingViewStateSave();
@@ -287,7 +275,7 @@ namespace winrt::urPDF::implementation
                     return session && session->m_layoutLoaded;
                 },
                 .isTabDragging = [] { return TabDragKeyboard.tab != nullptr; },
-                .isPageTextDragging = [this] { return m_pageTextDrag.has_value(); },
+                .isPageTextDragging = [this] { return m_pageSelectionController && m_pageSelectionController->IsDragging(); },
                 .beginCompleteDeferredPresentation = [this] { CompleteDeferredPresentation(); },
                 .onMoveSizeEntered = [](winrt::Microsoft::UI::WindowId windowId)
                 {
@@ -332,28 +320,16 @@ namespace winrt::urPDF::implementation
                 .layoutRotation = [this] { return m_layoutRotation; },
                 .onBeforeClearOverlays = [this](std::uint64_t documentId)
                 {
-                    if (m_lastPageTextClick)
-                    {
-                        const auto session = m_lastPageTextClick->session.lock();
-                        if (!session || documentId == 0 || session->m_documentId == documentId)
-                        {
-                            m_lastPageTextClick.reset();
-                        }
-                    }
-                    if (m_pageTextDrag)
-                    {
-                        auto session = m_pageTextDrag->press.session.lock();
-                        if (documentId == 0 || (session && session->m_documentId == documentId))
-                        {
-                            EndPageTextDrag();
-                        }
-                    }
+                    if (m_pageSelectionController) { m_pageSelectionController->HandleOverlaysClearing(documentId); }
                 },
-                .onLinkActivated = [this] { m_lastPageTextClick.reset(); },
+                .onLinkActivated = [this]
+                {
+                    if (m_pageSelectionController) { m_pageSelectionController->ClearLastPageTextClick(); }
+                },
                 .scrollToPage = [this](int32_t page) { ScrollToPage(page); },
                 .ensurePageText = [this](std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex)
                 {
-                    EnsurePageText(session, pageIndex);
+                    if (m_pageSelectionController) { m_pageSelectionController->EnsurePageText(session, pageIndex); }
                 },
                 .onPageConfigured = [this](std::shared_ptr<PdfDocumentSession> const& session)
                 {
@@ -394,6 +370,49 @@ namespace winrt::urPDF::implementation
                 }
             });
 
+        m_pageImageExporter = std::make_unique<PageImageExporter>(
+            PageImageExporter::Host{
+                .dispatcher = DispatcherQueue(),
+                .runtime = m_runtime,
+                .workCancelled = m_workCancelled,
+                .isClosed = [this] { return m_isClosed; },
+                .getWindowHandle = [this]() -> HWND
+                {
+                    HWND hwnd{};
+                    if (auto nativeWindow = try_as<::IWindowNative>(); nativeWindow && SUCCEEDED(nativeWindow->get_WindowHandle(&hwnd)))
+                    {
+                        return hwnd;
+                    }
+                    return nullptr;
+                }
+            });
+
+        m_pageSelectionController = std::make_unique<PageSelectionController>(
+            PageSelectionController::Host{
+                .dispatcher = DispatcherQueue(),
+                .pdfScrollViewer = PdfScrollViewer(),
+                .pagesRepeater = PagesRepeater(),
+                .pagesLayout = PagesLayout(),
+                .documentContextMenu = DocumentContextMenu(),
+                .settingsOverlay = SettingsOverlay(),
+                .rootFrame = RootFrame(),
+                .runtime = m_runtime,
+                .workCancelled = m_workCancelled,
+                .overlayController = m_pageOverlayController.get(),
+                .imageExporter = m_pageImageExporter.get(),
+                .searchController = m_documentSearchController.get(),
+                .fullscreenController = m_windowFullscreenController.get(),
+                .isClosed = [this] { return m_isClosed; },
+                .selectedSession = [this] { return SelectedPdfDocument(); },
+                .presentedSession = [this] { return m_presentedTab.lock(); },
+                .ownsDocument = [this](std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t documentId)
+                {
+                    return OwnsDocument(session, documentId);
+                },
+                .isViewStatePending = [this] { return m_viewStateGuard.IsPending(); },
+                .getRasterizationScale = [this] { return GetRasterizationScale(); }
+            });
+
         m_zoomRenderTimer = DispatcherQueue().CreateTimer();
         m_zoomRenderTimer.IsRepeating(false);
         m_zoomRenderTimer.Interval(ZoomRenderDebounce);
@@ -415,14 +434,6 @@ namespace winrt::urPDF::implementation
             {
                 self->ApplyPendingDpiRefresh();
             }
-        });
-
-        m_pageTextScrollTimer = DispatcherQueue().CreateTimer();
-        m_pageTextScrollTimer.Interval(std::chrono::milliseconds(20));
-        m_pageTextScrollTimer.IsRepeating(true);
-        m_pageTextScrollTimer.Tick([weakThis = get_weak()](auto const&, auto const&)
-        {
-            if (auto self = weakThis.get()) { self->ScrollPageTextDragAtEdge(); }
         });
 
         FitPageSplitButton().Loaded([weakThis = get_weak()](auto const&, auto const&)
@@ -459,7 +470,7 @@ namespace winrt::urPDF::implementation
         {
             if (auto self = weakThis.get())
             {
-                if (self->m_pageTextDrag) { self->EndPageTextDrag(); }
+                if (self->m_pageSelectionController) { self->m_pageSelectionController->HandleScrollViewerUnloaded(); }
                 self->DetachDpiObserver();
             }
         });
@@ -487,8 +498,7 @@ namespace winrt::urPDF::implementation
             if (!self || self->m_isClosed) { return; }
             if (args.WindowActivationState() == xaml::WindowActivationState::Deactivated)
             {
-                self->m_lastPageTextClick.reset();
-                if (self->m_pageTextDrag) { self->EndPageTextDrag(); }
+                if (self->m_pageSelectionController) { self->m_pageSelectionController->HandleWindowDeactivated(); }
                 if (self->m_windowFullscreenController && self->m_windowFullscreenController->IsFullscreen())
                 {
                     self->m_windowFullscreenController->ScheduleFullscreenExitButtonHide();
@@ -627,13 +637,15 @@ namespace winrt::urPDF::implementation
         ApplyTheme(winrt::hstring{ urpdf::ToString(settings.theme) });
         ApplyBackdrop(winrt::hstring{ urpdf::ToString(settings.backdrop) });
         ApplyTextSelectionColor(settings.useWindowsAccentColorForTextSelection);
-        m_allowSelectingImages = settings.allowSelectingImages;
-        if (!m_allowSelectingImages)
+        if (m_pageSelectionController)
         {
-            if (m_contextMenuImage) { DocumentContextMenu().Hide(); }
-            for (auto const& [tab, session] : m_openedTabs)
+            m_pageSelectionController->SetAllowSelectingImages(settings.allowSelectingImages);
+            if (!settings.allowSelectingImages)
             {
-                if (session) { ClearPageImageSelection(session); }
+                for (auto const& [tab, session] : m_openedTabs)
+                {
+                    if (session) { m_pageSelectionController->ClearPageImageSelection(session); }
+                }
             }
         }
         if (!settings.askToSetAsDefaultPdfViewer && m_defaultViewerPromptController)
@@ -794,7 +806,7 @@ namespace winrt::urPDF::implementation
             if (removedEntry != m_openedTabs.end())
             {
                 SaveViewState(removedEntry->second);
-                CancelSelectionCopy(removedEntry->second);
+                m_pageSelectionController->CancelSelectionCopy(removedEntry->second);
                 m_documentSearchController->CancelPendingSearchDebounce(removedEntry->second);
             }
         }
@@ -901,8 +913,8 @@ namespace winrt::urPDF::implementation
 
         if (tabView.SelectedItem() == tab) { SaveViewState(session); }
 
-        ClearPageTextSelection(session);
-        ClearPageImageSelection(session);
+        m_pageSelectionController->ClearPageTextSelection(session);
+        m_pageSelectionController->ClearPageImageSelection(session);
         m_documentSearchController->ResetPendingDocumentSearch(session);
         const auto generation = session->m_renderGeneration.fetch_add(1, std::memory_order_acq_rel) + 1;
         for (auto& links : session->m_pageLinks) { links.ResetPending(); }
@@ -1287,8 +1299,8 @@ namespace winrt::urPDF::implementation
             {
                 CancelPendingZoomRender();
             }
-            ClearPageTextSelection(openedTab->second);
-            ClearPageImageSelection(openedTab->second);
+            m_pageSelectionController->ClearPageTextSelection(openedTab->second);
+            m_pageSelectionController->ClearPageImageSelection(openedTab->second);
             m_documentSearchController->CancelPendingSearchDebounce(openedTab->second);
             openedTab->second->ResetSearchSession();
             openedTab->second->CancelWork();
@@ -1652,8 +1664,8 @@ namespace winrt::urPDF::implementation
             const auto previous = m_openedTabs.find(MainTabView().SelectedItem().try_as<controls::TabViewItem>());
             if (previous != m_openedTabs.end())
             {
-                ClearPageTextSelection(previous->second);
-                ClearPageImageSelection(previous->second);
+                m_pageSelectionController->ClearPageTextSelection(previous->second);
+                m_pageSelectionController->ClearPageImageSelection(previous->second);
             }
 
             auto targetTab = requestedTarget
@@ -2259,137 +2271,6 @@ namespace winrt::urPDF::implementation
         }
     }
 
-    void MainWindow::EnsurePageText(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex, bool prioritize)
-    {
-        if (m_isClosed || m_workCancelled->load(std::memory_order_acquire)
-            || pageIndex < 0 || static_cast<std::size_t>(pageIndex) >= session->m_pageText.size()) { return; }
-        auto& slot = session->m_pageText[pageIndex];
-        if (slot.State() != urpdf::PageTextState::notLoaded) { return; }
-        if (m_isPageTextLoadRunning)
-        {
-            auto queued = std::find_if(m_pageTextLoadQueue.begin(), m_pageTextLoadQueue.end(),
-                [&](auto const& item) { return item.second == pageIndex && item.first.lock() == session; });
-            if (queued != m_pageTextLoadQueue.end())
-            {
-                if (!prioritize) { return; }
-                m_pageTextLoadQueue.erase(queued);
-            }
-            if (prioritize) { m_pageTextLoadQueue.emplace_front(session, pageIndex); }
-            else { m_pageTextLoadQueue.emplace_back(session, pageIndex); }
-            return;
-        }
-        auto registration = m_runtime->Work().TryRegister();
-        if (!registration) { return; }
-        const auto requestId = *slot.BeginLoad();
-        m_isPageTextLoadRunning = true;
-        const auto generation = session->m_renderGeneration.load(std::memory_order_acquire);
-        const auto documentId = session->m_documentId;
-        const auto weakSession = std::weak_ptr<PdfDocumentSession>(session);
-        try
-        {
-            auto context = m_runtime->CloneContext();
-            auto cancelled = m_workCancelled;
-            auto dispatcher = DispatcherQueue();
-            QueueMuPdfWork(std::move(registration),
-                [session, context = std::move(context), cancelled, generation, pageIndex]() mutable
-                {
-                    PageTextResult result;
-                    if (cancelled->load(std::memory_order_acquire)) { return result; }
-                    urpdf::RunDocumentOperation(session->m_documentMutex, session->m_renderGeneration, generation, [&]
-                        {
-                            if (cancelled->load(std::memory_order_acquire)) { return; }
-                            result.text = urpdf::LoadPageText(context.get(), session->m_doc, pageIndex);
-                            result.loaded = true;
-                        });
-                    return result;
-                },
-                [weakThis = get_weak(), weakSession, cancelled, dispatcher, documentId, pageIndex, requestId]
-                (std::optional<PageTextResult> result, std::exception_ptr error)
-                {
-                    PageTextResult completed;
-                    if (result) { completed = std::move(*result); }
-                    TryPublishResult(dispatcher, cancelled,
-                        [weakThis, weakSession, cancelled, documentId, pageIndex, requestId, completed = std::move(completed), error]() mutable
-                        {
-                            auto self = weakThis.get();
-                            if (!self || cancelled->load(std::memory_order_acquire)) { return; }
-                            self->CompletePageTextLoad(weakSession, documentId, pageIndex, requestId,
-                                std::move(completed.text), completed.loaded, error);
-                        });
-                });
-        }
-        catch (...)
-        {
-            CompletePageTextLoad(weakSession, documentId, pageIndex, requestId, {}, false, std::current_exception());
-        }
-    }
-
-    void MainWindow::StartNextPageTextLoad()
-    {
-        while (!m_isClosed && !m_isPageTextLoadRunning && !m_pageTextLoadQueue.empty())
-        {
-            auto [weakSession, pageIndex] = m_pageTextLoadQueue.front();
-            m_pageTextLoadQueue.pop_front();
-            auto session = weakSession.lock();
-            if (session && std::any_of(m_openedTabs.begin(), m_openedTabs.end(), [&](auto const& tab) { return tab.second == session; }))
-            {
-                EnsurePageText(session, pageIndex);
-            }
-        }
-    }
-
-    void MainWindow::CompletePageTextLoad(std::weak_ptr<PdfDocumentSession> const& weakSession, std::uint64_t documentId,
-        int32_t pageIndex, std::uint64_t requestId, urpdf::PageText text, bool loaded, std::exception_ptr error)
-    {
-        m_isPageTextLoadRunning = false;
-        if (m_isClosed) { return; }
-        try
-        {
-            auto session = weakSession.lock();
-            const bool belongsToWindow = session && session->m_documentId == documentId
-                && std::any_of(m_openedTabs.begin(), m_openedTabs.end(), [&](auto const& tab) { return tab.second == session; });
-            if (belongsToWindow && pageIndex >= 0 && static_cast<std::size_t>(pageIndex) < session->m_pageText.size()
-                && session->m_pageText[pageIndex].Complete(requestId, std::move(text), loaded, error != nullptr))
-            {
-                const auto state = session->m_pageText[pageIndex].State();
-                auto const& word = session->m_wordSelectionPoints;
-                const bool wordEndpoint = word && (word->anchor.page == pageIndex || word->focus.page == pageIndex);
-                if (state == urpdf::PageTextState::ready || state == urpdf::PageTextState::failed)
-                {
-                    if (wordEndpoint) { UpdateWordTextSelection(session); }
-                    else { ResolvePendingTextPositions(session, pageIndex); }
-                    ResolvePendingImageClick(session, pageIndex);
-                    m_pageOverlayController->RefreshTextSelection(session, pageIndex);
-                    m_pageOverlayController->RefreshImageSelection(session, pageIndex);
-                }
-                else if ((session->m_pendingTextAnchor && session->m_pendingTextAnchor->page == pageIndex)
-                    || (session->m_pendingTextFocus && session->m_pendingTextFocus->page == pageIndex)
-                    || (session->m_pendingImageClick && session->m_pendingImageClick->page == pageIndex)
-                    || wordEndpoint)
-                {
-                    // The render generation changed before a newly requested caret load ran.
-                    EnsurePageText(session, pageIndex, true);
-                }
-            }
-        }
-        catch (...)
-        {
-#ifdef _DEBUG
-            OutputDebugStringW(L"urPDF: page text completion could not be applied.\n");
-#endif
-        }
-        try { StartNextPageTextLoad(); } catch (...) {}
-        if (m_pendingSelectionCopy)
-        {
-            // Starting a load can fail synchronously. Resume on the dispatcher so
-            // a run of failed pages cannot recurse through load completion.
-            DispatcherQueue().TryEnqueue([weakThis = get_weak()]
-            {
-                if (auto self = weakThis.get()) { self->ContinueSelectionCopy(); }
-            });
-        }
-    }
-
     // DOCUMENT SEARCH
     bool MainWindow::OwnsDocument(std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t documentId) const noexcept
     {
@@ -2458,154 +2339,6 @@ namespace winrt::urPDF::implementation
         if (m_documentSearchController) { m_documentSearchController->HandleSearchCloseButtonClick(); }
     }
 
-    void MainWindow::ResolvePendingTextPositions(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex)
-    {
-        if (!session->m_textSelection) { return; }
-        auto selection = *session->m_textSelection;
-        auto const& slot = session->m_pageText[pageIndex];
-        const auto resolve = [&](std::optional<urpdf::PendingTextPosition>& pending, urpdf::TextPosition& endpoint)
-        {
-            if (!pending || pending->page != pageIndex) { return; }
-            if (slot.State() == urpdf::PageTextState::ready) { endpoint.caret = urpdf::HitTest(slot.Text(), pending->point); }
-            pending.reset();
-        };
-        resolve(session->m_pendingTextAnchor, selection.anchor);
-        resolve(session->m_pendingTextFocus, selection.focus);
-        SetPageTextSelection(session, selection);
-    }
-
-    void MainWindow::UpdateWordTextSelection(std::shared_ptr<PdfDocumentSession> const& session)
-    {
-        if (!session->m_wordSelectionPoints) { return; }
-        const auto [anchor, focus] = *session->m_wordSelectionPoints;
-        auto const& anchorSlot = session->m_pageText[anchor.page];
-        if (NeedsPageText(anchorSlot))
-        {
-            EnsurePageText(session, anchor.page, true);
-            return;
-        }
-
-        auto const& anchorText = anchorSlot.Text();
-        const auto word = urpdf::WordAt(anchorText, anchor.point);
-        const auto anchorCaret = word ? word->first : urpdf::HitTest(anchorText, anchor.point);
-        const urpdf::TextSelection anchorWord{ { anchor.page, anchorCaret }, { anchor.page, word ? word->second : anchorCaret } };
-
-        auto const& focusSlot = session->m_pageText[focus.page];
-        const bool focusPending = NeedsPageText(focusSlot);
-        urpdf::TextCaretRange focusRange;
-        if (word && !focusPending) { focusRange = urpdf::WordDragCarets(focusSlot.Text(), focus.point); }
-        else
-        {
-            const auto caret = focusPending ? (focus.page < anchor.page ? 0u : urpdf::kPageEnd)
-                : urpdf::HitTest(focusSlot.Text(), focus.point);
-            focusRange = { caret, caret };
-        }
-        const auto selection = urpdf::ExtendWordSelection(anchorWord, focus.page, focusRange);
-        const bool dragging = m_pageTextDrag && m_pageTextDrag->byWord && m_pageTextDrag->press.session.lock() == session;
-        if (!dragging && !focusPending) { session->m_wordSelectionPoints.reset(); }
-        SetPageTextSelection(session, selection.anchor != selection.focus ? std::optional{ selection } : std::nullopt);
-        if (focusPending)
-        {
-            EnsurePageText(session, focus.page, true);
-        }
-    }
-
-    void MainWindow::SetPageTextSelection(std::shared_ptr<PdfDocumentSession> const& session, std::optional<urpdf::TextSelection> selection)
-    {
-        if (session->m_textSelection == selection) { return; }
-        const auto previous = std::exchange(session->m_textSelection, selection);
-        std::vector<int32_t> changedPages;
-        for (auto const& [element, entry] : m_pageOverlayController->Overlays())
-        {
-            const auto binding = entry->state.CurrentBinding();
-            if (!binding || entry->session.lock() != session) { continue; }
-            const auto page = binding->pageIndex;
-            const auto before = previous ? urpdf::PageSelectionCarets(*previous, page) : std::nullopt;
-            const auto after = selection ? urpdf::PageSelectionCarets(*selection, page) : std::nullopt;
-            if (before != after) { changedPages.push_back(page); }
-        }
-        for (auto page : changedPages)
-        {
-            m_pageOverlayController->RefreshTextSelection(session, page);
-            if (selection && urpdf::PageSelectionCarets(*selection, page)) { EnsurePageText(session, page); }
-        }
-    }
-
-    void MainWindow::CancelSelectionCopy(std::shared_ptr<PdfDocumentSession> const& session) noexcept
-    {
-        if (m_pendingSelectionCopy && m_pendingSelectionCopy->session.lock() == session) { m_pendingSelectionCopy.reset(); }
-    }
-
-    void MainWindow::ClearPageTextSelection(std::shared_ptr<PdfDocumentSession> const& session)
-    {
-        CancelSelectionCopy(session);
-        if (m_lastPageTextClick && m_lastPageTextClick->session.lock() == session) { m_lastPageTextClick.reset(); }
-        session->m_pendingTextAnchor.reset();
-        session->m_pendingTextFocus.reset();
-        session->m_wordSelectionPoints.reset();
-        SetPageTextSelection(session, std::nullopt);
-        if (m_pageTextDrag && m_pageTextDrag->press.session.lock() == session) { EndPageTextDrag(); }
-    }
-
-    void MainWindow::SetSelectedPageImage(std::shared_ptr<PdfDocumentSession> const& session,
-        std::optional<urpdf::PageImageSelection> selection)
-    {
-        if (selection)
-        {
-            session->m_pendingImageClick.reset();
-            ClearPageTextSelection(session);
-        }
-        if (session->m_selectedImage == selection) { return; }
-        const auto previous = std::exchange(session->m_selectedImage, selection);
-        if (previous) { m_pageOverlayController->RefreshImageSelection(session, previous->page); }
-        if (selection && (!previous || previous->page != selection->page))
-        {
-            m_pageOverlayController->RefreshImageSelection(session, selection->page);
-            EnsurePageText(session, selection->page);
-        }
-    }
-
-    void MainWindow::ClearPageImageSelection(std::shared_ptr<PdfDocumentSession> const& session)
-    {
-        if (m_contextMenuImage && m_contextMenuImage->session.lock() == session) { m_contextMenuImage.reset(); }
-        session->m_pendingImageClick.reset();
-        SetSelectedPageImage(session, std::nullopt);
-    }
-
-    void MainWindow::SelectPageWordOrImage(std::shared_ptr<PdfDocumentSession> const& session, urpdf::PendingTextPosition target)
-    {
-        session->m_wordSelectionPoints = urpdf::WordSelectionPoints{ target, target };
-        if (m_allowSelectingImages)
-        {
-            session->m_pendingImageClick = target;
-            if (!NeedsPageText(session->m_pageText[target.page]))
-            {
-                ResolvePendingImageClick(session, target.page);
-            }
-        }
-        UpdateWordTextSelection(session);
-    }
-
-    void MainWindow::ResolvePendingImageClick(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex)
-    {
-        if (!session->m_pendingImageClick || session->m_pendingImageClick->page != pageIndex) { return; }
-        const auto pending = std::exchange(session->m_pendingImageClick, std::nullopt);
-        auto const& slot = session->m_pageText[pageIndex];
-        if (slot.State() != urpdf::PageTextState::ready || urpdf::IsOverText(slot.Text(), pending->point))
-        {
-            SetSelectedPageImage(session, std::nullopt);
-            return;
-        }
-        if (const auto imageIndex = urpdf::HitTestImage(slot.Text().images, pending->point))
-        {
-            SetSelectedPageImage(session, urpdf::PageImageSelection{ pageIndex, *imageIndex });
-        }
-        else
-        {
-            SetSelectedPageImage(session, std::nullopt);
-        }
-    }
-
     std::shared_ptr<PdfDocumentSession> MainWindow::SelectedPdfDocument()
     {
         if (m_isClosed) { return nullptr; }
@@ -2616,320 +2349,47 @@ namespace winrt::urPDF::implementation
 
     void MainWindow::SelectAll()
     {
-        const auto session = SelectedPdfDocument();
-        if (!session || session->m_pagecount <= 0) { return; }
-
-        const urpdf::TextSelection all{ { 0, 0 }, { session->m_pagecount - 1, urpdf::kPageEnd } };
-        if (session->m_textSelection == all && !session->m_pendingTextAnchor && !session->m_pendingTextFocus
-            && !session->m_wordSelectionPoints && !m_pageTextDrag) { return; }
-
-        ClearPageImageSelection(session);
-        ClearPageTextSelection(session);
-        // The sentinel does not require loading the last page. The same overlay path
-        // used for dragging loads text only for realized pages until a copy is requested.
-        SetPageTextSelection(session, all);
+        if (m_pageSelectionController) { m_pageSelectionController->SelectAll(); }
     }
 
     bool MainWindow::HasSelection()
     {
-        const auto session = SelectedPdfDocument();
-        return session && session->m_textSelection
-            && session->m_textSelection->anchor != session->m_textSelection->focus;
+        return m_pageSelectionController && m_pageSelectionController->HasSelection();
     }
 
     bool MainWindow::HasImageSelection()
     {
-        const auto session = SelectedPdfDocument();
-        return session && session->m_selectedImage.has_value();
+        return m_pageSelectionController && m_pageSelectionController->HasImageSelection();
     }
 
     bool MainWindow::CopySelectionText()
     {
-        const auto session = SelectedPdfDocument();
-        if (!session) { return false; }
-
-        auto const& selection = session->m_textSelection;
-        auto const& word = session->m_wordSelectionPoints;
-        const bool pendingDrag = session->m_pendingTextFocus && session->m_pendingTextFocus != session->m_pendingTextAnchor;
-        if (!word && (!selection || (selection->anchor == selection->focus && !pendingDrag))) { return false; }
-
-        const auto firstPage = word ? (std::min)(word->anchor.page, word->focus.page) : selection->InDocumentOrder().first.page;
-        const auto clipboardSequence = GetClipboardSequenceNumber();
-        if (!DispatcherQueue().TryEnqueue([weakThis = get_weak()]
-            {
-                if (auto self = weakThis.get()) { self->ContinueSelectionCopy(); }
-            })) { return false; }
-
-        m_pendingSelectionCopy = PendingSelectionCopy{ session, firstPage, clipboardSequence };
-        return true;
+        return m_pageSelectionController && m_pageSelectionController->CopySelectionText();
     }
 
     bool MainWindow::CopySelectedImage()
     {
-        const auto session = SelectedPdfDocument();
-        if (!session || !session->m_selectedImage) { return false; }
-        return QueueImageCopy(session, *session->m_selectedImage);
-    }
-
-    bool MainWindow::QueueImageCopy(std::shared_ptr<PdfDocumentSession> const& session, urpdf::PageImageSelection selection)
-    {
-        if (m_isClosed || !session || m_workCancelled->load(std::memory_order_acquire)
-            || selection.page < 0 || selection.page >= session->m_pagecount) { return false; }
-        auto registration = m_runtime->Work().TryRegister();
-        if (!registration) { return false; }
-        const auto clipboardSequence = GetClipboardSequenceNumber();
-        try
-        {
-            auto context = m_runtime->CloneContext();
-            auto cancelled = m_workCancelled;
-            auto dispatcher = DispatcherQueue();
-            QueueMuPdfWork(std::move(registration),
-                [session, context = std::move(context), cancelled, selection]() mutable
-                {
-                    std::vector<std::uint8_t> png;
-                    if (cancelled->load(std::memory_order_acquire)) { return png; }
-                    std::lock_guard lock(session->m_documentMutex);
-                    if (cancelled->load(std::memory_order_acquire) || !session->m_doc) { return png; }
-                    png = urpdf::ExtractPageImagePng(context.get(), session->m_doc, selection.page, selection.imageIndex);
-                    return png;
-                },
-                [weakThis = get_weak(), cancelled, dispatcher, clipboardSequence]
-                (std::optional<std::vector<std::uint8_t>> result, std::exception_ptr error)
-                {
-                    if (error || !result || result->empty())
-                    {
-#ifdef _DEBUG
-                        OutputDebugStringW(L"urPDF: could not extract PDF image for clipboard.\n");
-#endif
-                        return;
-                    }
-                    TryPublishResult(dispatcher, cancelled,
-                        [weakThis, cancelled, clipboardSequence, png = std::move(*result)]() mutable
-                        {
-                            auto self = weakThis.get();
-                            if (!self || self->m_isClosed || cancelled->load(std::memory_order_acquire)) { return; }
-                            self->CompleteImageCopy(std::move(png), clipboardSequence);
-                        });
-                });
-            return true;
-        }
-        catch (...)
-        {
-#ifdef _DEBUG
-            OutputDebugStringW(L"urPDF: could not queue PDF image copy.\n");
-#endif
-            return false;
-        }
-    }
-
-    winrt::fire_and_forget MainWindow::CompleteImageCopy(std::vector<std::uint8_t> pngBytes, DWORD clipboardSequence)
-    {
-        auto strongThis = get_strong();
-        try
-        {
-            if (m_isClosed || pngBytes.empty() || clipboardSequence != GetClipboardSequenceNumber()) { co_return; }
-
-            using namespace winrt::Windows::Storage::Streams;
-            using namespace winrt::Windows::ApplicationModel::DataTransfer;
-
-            InMemoryRandomAccessStream stream;
-            DataWriter writer(stream.GetOutputStreamAt(0));
-            writer.WriteBytes(pngBytes);
-            co_await writer.StoreAsync();
-            co_await writer.FlushAsync();
-            writer.DetachStream();
-            stream.Seek(0);
-
-            if (m_isClosed || clipboardSequence != GetClipboardSequenceNumber()) { co_return; }
-
-            DataPackage data;
-            data.RequestedOperation(DataPackageOperation::Copy);
-            data.SetBitmap(RandomAccessStreamReference::CreateFromStream(stream));
-            Clipboard::SetContent(data);
-            Clipboard::Flush();
-        }
-        catch (...)
-        {
-            OutputDebugStringW(L"urPDF: could not copy PDF image to the clipboard.\n");
-        }
-    }
-
-    foundation::IAsyncOperation<storage::StorageFile> MainWindow::PickImageSaveFileAsync(winrt::hstring const& suggestedFileName)
-    {
-        pickers::FileSavePicker picker;
-        picker.SuggestedStartLocation(pickers::PickerLocationId::PicturesLibrary);
-        picker.SuggestedFileName(suggestedFileName);
-        picker.FileTypeChoices().Insert(L"PNG image", winrt::single_threaded_vector<winrt::hstring>({ L".png" }));
-
-        HWND hwnd{};
-        this->try_as<::IWindowNative>()->get_WindowHandle(&hwnd);
-        picker.as<::IInitializeWithWindow>()->Initialize(hwnd);
-
-        co_return co_await picker.PickSaveFileAsync();
-    }
-
-    void MainWindow::QueueImageSave(std::shared_ptr<PdfDocumentSession> const& session, urpdf::PageImageSelection selection,
-        storage::StorageFile file)
-    {
-        if (m_isClosed || !session || !file || m_workCancelled->load(std::memory_order_acquire)
-            || selection.page < 0 || selection.page >= session->m_pagecount) { return; }
-        auto registration = m_runtime->Work().TryRegister();
-        if (!registration) { return; }
-        try
-        {
-            auto context = m_runtime->CloneContext();
-            auto cancelled = m_workCancelled;
-            auto dispatcher = DispatcherQueue();
-            QueueMuPdfWork(std::move(registration),
-                [session, context = std::move(context), cancelled, selection]() mutable
-                {
-                    std::vector<std::uint8_t> png;
-                    if (cancelled->load(std::memory_order_acquire)) { return png; }
-                    std::lock_guard lock(session->m_documentMutex);
-                    if (cancelled->load(std::memory_order_acquire) || !session->m_doc) { return png; }
-                    png = urpdf::ExtractPageImagePng(context.get(), session->m_doc, selection.page, selection.imageIndex);
-                    return png;
-                },
-                [weakThis = get_weak(), cancelled, dispatcher, file = std::move(file)]
-                (std::optional<std::vector<std::uint8_t>> result, std::exception_ptr error) mutable
-                {
-                    if (error || !result || result->empty())
-                    {
-#ifdef _DEBUG
-                        OutputDebugStringW(L"urPDF: could not extract PDF image for saving.\n");
-#endif
-                        return;
-                    }
-                    TryPublishResult(dispatcher, cancelled,
-                        [weakThis, cancelled, file = std::move(file), png = std::move(*result)]() mutable
-                        {
-                            auto self = weakThis.get();
-                            if (!self || self->m_isClosed || cancelled->load(std::memory_order_acquire)) { return; }
-                            self->CompleteImageSave(std::move(file), std::move(png));
-                        });
-                });
-        }
-        catch (...)
-        {
-#ifdef _DEBUG
-            OutputDebugStringW(L"urPDF: could not queue PDF image save.\n");
-#endif
-        }
-    }
-
-    winrt::fire_and_forget MainWindow::CompleteImageSave(storage::StorageFile file, std::vector<std::uint8_t> pngBytes)
-    {
-        auto strongThis = get_strong();
-        try
-        {
-            if (m_isClosed || !file || pngBytes.empty()) { co_return; }
-            storage::CachedFileManager::DeferUpdates(file);
-            co_await storage::FileIO::WriteBytesAsync(file, pngBytes);
-            co_await storage::CachedFileManager::CompleteUpdatesAsync(file);
-        }
-        catch (...)
-        {
-            OutputDebugStringW(L"urPDF: could not save PDF image.\n");
-        }
+        return m_pageSelectionController && m_pageSelectionController->CopySelectedImage();
     }
 
     void MainWindow::PdfScrollViewer_ContextRequested(xaml::UIElement const&, xaml::Input::ContextRequestedEventArgs const& args)
     {
-        if (m_isClosed || !m_allowSelectingImages) { return; }
-        const auto session = SelectedPdfDocument();
-        if (!session || m_presentedTab.lock() != session) { return; }
-
-        auto source = args.OriginalSource().try_as<xaml::DependencyObject>();
-        while (source && source != PdfScrollViewer())
-        {
-            if (source.try_as<controls::Primitives::ScrollBar>()) { return; }
-            source = media::VisualTreeHelper::GetParent(source);
-        }
-
-        std::optional<urpdf::PageImageSelection> targetImage;
-        foundation::Point showPosition{};
-        bool hasPosition = false;
-        if (args.TryGetPosition(PdfScrollViewer(), showPosition))
-        {
-            hasPosition = true;
-            if (const auto target = PageTextPositionAtPointer(session, showPosition, true))
-            {
-                if (target->page >= 0 && static_cast<std::size_t>(target->page) < session->m_pageText.size())
-                {
-                    auto const& slot = session->m_pageText[target->page];
-                    if (slot.State() == urpdf::PageTextState::ready)
-                    {
-                        if (const auto imageIndex = urpdf::HitTestImage(slot.Text().images, target->point))
-                        {
-                            targetImage = urpdf::PageImageSelection{ target->page, *imageIndex };
-                            SetSelectedPageImage(session, targetImage);
-                        }
-                    }
-                    else if (NeedsPageText(slot))
-                    {
-                        EnsurePageText(session, target->page, true);
-                    }
-                }
-            }
-        }
-        else if (session->m_selectedImage)
-        {
-            targetImage = session->m_selectedImage;
-            if (const auto element = PagesRepeater().TryGetElement(targetImage->page))
-            {
-                const auto* overlay = m_pageOverlayController->TryGetOverlay(element);
-                const auto parts = TryGetPageElementParts(element);
-                if (overlay && parts && overlay->state.Mapping()
-                    && targetImage->page >= 0
-                    && static_cast<std::size_t>(targetImage->page) < session->m_pageText.size()
-                    && session->m_pageText[targetImage->page].State() == urpdf::PageTextState::ready)
-                {
-                    if (const auto* image = urpdf::FindPageImage(
-                        session->m_pageText[targetImage->page].Text().images, targetImage->imageIndex))
-                    {
-                        if (const auto rect = overlay->state.Mapping()->PdfToElementRect(image->bounds))
-                        {
-                            const foundation::Point center{
-                                static_cast<float>(rect->x + rect->width / 2.0),
-                                static_cast<float>(rect->y + rect->height / 2.0) };
-                            showPosition = parts->selection.TransformToVisual(PdfScrollViewer()).TransformPoint(center);
-                            hasPosition = std::isfinite(showPosition.X) && std::isfinite(showPosition.Y);
-                        }
-                    }
-                }
-            }
-        }
-
-        if (!targetImage) { return; }
-
-        m_contextMenuImage = ContextMenuImageTarget{ session, *targetImage };
-        controls::Primitives::FlyoutShowOptions options;
-        if (hasPosition) { options.Position(showPosition); }
-        options.ShowMode(controls::Primitives::FlyoutShowMode::Standard);
-        DocumentContextMenu().ShowAt(PdfScrollViewer(), options);
-        args.Handled(true);
+        if (m_pageSelectionController) { m_pageSelectionController->HandleScrollViewerContextRequested(args); }
     }
 
     void MainWindow::CopyImageMenuItem_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
-        const auto target = std::exchange(m_contextMenuImage, std::nullopt);
-        if (target)
-        {
-            if (auto session = target->session.lock())
-            {
-                QueueImageCopy(session, target->selection);
-                return;
-            }
-        }
-        CopySelectedImage();
+        if (m_pageSelectionController) { m_pageSelectionController->HandleCopyImageMenuItemClick(); }
     }
 
     winrt::fire_and_forget MainWindow::SaveImageAsMenuItem_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         auto strongThis = get_strong();
+        if (!m_pageImageExporter) { co_return; }
+
         std::shared_ptr<PdfDocumentSession> session;
         std::optional<urpdf::PageImageSelection> selection;
-        if (const auto target = std::exchange(m_contextMenuImage, std::nullopt))
+        if (const auto target = m_pageImageExporter->TakeContextMenuTarget())
         {
             session = target->session.lock();
             selection = target->selection;
@@ -2945,9 +2405,9 @@ namespace winrt::urPDF::implementation
         {
             const winrt::hstring suggestedName{
                 urpdf::SuggestedImageFileName(session->m_fileName, selection->page, selection->imageIndex) };
-            auto file = co_await PickImageSaveFileAsync(suggestedName);
-            if (!file || m_isClosed) { co_return; }
-            QueueImageSave(session, *selection, std::move(file));
+            auto file = co_await m_pageImageExporter->PickImageSaveFileAsync(suggestedName);
+            if (!file || m_isClosed || !m_pageImageExporter) { co_return; }
+            m_pageImageExporter->QueueImageSave(session, *selection, std::move(file));
         }
         catch (...)
         {
@@ -2957,418 +2417,52 @@ namespace winrt::urPDF::implementation
 
     void MainWindow::ClearPdfSelection_Invoked(xaml::Input::KeyboardAccelerator const&, xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args)
     {
-        if (m_isClosed
-            || SettingsOverlay().Visibility() == xaml::Visibility::Visible
-            || RootFrame().Visibility() == xaml::Visibility::Visible)
-        {
-            return;
-        }
-
-        auto session = SelectedPdfDocument();
-        if (!session) { session = m_presentedTab.lock(); }
-        if (session)
-        {
-            const bool hasSelection = session->m_textSelection || session->m_wordSelectionPoints
-                || session->m_selectedImage || session->m_pendingImageClick;
-
-            if (session->m_searchBarOpen && m_documentSearchController
-                && (m_documentSearchController->IsFocusInsideSearchBar() || !hasSelection))
-            {
-                m_documentSearchController->CloseSearchBar();
-                args.Handled(true);
-                return;
-            }
-
-            if (hasSelection)
-            {
-                ClearPageTextSelection(session);
-                ClearPageImageSelection(session);
-                args.Handled(true);
-                return;
-            }
-        }
-
-        if (m_windowFullscreenController && m_windowFullscreenController->IsFullscreen())
-        {
-            m_windowFullscreenController->ExitFullscreen();
-            args.Handled(true);
-        }
+        if (m_pageSelectionController) { m_pageSelectionController->HandleClearPdfSelectionAccelerator(args); }
     }
 
     void MainWindow::PdfScrollViewer_Tapped(foundation::IInspectable const&, xaml::Input::TappedRoutedEventArgs const& args)
     {
-        // Page taps are handled by the selection layer. Taps on viewer chrome
-        // such as scroll bars must not clear the current selection.
-        auto source = args.OriginalSource().try_as<xaml::DependencyObject>();
-        if (source == PagesRepeater()) { return; }
-        while (source && source != PdfScrollViewer())
-        {
-            if (source.try_as<winrt::urPDF::TextSelectionLayer>() || source.try_as<controls::Primitives::ScrollBar>()) { return; }
-            source = media::VisualTreeHelper::GetParent(source);
-        }
-        m_lastPageTextClick.reset();
-        if (auto session = m_presentedTab.lock())
-        {
-            ClearPageTextSelection(session);
-            ClearPageImageSelection(session);
-        }
+        if (m_pageSelectionController) { m_pageSelectionController->HandleScrollViewerTapped(args); }
     }
 
     void MainWindow::CopyPdfText_Invoked(xaml::Input::KeyboardAccelerator const&, xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args)
     {
-        if (m_isClosed) { return; }
-        const auto root = PdfScrollViewer().XamlRoot();
-        if (!root) { return; }
-        auto focused = xaml::Input::FocusManager::GetFocusedElement(root).try_as<xaml::DependencyObject>();
-        while (focused)
-        {
-            if (focused.try_as<controls::TextBox>() || focused.try_as<controls::RichEditBox>()
-                || focused.try_as<controls::PasswordBox>() || focused.try_as<controls::NumberBox>()) { return; }
-            focused = media::VisualTreeHelper::GetParent(focused);
-        }
-
-        if (CopySelectionText() || CopySelectedImage()) { args.Handled(true); }
-    }
-
-    void MainWindow::ContinueSelectionCopy()
-    {
-        if (m_isClosed || !m_pendingSelectionCopy) { return; }
-        auto session = m_pendingSelectionCopy->session.lock();
-        if (!session || m_pendingSelectionCopy->clipboardSequence != GetClipboardSequenceNumber())
-        {
-            m_pendingSelectionCopy.reset();
-            return;
-        }
-        auto const& word = session->m_wordSelectionPoints;
-        if (word && (NeedsPageText(session->m_pageText[word->anchor.page]) || NeedsPageText(session->m_pageText[word->focus.page]))) { return; }
-        if (!session->m_textSelection)
-        {
-            m_pendingSelectionCopy.reset();
-            return;
-        }
-        try
-        {
-            const auto selection = *session->m_textSelection;
-            const auto [begin, end] = selection.InDocumentOrder();
-            if (begin.page < 0 || static_cast<std::size_t>(end.page) >= session->m_pageText.size())
-            {
-                m_pendingSelectionCopy.reset();
-                return;
-            }
-            auto& nextPage = m_pendingSelectionCopy->nextPage;
-            for (; nextPage <= end.page; ++nextPage)
-            {
-                const auto state = session->m_pageText[nextPage].State();
-                if (state == urpdf::PageTextState::ready || state == urpdf::PageTextState::failed) { continue; }
-                if (!urpdf::PageSelectionCarets(selection, nextPage)
-                    && (!session->m_pendingTextAnchor || session->m_pendingTextAnchor->page != nextPage)
-                    && (!session->m_pendingTextFocus || session->m_pendingTextFocus->page != nextPage)) { continue; }
-                if (!m_isPageTextLoadRunning) { EnsurePageText(session, nextPage, true); }
-                return;
-            }
-            const auto clipboardSequence = m_pendingSelectionCopy->clipboardSequence;
-            m_pendingSelectionCopy.reset();
-            const auto text = urpdf::SelectionText(session->m_pageText, selection);
-            // While text was loading, the user may have copied from a text box or another app.
-            if (text.empty() || clipboardSequence != GetClipboardSequenceNumber()) { return; }
-
-            using namespace winrt::Windows::ApplicationModel::DataTransfer;
-            DataPackage data;
-            data.SetText(text);
-            Clipboard::SetContent(data);
-        }
-        catch (...)
-        {
-            m_pendingSelectionCopy.reset();
-            OutputDebugStringW(L"urPDF: could not copy PDF text to the clipboard.\n");
-        }
+        if (m_pageSelectionController) { m_pageSelectionController->HandleCopyPdfTextAccelerator(args); }
     }
 
     void MainWindow::TextSelectionLayer_PointerEntered(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args)
     {
-        if (m_isClosed) { return; }
-        auto layer = sender.as<winrt::urPDF::TextSelectionLayer>();
-        const auto* overlay = m_pageOverlayController->TryGetOverlay(GetPageElementForTextSelectionLayer(layer));
-        if (!overlay) { return; }
-        const auto binding = overlay->state.CurrentBinding();
-        auto session = overlay->session.lock();
-        UpdatePageTextCursor(layer, overlay, args);
-        if (session && binding) { EnsurePageText(session, binding->pageIndex); }
+        if (m_pageSelectionController) { m_pageSelectionController->HandleTextSelectionLayerPointerEntered(sender, args); }
     }
 
     void MainWindow::TextSelectionLayer_PointerPressed(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args)
     {
-        if (m_isClosed || m_pageTextDrag) { return; }
-        const auto previous = std::exchange(m_lastPageTextClick, std::nullopt);
-        // LinkHitArea is in the Canvas above this layer, so its presses never
-        // route through the selection layer.
-        auto layer = sender.as<winrt::urPDF::TextSelectionLayer>();
-        auto element = GetPageElementForTextSelectionLayer(layer);
-        const auto* overlay = m_pageOverlayController->TryGetOverlay(element);
-        if (!overlay) { return; }
-        const auto binding = overlay->state.CurrentBinding();
-        const auto& mapping = overlay->state.Mapping();
-        auto session = overlay->session.lock();
-        if (!mapping || !binding || !session || binding->pageIndex < 0
-            || static_cast<std::size_t>(binding->pageIndex) >= session->m_pageText.size()) { return; }
-
-        const auto point = args.GetCurrentPoint(layer);
-        const auto position = point.Position();
-        const urpdf::ElementPoint elementPoint{ position.X, position.Y };
-        if (!point.Properties().IsLeftButtonPressed() || mapping->IsElementPointInsidePage(elementPoint) != true) { return; }
-        using winrt::Microsoft::UI::Input::PointerDeviceType;
-        using winrt::Microsoft::UI::Input::PointerUpdateKind;
-        const auto pointer = args.Pointer();
-        const auto device = pointer.PointerDeviceType();
-        if (device == PointerDeviceType::Mouse && point.Properties().PointerUpdateKind() != PointerUpdateKind::LeftButtonPressed) { return; }
-        const auto pdfPoint = mapping->ElementToPdfPoint(elementPoint);
-        if (!pdfPoint) { return; }
-
-        const auto pageIndex = binding->pageIndex;
-        auto const& slot = session->m_pageText[pageIndex];
-        const auto pressed = args.GetCurrentPoint(PdfScrollViewer()).Position();
-        const PageTextClick press{ session, pressed, point.Timestamp(), pageIndex };
-        bool doubleClick = false;
-        if (device == PointerDeviceType::Mouse && previous && previous->session.lock() == session
-            && previous->page == pageIndex && press.timestamp >= previous->timestamp
-            && press.timestamp - previous->timestamp <= static_cast<std::uint64_t>(GetDoubleClickTime()) * 1000)
-        {
-            const auto scale = GetRasterizationScale();
-            const auto dpi = static_cast<UINT>(std::lround(USER_DEFAULT_SCREEN_DPI * scale));
-            const auto halfWidth = GetSystemMetricsForDpi(SM_CXDOUBLECLK, dpi) / (2.0 * scale);
-            const auto halfHeight = GetSystemMetricsForDpi(SM_CYDOUBLECLK, dpi) / (2.0 * scale);
-            doubleClick = std::abs(pressed.X - previous->position.X) <= halfWidth && std::abs(pressed.Y - previous->position.Y) <= halfHeight;
-        }
-        ClearPageImageSelection(session);
-        ClearPageTextSelection(session);
-        const bool directContact = device == PointerDeviceType::Touch || device == PointerDeviceType::Pen;
-        // Keep capture as the layout recycles the page where the gesture began.
-        const auto capture = PagesRepeater();
-        if (!capture.CapturePointer(pointer)) { return; }
-        m_pageTextDrag = PageTextDrag{ capture, directContact ? xaml::UIElement(layer) : nullptr,
-            pointer, press, pressed, doubleClick };
-        args.Handled(true);
-
-        if (directContact)
-        {
-            // WinUI can register the contact after PointerPressed returns.
-            // Restore system gestures when this selection ends.
-            layer.ManipulationMode(xaml::Input::ManipulationModes::None);
-            layer.CancelDirectManipulations();
-        }
-        PdfScrollViewer().Focus(xaml::FocusState::Pointer);
-        if (!OwnsPageTextPointer(capture, args)) { return; }
-
-        if (doubleClick)
-        {
-            SelectPageWordOrImage(session, { pageIndex, *pdfPoint });
-            return;
-        }
-
-        const bool ready = slot.State() == urpdf::PageTextState::ready;
-        const urpdf::TextPosition caret{ pageIndex, ready ? urpdf::HitTest(slot.Text(), *pdfPoint) : 0 };
-        if (!ready && slot.State() != urpdf::PageTextState::failed)
-        {
-            session->m_pendingTextAnchor = urpdf::PendingTextPosition{ pageIndex, *pdfPoint };
-            session->m_pendingTextFocus = session->m_pendingTextAnchor;
-        }
-        SetPageTextSelection(session, urpdf::TextSelection{ caret, caret });
-        if (session->m_pendingTextAnchor) { EnsurePageText(session, pageIndex, true); }
-    }
-
-    bool MainWindow::OwnsPageTextPointer(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args) const
-    {
-        return m_pageTextDrag && m_pageTextDrag->capture == sender
-            && m_pageTextDrag->pointer.PointerId() == args.Pointer().PointerId();
+        if (m_pageSelectionController) { m_pageSelectionController->HandleTextSelectionLayerPointerPressed(sender, args); }
     }
 
     void MainWindow::TextSelectionLayer_PointerMoved(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args)
     {
-        if (m_isClosed) { return; }
-        const auto layer = sender.as<winrt::urPDF::TextSelectionLayer>();
-        const auto* overlay = m_pageOverlayController->TryGetOverlay(GetPageElementForTextSelectionLayer(layer));
-        UpdatePageTextCursor(layer, overlay, args);
+        if (m_pageSelectionController) { m_pageSelectionController->HandleTextSelectionLayerPointerMoved(sender, args); }
     }
 
     void MainWindow::PageText_PointerMoved(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args)
     {
-        if (m_isClosed || !OwnsPageTextPointer(sender, args)) { return; }
-        UpdatePageTextDrag(args.GetCurrentPoint(PdfScrollViewer()).Position());
-        args.Handled(true);
+        if (m_pageSelectionController) { m_pageSelectionController->HandlePageTextPointerMoved(sender, args); }
     }
 
     void MainWindow::PageText_PointerReleased(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args)
     {
-        if (!OwnsPageTextPointer(sender, args)) { return; }
-        const auto point = args.GetCurrentPoint(PdfScrollViewer());
-        if (args.Pointer().PointerDeviceType() == winrt::Microsoft::UI::Input::PointerDeviceType::Mouse
-            && point.Properties().IsLeftButtonPressed()) { return; }
-        UpdatePageTextDrag(point.Position());
-        if (m_pageTextDrag) { EndPageTextDrag(true); }
-        args.Handled(true);
+        if (m_pageSelectionController) { m_pageSelectionController->HandlePageTextPointerReleased(sender, args); }
     }
 
     void MainWindow::PageText_PointerCanceled(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args)
     {
-        if (OwnsPageTextPointer(sender, args)) { EndPageTextDrag(); }
+        if (m_pageSelectionController) { m_pageSelectionController->HandlePageTextPointerCanceled(sender, args); }
     }
 
     void MainWindow::PageText_DoubleTapped(foundation::IInspectable const&, xaml::Input::DoubleTappedRoutedEventArgs const& args)
     {
-        // Mouse double-clicks are recognized on the second press, before any drag.
-        if (m_isClosed || args.PointerDeviceType() == winrt::Microsoft::UI::Input::PointerDeviceType::Mouse
-            || (m_pageTextDrag && m_pageTextDrag->moved)) { return; }
-        auto session = m_presentedTab.lock();
-        if (!session) { return; }
-
-        auto source = args.OriginalSource().try_as<xaml::DependencyObject>();
-        const auto repeater = PagesRepeater();
-        while (source && source != repeater)
-        {
-            if (source.try_as<winrt::urPDF::LinkHitArea>()) { return; }
-            source = media::VisualTreeHelper::GetParent(source);
-        }
-        const auto target = PageTextPositionAtPointer(session, args.GetPosition(PdfScrollViewer()), true);
-        if (!target) { return; }
-
-        ClearPageImageSelection(session);
-        ClearPageTextSelection(session);
-        SelectPageWordOrImage(session, *target);
-        args.Handled(true);
-    }
-
-    std::optional<urpdf::PendingTextPosition> MainWindow::PageTextPositionAtPointer(std::shared_ptr<PdfDocumentSession> const& session,
-        foundation::Point viewPosition, bool requireInsidePage)
-    {
-        const auto repeater = PagesRepeater();
-        const auto scrollViewer = PdfScrollViewer();
-        const auto width = static_cast<float>(scrollViewer.ViewportWidth());
-        const auto height = static_cast<float>(scrollViewer.ViewportHeight());
-        if (std::isfinite(width) && width > 0.0f) { viewPosition.X = std::clamp(viewPosition.X, 0.0f, width); }
-        if (std::isfinite(height) && height > 0.0f) { viewPosition.Y = std::clamp(viewPosition.Y, 0.0f, height); }
-        const auto position = scrollViewer.TransformToVisual(repeater).TransformPoint(viewPosition);
-        if (!std::isfinite(position.X) || !std::isfinite(position.Y)) { return std::nullopt; }
-        auto const& rects = winrt::get_self<winrt::urPDF::implementation::PdfPageLayout>(PagesLayout())->PageRects();
-        const auto generation = session->m_renderGeneration.load(std::memory_order_acquire);
-        xaml::UIElement nearestElement{ nullptr };
-        PageOverlayElement const* nearestEntry = nullptr;
-        std::tuple<float, float, int32_t> nearestScore;
-        for (auto const& [element, entry] : m_pageOverlayController->Overlays())
-        {
-            const auto binding = entry->state.CurrentBinding();
-            if (!binding || binding->generation != generation || entry->session.lock() != session
-                || !entry->state.Mapping() || binding->pageIndex < 0) { continue; }
-            const auto page = static_cast<std::size_t>(binding->pageIndex);
-            if (page >= rects.size() || page >= session->m_pageText.size()) { continue; }
-            auto const& rect = rects[page];
-            if (rect.Width <= 0 || rect.Height <= 0) { continue; }
-            // Prefer a containing page, then the nearest row, then the closest column.
-            const float dy = (std::max)({ 0.0f, rect.Y - position.Y, position.Y - (rect.Y + rect.Height) });
-            const float dx = (std::max)({ 0.0f, rect.X - position.X, position.X - (rect.X + rect.Width) });
-            const auto score = std::tuple{ dy, dx, binding->pageIndex };
-            if (nearestEntry && score >= nearestScore) { continue; }
-            nearestScore = score;
-            nearestElement = element;
-            nearestEntry = entry.get();
-        }
-        if (!nearestEntry) { return std::nullopt; }
-        const auto parts = TryGetPageElementParts(nearestElement);
-        if (!parts) { return std::nullopt; }
-        const auto local = repeater.TransformToVisual(parts->selection).TransformPoint(position);
-        const urpdf::ElementPoint elementPoint{ local.X, local.Y };
-        auto const& mapping = *nearestEntry->state.Mapping();
-        if (requireInsidePage && mapping.IsElementPointInsidePage(elementPoint) != true) { return std::nullopt; }
-        const auto pdfPoint = mapping.ElementToPdfPoint(elementPoint);
-        if (!pdfPoint) { return std::nullopt; }
-        return urpdf::PendingTextPosition{ std::get<2>(nearestScore), *pdfPoint };
-    }
-
-    void MainWindow::UpdatePageTextDrag(foundation::Point position)
-    {
-        auto session = m_pageTextDrag->press.session.lock();
-        if (!session) { return; }
-        m_pageTextDrag->position = position;
-        if (!m_pageTextDrag->moved)
-        {
-            const auto pressed = m_pageTextDrag->press.position;
-            constexpr float dragThreshold = 3.0f;
-            if (std::abs(position.X - pressed.X) < dragThreshold && std::abs(position.Y - pressed.Y) < dragThreshold) { return; }
-            m_pageTextDrag->moved = true;
-            ClearPageImageSelection(session);
-            m_pageTextScrollTimer.Start();
-        }
-
-        const auto target = PageTextPositionAtPointer(session, position);
-        if (!target) { return; }
-        if (m_pageTextDrag->byWord)
-        {
-            auto& points = session->m_wordSelectionPoints;
-            if (!points || points->focus == *target) { return; }
-            CancelSelectionCopy(session);
-            points->focus = *target;
-            UpdateWordTextSelection(session);
-            return;
-        }
-
-        if (!session->m_textSelection) { return; }
-        auto selection = *session->m_textSelection;
-        auto const& slot = session->m_pageText[target->page];
-        const bool ready = slot.State() == urpdf::PageTextState::ready;
-        const auto fallback = target->page < selection.anchor.page ? 0 : urpdf::kPageEnd;
-        selection.focus = { target->page, ready ? urpdf::HitTest(slot.Text(), target->point) : fallback };
-        const auto pending = ready || slot.State() == urpdf::PageTextState::failed ? std::nullopt : target;
-        if (selection == session->m_textSelection && pending == session->m_pendingTextFocus) { return; }
-
-        CancelSelectionCopy(session);
-        session->m_pendingTextFocus = pending;
-        SetPageTextSelection(session, selection);
-        if (session->m_pendingTextFocus) { EnsurePageText(session, target->page, true); }
-    }
-
-    void MainWindow::ScrollPageTextDragAtEdge()
-    {
-        if (m_isClosed || !m_pageTextDrag || !m_pageTextDrag->moved || m_viewStateGuard.IsPending()) { return; }
-        const auto session = m_pageTextDrag->press.session.lock();
-        if (!session || m_presentedTab.lock() != session) { return; }
-
-        const auto viewer = PdfScrollViewer();
-        const auto position = m_pageTextDrag->position;
-        const auto offsetX = viewer.HorizontalOffset();
-        const auto offsetY = viewer.VerticalOffset();
-        const auto targetX = urpdf::SelectionEdgeScrollOffset(position.X, viewer.ViewportWidth(), offsetX, viewer.ScrollableWidth());
-        const auto targetY = urpdf::SelectionEdgeScrollOffset(position.Y, viewer.ViewportHeight(), offsetY, viewer.ScrollableHeight());
-        if (!targetX && !targetY) { return; }
-
-        const foundation::IReference<double> scrollX = targetX && *targetX != offsetX ? foundation::IReference<double>{ *targetX } : nullptr;
-        const foundation::IReference<double> scrollY = targetY && *targetY != offsetY ? foundation::IReference<double>{ *targetY } : nullptr;
-        if ((scrollX || scrollY) && viewer.ChangeView(scrollX, scrollY, nullptr, true)) { return; }
-
-        // ViewChanged tracks the caret while scrolling. At a limit a newly rendered
-        // page can still move the caret after the last offset change.
-        if (m_pageTextDrag) { UpdatePageTextDrag(position); }
-    }
-
-    void MainWindow::EndPageTextDrag(bool released)
-    {
-        auto drag = std::move(*m_pageTextDrag);
-        m_pageTextDrag.reset();
-        m_pageTextScrollTimer.Stop();
-        if (drag.manipulationLayer)
-        {
-            drag.manipulationLayer.ManipulationMode(xaml::Input::ManipulationModes::System);
-        }
-        drag.capture.ReleasePointerCapture(drag.pointer);
-        const auto session = drag.press.session.lock();
-        if (!session) { return; }
-        if (drag.byWord) { UpdateWordTextSelection(session); }
-        else if (!drag.moved)
-        {
-            ClearPageTextSelection(session);
-            if (released && drag.pointer.PointerDeviceType() == winrt::Microsoft::UI::Input::PointerDeviceType::Mouse)
-            {
-                m_lastPageTextClick = drag.press;
-            }
-        }
+        if (m_pageSelectionController) { m_pageSelectionController->HandlePageTextDoubleTapped(args); }
     }
 
     void MainWindow::TryRecordFirstVisiblePage(std::shared_ptr<PdfDocumentSession> const& session)
@@ -3895,7 +2989,7 @@ namespace winrt::urPDF::implementation
 
     winrt::fire_and_forget MainWindow::PdfScrollViewer_ViewChanged(foundation::IInspectable const& sender, controls::ScrollViewerViewChangedEventArgs const& args)
     {
-        m_lastPageTextClick.reset();
+        if (m_pageSelectionController) { m_pageSelectionController->ClearLastPageTextClick(); }
         m_isViewChanging = args.IsIntermediate();
         if (m_viewStateGuard.IsPending())
         {
@@ -3928,9 +3022,9 @@ namespace winrt::urPDF::implementation
             {
                 RenderVisiblePagesAsync();
             }
-            if (m_pageTextDrag && m_pageTextDrag->moved)
+            if (m_pageSelectionController)
             {
-                UpdatePageTextDrag(m_pageTextDrag->position);
+                m_pageSelectionController->HandleViewChanged();
             }
         }
         co_return;
@@ -3946,8 +3040,11 @@ namespace winrt::urPDF::implementation
             auto session = m_openedTabs[currentTab];
 
             SaveViewState(session);
-            ClearPageTextSelection(session);
-            ClearPageImageSelection(session);
+            if (m_pageSelectionController)
+            {
+                m_pageSelectionController->ClearPageTextSelection(session);
+                m_pageSelectionController->ClearPageImageSelection(session);
+            }
             const auto operation = DeferViewStateSave(session);
             session->m_viewState.rotation += 90;
             if (session->m_viewState.rotation >= 360)

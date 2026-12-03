@@ -6,7 +6,6 @@
 // Project
 #include "Core/DocumentViewState.h"
 #include "Core/PageBitmapCacheKey.h"
-#include "Core/PageText.h"
 #include "Pdf/MuPdfRuntime.h"
 #include "PdfPageLayout.h"
 #include "Printing/PrintController.h"
@@ -65,38 +64,6 @@ namespace winrt::urPDF::implementation
     namespace foundation  = winrt::Windows::Foundation;
     namespace storage     = winrt::Windows::Storage;
 
-    struct PageTextClick
-    {
-        std::weak_ptr<PdfDocumentSession> session;
-        foundation::Point position;
-        std::uint64_t timestamp;
-        int32_t page;
-    };
-
-    struct PageTextDrag
-    {
-        xaml::UIElement capture;
-        xaml::UIElement manipulationLayer;
-        xaml::Input::Pointer pointer;
-        PageTextClick press;
-        foundation::Point position;
-        bool byWord{ false };
-        bool moved{ false };
-    };
-
-    struct PendingSelectionCopy
-    {
-        std::weak_ptr<PdfDocumentSession> session;
-        int32_t nextPage{ 0 };
-        DWORD clipboardSequence{ 0 };
-    };
-
-    struct ContextMenuImageTarget
-    {
-        std::weak_ptr<PdfDocumentSession> session;
-        urpdf::PageImageSelection selection;
-    };
-
     struct PendingDocumentOpen
     {
         urpdf::WindowCreationOptions document;
@@ -111,7 +78,9 @@ namespace winrt::urPDF::implementation
 
     class DefaultViewerPromptController;
     class DocumentSearchController;
+    class PageImageExporter;
     class PageOverlayController;
+    class PageSelectionController;
     class WindowFullscreenController;
 
     struct MainWindow : MainWindowT<MainWindow>
@@ -241,6 +210,8 @@ namespace winrt::urPDF::implementation
         std::unique_ptr<DefaultViewerPromptController> m_defaultViewerPromptController;
         std::unique_ptr<PageOverlayController> m_pageOverlayController;
         std::unique_ptr<DocumentSearchController> m_documentSearchController;
+        std::unique_ptr<PageImageExporter> m_pageImageExporter;
+        std::unique_ptr<PageSelectionController> m_pageSelectionController;
         bool m_isRendering{ false };
         urpdf::ViewStateGuard m_viewStateGuard;
         bool m_isViewChanging{ false };
@@ -260,8 +231,6 @@ namespace winrt::urPDF::implementation
         xaml::Media::CompositionTarget::Rendering_revoker m_viewStateRenderingRevoker;
         bool m_zoomWasEnabled{ false };
         bool m_isVisibleRenderRunning{ false };
-        bool m_isPageTextLoadRunning{ false };
-        std::deque<std::pair<std::weak_ptr<PdfDocumentSession>, int32_t>> m_pageTextLoadQueue;
         bool m_isClosed{ false };
         winrt::Windows::Graphics::PointInt32 m_tabDragOffset{};
         xaml::XamlRoot m_observedXamlRoot{ nullptr };
@@ -276,12 +245,6 @@ namespace winrt::urPDF::implementation
         int m_layoutRotation{ 0 };
         PageBitmapCache m_pageBitmapCache{ 256ull * 1024ull * 1024ull };
         foundation::Collections::IObservableVector<foundation::IInspectable> m_pageRepeaterItems{ nullptr };
-        bool m_allowSelectingImages{ true };
-        std::optional<PageTextDrag> m_pageTextDrag;
-        std::optional<PageTextClick> m_lastPageTextClick;
-        dispatching::DispatcherQueueTimer m_pageTextScrollTimer{ nullptr };
-        std::optional<PendingSelectionCopy> m_pendingSelectionCopy;
-        std::optional<ContextMenuImageTarget> m_contextMenuImage;
 
         void CloseTab(controls::TabViewItem const& tab);
         winrt::fire_and_forget CompleteDeferredPresentation();
@@ -321,34 +284,9 @@ namespace winrt::urPDF::implementation
         void RequestDpiRefresh();
         void ApplyPendingDpiRefresh();
         void RebuildPagesContainer(std::shared_ptr<PdfDocumentSession> const& session, std::vector<PageSlot> const& pages, urpdf::ViewStateGuard::Operation operation);
-        void EnsurePageText(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex, bool prioritize = false);
-        void StartNextPageTextLoad();
-        void CompletePageTextLoad(std::weak_ptr<PdfDocumentSession> const& weakSession, std::uint64_t documentId,
-            int32_t pageIndex, std::uint64_t requestId, urpdf::PageText text, bool loaded, std::exception_ptr error);
         bool OwnsDocument(std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t documentId) const noexcept;
         void SyncSearchBarToDocument(std::shared_ptr<PdfDocumentSession> const& session);
-        void ResolvePendingTextPositions(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex);
-        void UpdateWordTextSelection(std::shared_ptr<PdfDocumentSession> const& session);
         std::shared_ptr<PdfDocumentSession> SelectedPdfDocument();
-        void SetPageTextSelection(std::shared_ptr<PdfDocumentSession> const& session, std::optional<urpdf::TextSelection> selection);
-        void ClearPageTextSelection(std::shared_ptr<PdfDocumentSession> const& session);
-        void SetSelectedPageImage(std::shared_ptr<PdfDocumentSession> const& session, std::optional<urpdf::PageImageSelection> selection);
-        void ClearPageImageSelection(std::shared_ptr<PdfDocumentSession> const& session);
-        void SelectPageWordOrImage(std::shared_ptr<PdfDocumentSession> const& session, urpdf::PendingTextPosition target);
-        void ResolvePendingImageClick(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex);
-        bool QueueImageCopy(std::shared_ptr<PdfDocumentSession> const& session, urpdf::PageImageSelection selection);
-        winrt::fire_and_forget CompleteImageCopy(std::vector<std::uint8_t> pngBytes, DWORD clipboardSequence);
-        foundation::IAsyncOperation<storage::StorageFile> PickImageSaveFileAsync(winrt::hstring const& suggestedFileName);
-        void QueueImageSave(std::shared_ptr<PdfDocumentSession> const& session, urpdf::PageImageSelection selection, storage::StorageFile file);
-        winrt::fire_and_forget CompleteImageSave(storage::StorageFile file, std::vector<std::uint8_t> pngBytes);
-        void CancelSelectionCopy(std::shared_ptr<PdfDocumentSession> const& session) noexcept;
-        void ContinueSelectionCopy();
-        bool OwnsPageTextPointer(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args) const;
-        std::optional<urpdf::PendingTextPosition> PageTextPositionAtPointer(std::shared_ptr<PdfDocumentSession> const& session,
-            foundation::Point position, bool requireInsidePage = false);
-        void UpdatePageTextDrag(foundation::Point position);
-        void ScrollPageTextDragAtEdge();
-        void EndPageTextDrag(bool released = false);
         void TryRecordFirstVisiblePage(std::shared_ptr<PdfDocumentSession> const& session);
         std::vector<PageRenderRequest> BuildRenderQueue(int32_t pageCount, PageViewRange& viewRange);
         void ReleaseSlotsOutsideRange(std::shared_ptr<PdfDocumentSession> const& session, int32_t keepFirst, int32_t keepLast);

@@ -89,6 +89,12 @@
     <ClCompile Include="Controllers\DocumentSearchController.cpp">
       <Filter>Controllers</Filter>
     </ClCompile>
+    <ClCompile Include="Controllers\PageImageExporter.cpp">
+      <Filter>Controllers</Filter>
+    </ClCompile>
+    <ClCompile Include="Controllers\PageSelectionController.cpp">
+      <Filter>Controllers</Filter>
+    </ClCompile>
     <ClCompile Include="Controllers\WindowFullscreenController.cpp">
       <Filter>Controllers</Filter>
     </ClCompile>
@@ -197,6 +203,12 @@
       <Filter>Controllers</Filter>
     </ClInclude>
     <ClInclude Include="Controllers\DocumentSearchController.h">
+      <Filter>Controllers</Filter>
+    </ClInclude>
+    <ClInclude Include="Controllers\PageImageExporter.h">
+      <Filter>Controllers</Filter>
+    </ClInclude>
+    <ClInclude Include="Controllers\PageSelectionController.h">
       <Filter>Controllers</Filter>
     </ClInclude>
     <ClInclude Include="Controllers\UiFocusHelpers.h">
