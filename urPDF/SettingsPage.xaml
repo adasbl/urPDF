@@ -109,7 +109,7 @@
 
                 <StackPanel Spacing="12">
                     <TextBlock Text="Updates" Style="{StaticResource SubtitleTextBlockStyle}"/>
-                    <TextBlock Text="urPDF - Version 0.3.2" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Text="urPDF - Version 0.3.3" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     <Button Content="Check for updates" Style="{StaticResource AccentButtonStyle}"/>
                 </StackPanel>
 
