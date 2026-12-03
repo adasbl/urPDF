@@ -11,6 +11,7 @@
 // Project
 #include "Controllers/DefaultViewerPromptController.h"
 #include "Controllers/DocumentSearchController.h"
+#include "Controllers/DocumentViewportController.h"
 #include "Controllers/PageImageExporter.h"
 #include "Controllers/PageSelectionController.h"
 #include "Controllers/WindowFullscreenController.h"
@@ -161,17 +162,6 @@ namespace
         int pagecount{ 0 };
         std::vector<fz_rect> pageBounds;
     };
-
-    void ZoomAroundViewportCenter(controls::ScrollViewer const& scrollViewer, float targetZoom)
-    {
-        const double currentZoom = scrollViewer.ZoomFactor();
-        const double halfViewportWidth = scrollViewer.ViewportWidth() / 2.0;
-        const double halfViewportHeight = scrollViewer.ViewportHeight() / 2.0;
-        const double centerX = (scrollViewer.HorizontalOffset() + halfViewportWidth) / currentZoom;
-        const double centerY = (scrollViewer.VerticalOffset() + halfViewportHeight) / currentZoom;
-
-        scrollViewer.ChangeView( (std::max)(0.0, centerX * targetZoom - halfViewportWidth), (std::max)(0.0, centerY * targetZoom - halfViewportHeight), targetZoom);
-    }
 }
 
 
@@ -187,6 +177,7 @@ namespace winrt::urPDF::implementation
     {
         if (m_isClosed) { return; }
         m_isClosed = true;
+        if (m_documentViewportController) { m_documentViewportController->Shutdown(); }
         if (m_pageSelectionController) { m_pageSelectionController->Shutdown(); }
         if (m_pageImageExporter) { m_pageImageExporter->Shutdown(); }
         if (m_documentSearchController) { m_documentSearchController->Shutdown(); }
@@ -209,7 +200,6 @@ namespace winrt::urPDF::implementation
         m_pendingOpens.clear();
         m_runtime.reset();
         try { if (m_openErrorDialog) { m_openErrorDialog.Hide(); } } catch (...) {}
-        CancelPendingViewStateSave();
         m_printController.Shutdown();
     }
 
@@ -303,7 +293,7 @@ namespace winrt::urPDF::implementation
                 {
                     return OwnsDocument(session, documentId);
                 },
-                .layoutRotation = [this] { return m_layoutRotation; },
+                .layoutRotation = [this] { return m_documentViewportController ? m_documentViewportController->LayoutRotation() : 0; },
                 .onBeforeClearOverlays = [this](std::uint64_t documentId)
                 {
                     if (m_pageSelectionController) { m_pageSelectionController->HandleOverlaysClearing(documentId); }
@@ -312,7 +302,10 @@ namespace winrt::urPDF::implementation
                 {
                     if (m_pageSelectionController) { m_pageSelectionController->ClearLastPageTextClick(); }
                 },
-                .scrollToPage = [this](int32_t page) { ScrollToPage(page); },
+                .scrollToPage = [this](int32_t page)
+                {
+                    if (m_documentViewportController) { m_documentViewportController->ScrollToPage(page); }
+                },
                 .ensurePageText = [this](std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex)
                 {
                     if (m_pageSelectionController) { m_pageSelectionController->EnsurePageText(session, pageIndex); }
@@ -338,9 +331,9 @@ namespace winrt::urPDF::implementation
                 {
                     return OwnsDocument(session, documentId);
                 },
-                .layoutRotation = [this] { return m_layoutRotation; },
+                .layoutRotation = [this] { return m_documentViewportController ? m_documentViewportController->LayoutRotation() : 0; },
                 .isOpeningDocument = [this] { return m_isRendering; },
-                .isViewStatePending = [this] { return m_viewStateGuard.IsPending(); },
+                .isViewStatePending = [this] { return m_documentViewportController && m_documentViewportController->IsViewStatePending(); },
                 .updateTitleBarPassthroughRegions = [this] { UpdateTitleBarPassthroughRegions(); }
             });
 
@@ -368,12 +361,12 @@ namespace winrt::urPDF::implementation
                 },
                 .visiblePageNumber = [this](std::shared_ptr<PdfDocumentSession> const& session)
                 {
-                    return VisiblePageNumber(session);
+                    return m_documentViewportController ? m_documentViewportController->VisiblePageNumber(session) : std::nullopt;
                 },
                 .readViewGeometry = [this](std::shared_ptr<PdfDocumentSession> const& session,
                     std::vector<urpdf::PageRect>& pages, urpdf::ViewportGeometry& viewport)
                 {
-                    ReadViewGeometry(session, pages, viewport);
+                    if (m_documentViewportController) { m_documentViewportController->ReadViewGeometry(session, pages, viewport); }
                 }
             });
 
@@ -411,36 +404,36 @@ namespace winrt::urPDF::implementation
                 .fullscreenController = m_windowFullscreenController.get(),
                 .isClosed = [this] { return m_isClosed; },
                 .selectedSession = [this] { return SelectedPdfDocument(); },
-                .presentedSession = [this] { return m_presentedTab.lock(); },
+                .presentedSession = [this] { return m_documentViewportController ? m_documentViewportController->PresentedSession() : nullptr; },
                 .ownsDocument = [this](std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t documentId)
                 {
                     return OwnsDocument(session, documentId);
                 },
-                .isViewStatePending = [this] { return m_viewStateGuard.IsPending(); },
+                .isViewStatePending = [this] { return m_documentViewportController && m_documentViewportController->IsViewStatePending(); },
                 .getRasterizationScale = [this] { return m_pageRenderController ? m_pageRenderController->GetRasterizationScale() : 1.0; }
             });
 
-        FitPageSplitButton().Loaded([weakThis = get_weak()](auto const&, auto const&)
-        {
-            if (auto self = weakThis.get(); self && !self->m_isClosed)
-            {
-                self->SyncFitPageSplitButtonVisuals();
-            }
-        });
-        FitPageSplitButton().IsEnabledChanged([weakThis = get_weak()](auto const&, auto const&)
-        {
-            if (auto self = weakThis.get(); self && !self->m_isClosed)
-            {
-                self->SyncFitPageSplitButtonVisuals();
-                self->DispatcherQueue().TryEnqueue([weakThis]()
-                {
-                    if (auto delayedSelf = weakThis.get(); delayedSelf && !delayedSelf->m_isClosed)
-                    {
-                        delayedSelf->SyncFitPageSplitButtonVisuals();
-                    }
-                });
-            }
-        });
+        m_documentViewportController = std::make_unique<DocumentViewportController>(
+            DocumentViewportController::Host{
+                .dispatcher = DispatcherQueue(),
+                .pdfScrollViewer = PdfScrollViewer(),
+                .pagesRepeater = PagesRepeater(),
+                .pagesLayout = PagesLayout(),
+                .fitPageSplitButton = FitPageSplitButton(),
+                .fitVerticallyIcon = FitVerticallyIcon(),
+                .fitHorizontallyIcon = FitHorizontallyIcon(),
+                .emptyTabDropZone = EmptyTabDropZone(),
+                .overlayController = m_pageOverlayController.get(),
+                .renderController = m_pageRenderController.get(),
+                .selectionController = m_pageSelectionController.get(),
+                .isClosed = [this] { return m_isClosed; },
+                .selectedSession = [this] { return SelectedPdfDocument(); },
+                .isOpeningDocument = [this] { return m_isRendering; },
+                .displayPageNumber = [this] { return m_pageNumber; },
+                .setDisplayPageNumber = [this](int32_t value) { DisplayPageNumber(value); },
+                .setDisplayPageCount = [this](int32_t value) { DisplayPageCount(value); },
+                .updateTitleBarPassthroughRegions = [this] { UpdateTitleBarPassthroughRegions(); }
+            });
 
         PdfScrollViewer().Loaded([weakThis = get_weak()](auto const&, auto const&)
         {
@@ -456,14 +449,6 @@ namespace winrt::urPDF::implementation
             {
                 if (self->m_pageSelectionController) { self->m_pageSelectionController->HandleScrollViewerUnloaded(); }
                 if (self->m_pageRenderController) { self->m_pageRenderController->DetachDpiObserver(); }
-            }
-        });
-
-        PdfScrollViewer().LayoutUpdated([weakThis = get_weak()](auto const&, auto const&)
-        {
-            if (auto self = weakThis.get())
-            {
-                self->QueuePendingViewStateSave();
             }
         });
 
@@ -789,7 +774,7 @@ namespace winrt::urPDF::implementation
             auto removedEntry = m_openedTabs.find(removedTab);
             if (removedEntry != m_openedTabs.end())
             {
-                SaveViewState(removedEntry->second);
+                m_documentViewportController->SaveViewState(removedEntry->second);
                 m_pageSelectionController->CancelSelectionCopy(removedEntry->second);
                 m_documentSearchController->CancelPendingSearchDebounce(removedEntry->second);
             }
@@ -817,15 +802,10 @@ namespace winrt::urPDF::implementation
         }
         if (session)
         {
-            RestoreViewState(session);
+            m_documentViewportController->RestoreViewState(session);
             SyncSearchBarToDocument(session);
             return;
         }
-
-        const auto operation = DeferViewStateSave(nullptr);
-        m_presentedTab.reset();
-        PagesRepeater().ItemsSource(nullptr);
-        m_pageRepeaterItems = nullptr;
 
         EmptyTabDropZone().Visibility(currentTab ? xaml::Visibility::Visible : xaml::Visibility::Collapsed);
         SyncSearchBarToDocument(nullptr);
@@ -833,12 +813,7 @@ namespace winrt::urPDF::implementation
         {
             m_windowFullscreenController->ExitFullscreen();
         }
-        DisplayPageNumber(0);
-        DisplayPageCount(0);
-        PagesLayout().PageSizes(nullptr);
-        m_pendingLayoutViewZoom = 1.0;
-        PdfScrollViewer().ChangeView(0.0, 0.0, 1.0f, true);
-        FinishViewStateChange(nullptr, operation);
+        m_documentViewportController->PresentEmptyView();
     }
 
     void MainWindow::TabView_TabCloseRequested(foundation::IInspectable const&, controls::TabViewTabCloseRequestedEventArgs const& args)
@@ -862,21 +837,8 @@ namespace winrt::urPDF::implementation
 
         auto openedTab = m_openedTabs.find(tab);
         if (openedTab == m_openedTabs.end()) { return true; }
-        auto const& session = openedTab->second;
-        const bool restoringSavedView = allowViewRestore && m_viewRestorePhase != ViewRestorePhase::None && m_pendingLayoutViewSaveTab.lock() == session;
-        if (!session->m_layoutLoaded
-            || (m_viewStateGuard.IsPending() && m_pendingLayoutViewSaveTab.lock() == session && !restoringSavedView))
-        {
-            return false;
-        }
-
-        if (tabView.SelectedItem() == tab)
-        {
-            if (restoringSavedView) { return true; }
-            return m_presentedTab.lock() == session && m_viewStateGuard.CanSave(session->m_documentId)
-                && (session->m_pagecount == 0 || HasViewGeometry(session));
-        }
-        return true;
+        return m_documentViewportController
+            && m_documentViewportController->CanTransferSession(openedTab->second, tabView.SelectedItem() == tab, allowViewRestore);
     }
 
     std::shared_ptr<PdfDocumentSession> MainWindow::DetachTab(controls::TabViewItem const& tab)
@@ -895,7 +857,7 @@ namespace winrt::urPDF::implementation
         uint32_t index;
         if (!tabView.TabItems().IndexOf(tab, index)) { return nullptr; }
 
-        if (tabView.SelectedItem() == tab) { SaveViewState(session); }
+        if (tabView.SelectedItem() == tab) { m_documentViewportController->SaveViewState(session); }
 
         m_pageSelectionController->ClearPageTextSelection(session);
         m_pageSelectionController->ClearPageImageSelection(session);
@@ -904,11 +866,7 @@ namespace winrt::urPDF::implementation
         for (auto& links : session->m_pageLinks) { links.ResetPending(); }
         for (auto& text : session->m_pageText) { text.ResetPending(); }
         m_pageRenderController->CancelPendingZoomRenderFor(session);
-        if (m_presentedTab.lock() == session || m_pendingLayoutViewSaveTab.lock() == session)
-        {
-            CancelPendingViewStateSave();
-            m_presentedTab.reset();
-        }
+        m_documentViewportController->DetachSessionPresentation(session);
 
         m_pageRenderController->ClearDocumentCache(session->m_documentId);
         m_pageOverlayController->ClearPageOverlays(session->m_documentId);
@@ -940,8 +898,7 @@ namespace winrt::urPDF::implementation
         if (tabView.SelectedItem() == tab)
         {
             m_pageRenderController->CancelPendingZoomRender();
-            CancelPendingViewStateSave();
-            m_presentedTab.reset();
+            m_documentViewportController->ResetPresentation();
         }
         tabView.TabItems().RemoveAt(index);
         return true;
@@ -973,7 +930,7 @@ namespace winrt::urPDF::implementation
         icon.Symbol(controls::Symbol::Document);
         tab.IconSource(icon);
 
-        SaveViewState(m_presentedTab.lock());
+        m_documentViewportController->SavePresentedViewState();
         m_openedTabs.emplace(tab, session);
         try
         {
@@ -992,7 +949,8 @@ namespace winrt::urPDF::implementation
 
     controls::TabViewItem MainWindow::AttachEmptyTab(controls::TabViewItem const& tab, int32_t index)
     {
-        if (!tab || m_isClosed || m_isRendering || m_loadingTab || m_openedTabs.contains(tab) || (m_viewStateGuard.IsPending() && !m_pendingLayoutViewSaveTab.expired() && m_viewRestorePhase == ViewRestorePhase::None))
+        if (!tab || m_isClosed || m_isRendering || m_loadingTab || m_openedTabs.contains(tab)
+            || (m_documentViewportController && m_documentViewportController->IsBusyWithNonRestoreViewChange()))
         {
             return nullptr;
         }
@@ -1005,7 +963,7 @@ namespace winrt::urPDF::implementation
         }
         const auto insertionIndex = static_cast<uint32_t>(std::clamp(index, 0, static_cast<int32_t>(items.Size())));
 
-        SaveViewState(m_presentedTab.lock());
+        m_documentViewportController->SavePresentedViewState();
         try
         {
             items.InsertAt(insertionIndex, tab);
@@ -1022,7 +980,9 @@ namespace winrt::urPDF::implementation
 
     bool MainWindow::CanReceiveTabFrom(MainWindow& source, controls::TabViewItem const& tab)
     {
-        if (&source == this || m_isClosed || m_isRendering || m_loadingTab || m_runtime != source.m_runtime || (m_viewStateGuard.IsPending() && !m_pendingLayoutViewSaveTab.expired() && m_viewRestorePhase == ViewRestorePhase::None) || !source.CanTransferTab(tab, true))
+        if (&source == this || m_isClosed || m_isRendering || m_loadingTab || m_runtime != source.m_runtime
+            || (m_documentViewportController && m_documentViewportController->IsBusyWithNonRestoreViewChange())
+            || !source.CanTransferTab(tab, true))
         {
             return false;
         }
@@ -1066,7 +1026,7 @@ namespace winrt::urPDF::implementation
             }
             if (sourceTabView.SelectedItem() != originalSelection)
             {
-                source.SaveViewState(source.m_presentedTab.lock());
+                if (source.m_documentViewportController) { source.m_documentViewportController->SavePresentedViewState(); }
                 sourceTabView.SelectedItem(originalSelection);
             }
         };
@@ -1668,16 +1628,16 @@ namespace winrt::urPDF::implementation
             }
             if (MainTabView().SelectedItem() != targetTab) { MainTabView().SelectedItem(targetTab); }
             loadingTabItem = targetTab;
-            SaveViewState(m_presentedTab.lock());
+            m_documentViewportController->SavePresentedViewState();
             targetTab.Header(winrt::box_value(session->m_fileName));
             controls::SymbolIconSource tabIcon;
             tabIcon.Symbol(controls::Symbol::Document);
             targetTab.IconSource(tabIcon);
             m_openedTabs[targetTab] = session;
-            RestoreViewState(session);
+            m_documentViewportController->RestoreViewState(session);
             SyncSearchBarToDocument(session);
             ReleaseRenderingLock();
-            if (!m_viewStateGuard.IsPending()) { RenderVisiblePagesAsync(); }
+            if (!m_documentViewportController->IsViewStatePending()) { RenderVisiblePagesAsync(); }
         }
         catch (...)
         {
@@ -1707,12 +1667,11 @@ namespace winrt::urPDF::implementation
             return false;
         }
 
-        SaveViewState(m_presentedTab.lock());
+        if (m_documentViewportController) { m_documentViewportController->SavePresentedViewState(); }
         if (m_pageRenderController) { m_pageRenderController->CancelPendingZoomRender(); }
         m_isRendering = true;
         UpdateTitleBarPassthroughRegions();
-        m_zoomWasEnabled = PdfScrollViewer().ZoomMode() == controls::ZoomMode::Enabled;
-        PdfScrollViewer().ZoomMode(controls::ZoomMode::Disabled);
+        if (m_documentViewportController) { m_documentViewportController->SuspendZoomForDocumentOpen(); }
         ZoomInButton().IsEnabled(false);
         ZoomOutButton().IsEnabled(false);
         RotateButton().IsEnabled(false);
@@ -1721,11 +1680,7 @@ namespace winrt::urPDF::implementation
 
     void MainWindow::ReleaseRenderingLock()
     {
-        if (m_zoomWasEnabled)
-        {
-            PdfScrollViewer().ZoomMode(controls::ZoomMode::Enabled);
-        }
-        m_zoomWasEnabled = false;
+        if (m_documentViewportController) { m_documentViewportController->ResumeZoomAfterDocumentOpen(); }
         m_isRendering = false;
         UpdateTitleBarPassthroughRegions();
         ZoomInButton().IsEnabled(true);
@@ -1733,52 +1688,6 @@ namespace winrt::urPDF::implementation
         RotateButton().IsEnabled(true);
         if (m_pageRenderController) { m_pageRenderController->RequestDpiRefreshIfPending(); }
         SchedulePendingOpens();
-    }
-
-    void MainWindow::RebuildPagesContainer(std::shared_ptr<PdfDocumentSession> const& session, std::vector<PageSlot> const& pages, urpdf::ViewStateGuard::Operation operation)
-    {
-        if (!IsCurrentViewOperation(session, operation)) { return; }
-        m_pageOverlayController->ClearPageOverlays();
-        m_presentedTab.reset();
-        const int currentRotation = session->m_viewState.rotation;
-        const bool bookView = session->m_viewState.bookView;
-
-        auto pageSizes = winrt::single_threaded_vector<foundation::Size>();
-
-        const bool swapDimensions = NormalizeRotation(currentRotation) == 90 || NormalizeRotation(currentRotation) == 270;
-        constexpr double dipPerPdfPoint = 96.0 / 72.0;
-
-        for (auto const& page : pages)
-        {
-            const double pdfWidth = std::abs(static_cast<double>(page.pdfBounds.x1 - page.pdfBounds.x0));
-            const double pdfHeight = std::abs(static_cast<double>(page.pdfBounds.y1 - page.pdfBounds.y0));
-            const double width = (swapDimensions ? pdfHeight : pdfWidth) * dipPerPdfPoint;
-            const double height = (swapDimensions ? pdfWidth : pdfHeight) * dipPerPdfPoint;
-            pageSizes.Append(foundation::Size{static_cast<float>((std::max)(1.0, width)), static_cast<float>((std::max)(1.0, height))});
-        }
-
-        m_layoutRotation = NormalizeRotation(currentRotation);
-        PagesLayout().ColumnCount(bookView ? 2 : 1);
-        PagesLayout().PageSizes(pageSizes.GetView());
-
-        m_pageRepeaterItems = winrt::single_threaded_observable_vector<foundation::IInspectable>();
-        for (size_t i = 0; i < pages.size(); ++i)
-        {
-            m_pageRepeaterItems.Append(winrt::box_value(static_cast<int32_t>(i)));
-        }
-
-        PagesRepeater().ItemsSource(m_pageRepeaterItems);
-        PdfScrollViewer().UpdateLayout();
-        if (!IsCurrentViewOperation(session, operation)) { return; }
-        m_presentedTab = session;
-
-        for (int32_t i = 0; i < static_cast<int32_t>(pages.size()); ++i)
-        {
-            if (auto element = PagesRepeater().TryGetElement(i))
-            {
-                m_pageOverlayController->ConfigurePageElement(element, static_cast<std::size_t>(i));
-            }
-        }
     }
 
     // DOCUMENT SEARCH
@@ -1993,668 +1902,67 @@ namespace winrt::urPDF::implementation
 
 
     // NAVIGATION
-    void MainWindow::ReadViewGeometry(std::shared_ptr<PdfDocumentSession> const& session, std::vector<urpdf::PageRect>& pages, urpdf::ViewportGeometry& viewport)
-    {
-        auto const& layoutRects = winrt::get_self<winrt::urPDF::implementation::PdfPageLayout>(PagesLayout())->PageRects();
-        const std::size_t knownPages = (std::min)(layoutRects.size(), static_cast<std::size_t>((std::max)(session->m_pagecount, 0)));
-
-        pages.clear();
-        pages.reserve(knownPages);
-        for (std::size_t i = 0; i < knownPages; ++i)
-        {
-            auto const& rect = layoutRects[i];
-            pages.push_back({ rect.X, rect.Y, rect.Width, rect.Height });
-        }
-
-        auto scrollViewer = PdfScrollViewer();
-        const auto repeaterOffset = PagesRepeater().ActualOffset();
-        viewport = {};
-        viewport.offsetX = scrollViewer.HorizontalOffset();
-        viewport.offsetY = scrollViewer.VerticalOffset();
-        viewport.width = scrollViewer.ViewportWidth();
-        viewport.height = scrollViewer.ViewportHeight();
-        viewport.zoom = scrollViewer.ZoomFactor();
-        viewport.contentX = repeaterOffset.x;
-        viewport.contentY = repeaterOffset.y;
-        viewport.scrollableWidth = scrollViewer.ScrollableWidth();
-        viewport.scrollableHeight = scrollViewer.ScrollableHeight();
-    }
-
-    std::optional<int32_t> MainWindow::VisiblePageNumber(std::shared_ptr<PdfDocumentSession> const& session)
-    {
-        std::vector<urpdf::PageRect> pages;
-        urpdf::ViewportGeometry viewport;
-        ReadViewGeometry(session, pages, viewport);
-        return urpdf::CurrentPageNumber(pages, viewport);
-    }
-
-    std::optional<urpdf::DocumentViewState> MainWindow::CaptureViewState(std::shared_ptr<PdfDocumentSession> const& session)
-    {
-        std::vector<urpdf::PageRect> pages;
-        urpdf::ViewportGeometry viewport;
-        ReadViewGeometry(session, pages, viewport);
-
-        auto state = urpdf::CaptureViewAnchor(pages, viewport);
-        if (state)
-        {
-            state->rotation = session->m_viewState.rotation;
-            state->bookView = session->m_viewState.bookView;
-        }
-        return state;
-    }
-
-    void MainWindow::SaveViewState(std::shared_ptr<PdfDocumentSession> const& session)
-    {
-        if (!session || m_isClosed || !m_viewStateGuard.CanSave(session->m_documentId) || m_presentedTab.lock() != session) { return; }
-
-        const double zoom = PdfScrollViewer().ZoomFactor();
-        if (std::isfinite(zoom) && zoom > 0.0)
-        {
-            session->m_viewState.zoom = zoom;
-        }
-
-        if (m_pendingLayoutViewSaveTab.lock() == session || !HasViewGeometry(session))
-        {
-            return;
-        }
-
-        if (auto state = CaptureViewState(session))
-        {
-            session->m_viewState.anchorPage = state->anchorPage;
-            session->m_viewState.anchorX = state->anchorX;
-            session->m_viewState.anchorY = state->anchorY;
-            session->m_viewState.viewportX = state->viewportX;
-            session->m_viewState.viewportY = state->viewportY;
-            session->m_hasViewAnchor = true;
-        }
-    }
-
-    bool MainWindow::HasViewGeometry(std::shared_ptr<PdfDocumentSession> const& session)
-    {
-        if (!session || m_isClosed || m_presentedTab.lock() != session) { return false; }
-
-        auto layout = winrt::get_self<winrt::urPDF::implementation::PdfPageLayout>(PagesLayout());
-        return session->m_pagecount > 0
-            && layout->PageRects().size() == static_cast<std::size_t>(session->m_pagecount)
-            && m_layoutRotation == NormalizeRotation(session->m_viewState.rotation)
-            && layout->ColumnCount() == (session->m_viewState.bookView ? 2 : 1)
-            && PdfScrollViewer().ViewportWidth() > 0.0 && PdfScrollViewer().ViewportHeight() > 0.0;
-    }
-
-    void MainWindow::UpdatePageCounter(std::shared_ptr<PdfDocumentSession> const& session)
-    {
-        if (!session || !m_viewStateGuard.CanSave(session->m_documentId) || !HasViewGeometry(session)) { return; }
-
-        if (auto pageNumber = VisiblePageNumber(session))
-        {
-            session->m_currentPageIndex = *pageNumber;
-            DisplayPageNumber(*pageNumber);
-        }
-    }
-
-    void MainWindow::RestoreViewState(std::shared_ptr<PdfDocumentSession> const& session)
-    {
-        auto tab = MainTabView().SelectedItem().try_as<controls::TabViewItem>();
-        auto entry = m_openedTabs.find(tab);
-        if (m_isClosed || !session || entry == m_openedTabs.end() || entry->second != session) { return; }
-
-        m_pageRenderController->CancelPendingZoomRender();
-        const auto operation = DeferViewStateSave(session);
-        m_pendingRestoreState = session->m_viewState;
-        m_pendingRestoreHasAnchor = session->m_hasViewAnchor;
-        m_viewRestorePhase = ViewRestorePhase::Layout;
-
-        m_pageOverlayController->ClearPageOverlays();
-        m_presentedTab.reset();
-        PagesRepeater().ItemsSource(nullptr);
-        m_pageRepeaterItems = nullptr;
-        EmptyTabDropZone().Visibility(xaml::Visibility::Collapsed);
-        DisplayPageCount(session->m_pagecount);
-        DisplayPageNumber(session->m_pagecount > 0 ? session->m_currentPageIndex : 0);
-        FinishViewStateChange(session, operation);
-    }
-
-    urpdf::ViewStateGuard::Operation MainWindow::DeferViewStateSave(std::shared_ptr<PdfDocumentSession> const& session)
-    {
-        CancelPendingViewStateSave();
-        m_pendingLayoutViewSaveTab = session;
-        return m_viewStateGuard.Begin(session ? session->m_documentId : 0);
-    }
-
-    bool MainWindow::IsCurrentViewOperation(std::shared_ptr<PdfDocumentSession> const& session, urpdf::ViewStateGuard::Operation operation)
-    {
-        if (m_isClosed || !m_viewStateGuard.IsCurrent(operation) || operation.documentId != (session ? session->m_documentId : 0) || m_pendingLayoutViewSaveTab.lock() != session) { return false; }
-
-        auto tab = MainTabView().SelectedItem().try_as<controls::TabViewItem>();
-        auto entry = m_openedTabs.find(tab);
-        return session ? entry != m_openedTabs.end() && entry->second == session : entry == m_openedTabs.end();
-    }
-
-    void MainWindow::FinishViewStateChange(std::shared_ptr<PdfDocumentSession> const& session, urpdf::ViewStateGuard::Operation operation)
-    {
-        if (!IsCurrentViewOperation(session, operation)) { return; }
-        m_viewOperationReady = true;
-        UpdateTitleBarPassthroughRegions();
-        QueuePendingViewStateSave();
-    }
-
-    void MainWindow::CancelPendingViewStateSave()
-    {
-        m_viewStateRenderingRevoker.revoke();
-        m_viewStateGuard.Cancel();
-        m_pendingLayoutViewSaveTab.reset();
-        m_pendingLayoutViewOffsetX.reset();
-        m_pendingLayoutViewOffsetY.reset();
-        m_pendingLayoutViewZoom.reset();
-        m_pendingViewSnapshot.reset();
-        m_pendingRestoreState.reset();
-        m_pendingRestoreHasAnchor = false;
-        m_pendingPageFit.reset();
-        m_viewRestorePhase = ViewRestorePhase::None;
-        m_viewOperationReady = false;
-        m_layoutViewSaveQueued = false;
-        m_isViewChanging = false;
-    }
-
-    void MainWindow::QueuePendingViewStateSave()
-    {
-        auto session = m_pendingLayoutViewSaveTab.lock();
-        const auto operation = m_viewStateGuard.CurrentOperation();
-        if (!m_viewOperationReady || m_layoutViewSaveQueued || !IsCurrentViewOperation(session, operation) || (session && !session->m_layoutLoaded)) { return; }
-
-        m_layoutViewSaveQueued = true;
-        m_viewStateRenderingRevoker = xaml::Media::CompositionTarget::Rendering(winrt::auto_revoke,
-            [weakThis = get_weak(), weakSession = std::weak_ptr<PdfDocumentSession>(session), operation](auto const&, auto const&)
-            {
-                auto window = weakThis.get();
-                if (!window) { return; }
-                auto session = weakSession.lock();
-                if (!window->IsCurrentViewOperation(session, operation)) { return; }
-                window->m_viewStateRenderingRevoker.revoke();
-                const bool queued = window->DispatcherQueue().TryEnqueue(dispatching::DispatcherQueuePriority::Low,
-                    [weakThis, weakSession, operation]
-                    {
-                        auto self = weakThis.get();
-                        if (!self) { return; }
-                        auto session = weakSession.lock();
-                        if (!self->IsCurrentViewOperation(session, operation)) { return; }
-                        self->m_layoutViewSaveQueued = false;
-                        self->AdvanceViewStateChange(session, operation);
-                    });
-                if (!queued && window->IsCurrentViewOperation(session, operation))
-                {
-                    window->m_layoutViewSaveQueued = false;
-                }
-            });
-    }
-
-    void MainWindow::AdvanceViewStateChange(std::shared_ptr<PdfDocumentSession> const& session, urpdf::ViewStateGuard::Operation operation)
-    {
-        if (!IsCurrentViewOperation(session, operation) || !m_viewOperationReady) { return; }
-        auto scrollViewer = PdfScrollViewer();
-
-        if (m_viewRestorePhase == ViewRestorePhase::Layout)
-        {
-            auto const& target = *m_pendingRestoreState;
-            session->m_viewState.rotation = NormalizeRotation(target.rotation);
-            session->m_viewState.bookView = target.bookView;
-            RebuildPagesContainer(session, session->m_renderedPages, operation);
-            if (!IsCurrentViewOperation(session, operation)) { return; }
-            m_pageRenderController->RestoreSlotsFromCache(session);
-            DisplayPageCount(session->m_pagecount);
-            if (session->m_pagecount > 0)
-            {
-                m_pendingRestoreState->anchorPage = std::clamp(target.anchorPage, 1, session->m_pagecount);
-            }
-            const double zoom = std::isfinite(target.zoom) && target.zoom > 0.0 ? target.zoom : 1.0;
-            m_pendingLayoutViewZoom = static_cast<float>(std::clamp(zoom,
-                static_cast<double>(scrollViewer.MinZoomFactor()), static_cast<double>(scrollViewer.MaxZoomFactor())));
-            m_viewRestorePhase = ViewRestorePhase::Zoom;
-            m_pendingViewSnapshot.reset();
-            scrollViewer.ChangeView(nullptr, nullptr, static_cast<float>(*m_pendingLayoutViewZoom), true);
-            QueuePendingViewStateSave();
-            return;
-        }
-
-        if (m_isViewChanging || (session && session->m_pagecount > 0 && !HasViewGeometry(session))
-            || scrollViewer.ViewportWidth() <= 0.0 || scrollViewer.ViewportHeight() <= 0.0)
-        {
-            m_pendingViewSnapshot.reset();
-            QueuePendingViewStateSave();
-            return;
-        }
-        if (m_pendingLayoutViewZoom && std::abs(scrollViewer.ZoomFactor() - *m_pendingLayoutViewZoom) > 0.001)
-        {
-            m_pendingViewSnapshot.reset();
-            scrollViewer.ChangeView(nullptr, nullptr, static_cast<float>(*m_pendingLayoutViewZoom), true);
-            QueuePendingViewStateSave();
-            return;
-        }
-
-        urpdf::ScrollOffsets restoredOffsets;
-        if (m_pendingPageFit && session && session->m_pagecount > 0)
-        {
-            std::vector<urpdf::PageRect> pages;
-            urpdf::ViewportGeometry viewport;
-            ReadViewGeometry(session, pages, viewport);
-            restoredOffsets = urpdf::CalculatePageFitScrollOffsets(
-                pages, viewport, m_pendingPageFit->pageNumber, m_pendingPageFit->bookView).value_or(urpdf::ScrollOffsets{});
-        }
-        else if (m_pendingRestoreState && m_pendingRestoreHasAnchor && session->m_pagecount > 0)
-        {
-            std::vector<urpdf::PageRect> pages;
-            urpdf::ViewportGeometry viewport;
-            ReadViewGeometry(session, pages, viewport);
-            restoredOffsets = urpdf::RestoreViewAnchor(*m_pendingRestoreState, pages, viewport).value_or(urpdf::ScrollOffsets{});
-        }
-        if (m_viewRestorePhase == ViewRestorePhase::Offsets)
-        {
-            m_pendingLayoutViewOffsetX = restoredOffsets.x;
-            m_pendingLayoutViewOffsetY = restoredOffsets.y;
-        }
-
-        const double targetX = m_pendingLayoutViewOffsetX ? std::clamp(*m_pendingLayoutViewOffsetX, 0.0, (std::max)(0.0, scrollViewer.ScrollableWidth())) : scrollViewer.HorizontalOffset();
-        const double targetY = m_pendingLayoutViewOffsetY ? std::clamp(*m_pendingLayoutViewOffsetY, 0.0, (std::max)(0.0, scrollViewer.ScrollableHeight())) : scrollViewer.VerticalOffset();
-        if (std::abs(scrollViewer.HorizontalOffset() - targetX) > 0.5 || std::abs(scrollViewer.VerticalOffset() - targetY) > 0.5)
-        {
-            m_pendingViewSnapshot.reset();
-            scrollViewer.ChangeView(targetX, targetY, nullptr, true);
-            QueuePendingViewStateSave();
-            return;
-        }
-
-        const auto offset = PagesRepeater().ActualOffset();
-        const std::array<double, 10> snapshot{
-            scrollViewer.HorizontalOffset(), scrollViewer.VerticalOffset(), scrollViewer.ZoomFactor(),
-            scrollViewer.ViewportWidth(), scrollViewer.ViewportHeight(), scrollViewer.ScrollableWidth(), scrollViewer.ScrollableHeight(),
-            offset.x, offset.y, PagesRepeater().ActualHeight() };
-        if (!m_pendingViewSnapshot || *m_pendingViewSnapshot != snapshot)
-        {
-            m_pendingViewSnapshot = snapshot;
-            QueuePendingViewStateSave();
-            return;
-        }
-
-        if (m_viewRestorePhase == ViewRestorePhase::Zoom)
-        {
-            m_pendingLayoutViewOffsetX = restoredOffsets.x;
-            m_pendingLayoutViewOffsetY = restoredOffsets.y;
-            m_viewRestorePhase = ViewRestorePhase::Offsets;
-            m_pendingViewSnapshot.reset();
-            scrollViewer.ChangeView(restoredOffsets.x, restoredOffsets.y, nullptr, true);
-            QueuePendingViewStateSave();
-            return;
-        }
-
-        if (!m_viewStateGuard.Complete(operation)) { return; }
-        m_pendingLayoutViewSaveTab.reset();
-        m_pendingLayoutViewOffsetX.reset();
-        m_pendingLayoutViewOffsetY.reset();
-        m_pendingLayoutViewZoom.reset();
-        m_pendingViewSnapshot.reset();
-        m_pendingRestoreState.reset();
-        m_pendingRestoreHasAnchor = false;
-        m_pendingPageFit.reset();
-        m_viewRestorePhase = ViewRestorePhase::None;
-        m_viewOperationReady = false;
-        if (session)
-        {
-            if (!m_isRendering) { m_pageRenderController->UpdateRenderZoom(session, scrollViewer.ZoomFactor(), false); }
-            if (session->m_pagecount == 0)
-            {
-                session->m_currentPageIndex = 0;
-                DisplayPageNumber(0);
-            }
-            else
-            {
-                UpdatePageCounter(session);
-            }
-            SaveViewState(session);
-            if (!m_isRendering) { RenderVisiblePagesAsync(); }
-        }
-        UpdateTitleBarPassthroughRegions();
-        if (m_pageRenderController) { m_pageRenderController->RequestDpiRefreshIfPending(); }
-    }
-
-    void MainWindow::ScrollToPage(int32_t page)
-    {
-        auto const& pageRects = winrt::get_self<winrt::urPDF::implementation::PdfPageLayout>(PagesLayout())->PageRects();
-        if (page < 1 || static_cast<std::size_t>(page) > pageRects.size()) { return; }
-
-        auto scrollViewer = PdfScrollViewer();
-        const double zoom = scrollViewer.ZoomFactor();
-        if (!std::isfinite(zoom) || zoom <= 0.0) { return; }
-
-        const double pageTop = (pageRects[page - 1].Y + PagesRepeater().ActualOffset().y) * zoom;
-        const double targetOffset = std::clamp(pageTop, 0.0, (std::max)(0.0, scrollViewer.ScrollableHeight()));
-        scrollViewer.ChangeView(nullptr, targetOffset, nullptr);
-    }
-
     void MainWindow::PageNumberBox_ValueChanged(controls::NumberBox const&, controls::NumberBoxValueChangedEventArgs const& args)
     {
-        if (m_viewStateGuard.IsPending()) return;
-        if (std::isnan(args.NewValue())) return;
-
-        int32_t newPage = static_cast<int32_t>(std::round(args.NewValue()));
-
-        if (newPage == m_pageNumber) return;
-
-        auto currentTab = MainTabView().SelectedItem().try_as<controls::TabViewItem>();
-
-        if (currentTab && m_openedTabs.find(currentTab) != m_openedTabs.end())
-        {
-            auto session = m_openedTabs[currentTab];
-            int totalPages = session->m_pagecount;
-
-            if (totalPages > 1 && newPage >= 1 && newPage <= totalPages)
-            {
-                ScrollToPage(newPage);
-            }
-        }
+        if (m_documentViewportController) { m_documentViewportController->HandlePageNumberBoxValueChanged(args); }
     }
-        
+
     void MainWindow::NextPageButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const&)
     {
-        auto button = sender.as<controls::Button>();
-        button.IsEnabled(false);
-
-        auto currentTab = MainTabView().SelectedItem().try_as<controls::TabViewItem>();
-
-        if (currentTab && m_openedTabs.find(currentTab) != m_openedTabs.end())
-        {
-            auto session = m_openedTabs[currentTab];
-            int currentPage = session->m_currentPageIndex;
-            int totalPages = session->m_pagecount;
-            int pagesPerRow = session->m_viewState.bookView ? 2 : 1;
-            int totalRows = (totalPages + pagesPerRow - 1) / pagesPerRow;
-            int currentRow = (currentPage - 1) / pagesPerRow;
-
-            if (totalRows > 1 && currentRow + 1 < totalRows)
-            {
-                ScrollToPage((currentRow + 1) * pagesPerRow + 1);
-            }
-        }
-        button.IsEnabled(true);
+        if (m_documentViewportController) { m_documentViewportController->HandleNextPageButtonClick(sender.as<controls::Button>()); }
     }
 
     void MainWindow::PreviousPageButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const&)
     {
-        auto button = sender.as<controls::Button>();
-        button.IsEnabled(false);
-
-        auto currentTab = MainTabView().SelectedItem().try_as<controls::TabViewItem>();
-
-        if (currentTab && m_openedTabs.find(currentTab) != m_openedTabs.end())
-        {
-            auto session = m_openedTabs[currentTab];
-            int currentPage = session->m_currentPageIndex;
-            int totalPages = session->m_pagecount;
-            int pagesPerRow = session->m_viewState.bookView ? 2 : 1;
-            int totalRows = (totalPages + pagesPerRow - 1) / pagesPerRow;
-            int currentRow = (currentPage - 1) / pagesPerRow;
-
-            if (totalRows > 1 && currentRow > 0)
-            {
-                ScrollToPage((currentRow - 1) * pagesPerRow + 1);
-            }
-        }
-        button.IsEnabled(true);
+        if (m_documentViewportController) { m_documentViewportController->HandlePreviousPageButtonClick(sender.as<controls::Button>()); }
     }
 
     winrt::fire_and_forget MainWindow::PdfScrollViewer_ViewChanged(foundation::IInspectable const& sender, controls::ScrollViewerViewChangedEventArgs const& args)
     {
-        if (m_pageSelectionController) { m_pageSelectionController->ClearLastPageTextClick(); }
-        m_isViewChanging = args.IsIntermediate();
-        if (m_viewStateGuard.IsPending())
+        if (m_documentViewportController)
         {
-            m_pendingViewSnapshot.reset();
-            QueuePendingViewStateSave();
-            co_return;
-        }
-        auto scrollViewer = sender.as<controls::ScrollViewer>();
-
-        const double currentZoom = scrollViewer.ZoomFactor();
-
-        auto currentTab = MainTabView().SelectedItem().try_as<controls::TabViewItem>();
-
-        if (currentTab && m_openedTabs.find(currentTab) != m_openedTabs.end())
-        {
-            auto session = m_openedTabs[currentTab];
-            if (m_presentedTab.lock() != session || !m_viewStateGuard.CanSave(session->m_documentId)) { co_return; }
-
-            if (m_pageRenderController) { m_pageRenderController->TryRecordFirstVisiblePage(session); }
-
-            if (!m_isRendering && m_pageRenderController)
-            {
-                m_pageRenderController->UpdateRenderZoom(session, currentZoom, args.IsIntermediate());
-            }
-
-            SaveViewState(session);
-            UpdatePageCounter(session);
-
-            if (!m_isRendering)
-            {
-                RenderVisiblePagesAsync();
-            }
-            if (m_pageSelectionController)
-            {
-                m_pageSelectionController->HandleViewChanged();
-            }
+            m_documentViewportController->HandleScrollViewerViewChanged(sender.as<controls::ScrollViewer>(), args);
         }
         co_return;
     }
-
 
     // VIEW
-    winrt::fire_and_forget MainWindow::RotateButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e)
+    winrt::fire_and_forget MainWindow::RotateButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
-        auto currentTab = MainTabView().SelectedItem().try_as<controls::TabViewItem>();
-        if (currentTab && m_openedTabs.find(currentTab) != m_openedTabs.end() && !m_isRendering)
-        {
-            auto session = m_openedTabs[currentTab];
-
-            SaveViewState(session);
-            if (m_pageSelectionController)
-            {
-                m_pageSelectionController->ClearPageTextSelection(session);
-                m_pageSelectionController->ClearPageImageSelection(session);
-            }
-            const auto operation = DeferViewStateSave(session);
-            session->m_viewState.rotation += 90;
-            if (session->m_viewState.rotation >= 360)
-            {
-                session->m_viewState.rotation = 0;
-            }
-
-            const std::uint64_t generation = session->m_renderGeneration.fetch_add(1, std::memory_order_acq_rel) + 1;
-            for (auto& slot : session->m_renderedPages)
-            {
-                slot.bitmap.reset();
-                slot.state = PageRenderState::unloaded;
-                slot.generation = generation;
-            }
-
-            RebuildPagesContainer(session, session->m_renderedPages, operation);
-            FinishViewStateChange(session, operation);
-            RenderVisiblePagesAsync();
-        }
+        if (m_documentViewportController) { m_documentViewportController->HandleRotateButtonClick(); }
         co_return;
     }
 
-    winrt::fire_and_forget MainWindow::ZoomInButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e)
+    winrt::fire_and_forget MainWindow::ZoomInButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
-        auto currentTab = MainTabView().SelectedItem().try_as<controls::TabViewItem>();
-        if (!currentTab || m_openedTabs.find(currentTab) == m_openedTabs.end())
-        {
-            co_return;
-        }
-
-        constexpr float maxZoom = 3.0f;
-        constexpr float zoomFactor = 1.1f;
-        const float currentZoom = PdfScrollViewer().ZoomFactor();
-        const float targetZoom = (std::min)(currentZoom * zoomFactor, maxZoom);
-
-        if (targetZoom <= currentZoom)
-        {
-            co_return;
-        }
-
-        ZoomAroundViewportCenter(PdfScrollViewer(), targetZoom);
+        if (m_documentViewportController) { m_documentViewportController->HandleZoomInButtonClick(); }
+        co_return;
     }
 
-    winrt::fire_and_forget MainWindow::ZoomOutButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e)
+    winrt::fire_and_forget MainWindow::ZoomOutButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
-        auto currentTab = MainTabView().SelectedItem().try_as<controls::TabViewItem>();
-        if (!currentTab || m_openedTabs.find(currentTab) == m_openedTabs.end())
-        {
-            co_return;
-        }
-
-        constexpr float minZoom = 0.5f;
-        constexpr float zoomFactor = 1.1f;
-        const float currentZoom = PdfScrollViewer().ZoomFactor();
-        const float targetZoom = (std::max)(currentZoom / zoomFactor, minZoom);
-
-        if (targetZoom >= currentZoom)
-        {
-            co_return;
-        }
-
-        ZoomAroundViewportCenter(PdfScrollViewer(), targetZoom);
-    }
-
-    void MainWindow::UpdateFitPageSplitButtonPresentation()
-    {
-        const bool fitHorizontally = m_lastPageFitMode == urpdf::PageFitMode::Horizontal;
-        FitVerticallyIcon().Visibility(fitHorizontally ? xaml::Visibility::Collapsed : xaml::Visibility::Visible);
-        FitHorizontallyIcon().Visibility(fitHorizontally ? xaml::Visibility::Visible : xaml::Visibility::Collapsed);
-        const wchar_t* label = fitHorizontally ? L"Fit horizontally" : L"Fit vertically";
-        controls::ToolTipService::SetToolTip(FitPageSplitButton(), winrt::box_value(label));
-        xaml::Automation::AutomationProperties::SetName(FitPageSplitButton(), label);
-    }
-
-    void MainWindow::SyncFitPageSplitButtonVisuals()
-    {
-        if (m_isClosed) { return; }
-        auto splitButton = FitPageSplitButton();
-        if (!splitButton) { return; }
-
-        // Work around WinUI SplitButton staying in the Disabled visual state after IsEnabled flips true.
-        xaml::VisualStateManager::GoToState(splitButton, splitButton.IsEnabled() ? L"Normal" : L"Disabled", false);
-
-        // Inset SplitButton background grids inside its 1px outer border to match Button's InnerBorderEdge sizing.
-        std::vector<xaml::DependencyObject> pending;
-        pending.push_back(splitButton);
-        while (!pending.empty())
-        {
-            auto current = pending.back();
-            pending.pop_back();
-            if (auto grid = current.try_as<controls::Grid>())
-            {
-                const auto name = grid.Name();
-                if (name == L"PrimaryBackgroundGrid")
-                {
-                    grid.Margin(xaml::Thickness{ 1.0, 1.0, 1.0, 1.0 });
-                    grid.CornerRadius(xaml::CornerRadius{ 3.0, 0.0, 0.0, 3.0 });
-                }
-                else if (name == L"SecondaryBackgroundGrid")
-                {
-                    grid.Margin(xaml::Thickness{ 0.0, 1.0, 1.0, 1.0 });
-                    grid.CornerRadius(xaml::CornerRadius{ 0.0, 3.0, 3.0, 0.0 });
-                }
-            }
-            const int childCount = media::VisualTreeHelper::GetChildrenCount(current);
-            for (int i = 0; i < childCount; ++i)
-            {
-                pending.push_back(media::VisualTreeHelper::GetChild(current, i));
-            }
-        }
-    }
-
-    void MainWindow::ApplyPageFit(urpdf::PageFitMode mode)
-    {
-        if (m_isClosed || m_isRendering) { return; }
-        auto session = SelectedPdfDocument();
-        if (!session || !session->m_layoutLoaded || session->m_pagecount <= 0) { return; }
-        if (m_viewStateGuard.IsPending() && !m_pendingPageFit) { return; }
-        if (!HasViewGeometry(session)) { return; }
-
-        std::vector<urpdf::PageRect> pages;
-        urpdf::ViewportGeometry viewport;
-        ReadViewGeometry(session, pages, viewport);
-
-        const int currentPage = std::clamp(
-            urpdf::CurrentPageNumber(pages, viewport).value_or(session->m_currentPageIndex),
-            1, session->m_pagecount);
-
-        auto scrollViewer = PdfScrollViewer();
-        const auto fit = urpdf::CalculatePageFitView(
-            pages, currentPage, session->m_viewState.bookView, mode,
-            viewport.width, viewport.height,
-            static_cast<double>(scrollViewer.MinZoomFactor()),
-            static_cast<double>(scrollViewer.MaxZoomFactor()));
-        if (!fit) { return; }
-
-        m_pageRenderController->CancelPendingZoomRender();
-        const auto operation = DeferViewStateSave(session);
-        m_pendingPageFit = PendingPageFit{ currentPage, session->m_viewState.bookView };
-        m_pendingLayoutViewZoom = static_cast<float>(fit->zoom);
-        m_viewRestorePhase = ViewRestorePhase::Zoom;
-        m_pendingViewSnapshot.reset();
-        scrollViewer.ChangeView(nullptr, nullptr, static_cast<float>(*m_pendingLayoutViewZoom), true);
-        FinishViewStateChange(session, operation);
+        if (m_documentViewportController) { m_documentViewportController->HandleZoomOutButtonClick(); }
+        co_return;
     }
 
     void MainWindow::FitPageSplitButton_Click(controls::SplitButton const&, controls::SplitButtonClickEventArgs const&)
     {
-        ApplyPageFit(m_lastPageFitMode);
+        if (m_documentViewportController) { m_documentViewportController->HandleFitPageSplitButtonClick(); }
     }
 
     void MainWindow::FitVerticallyMenuItem_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
-        m_lastPageFitMode = urpdf::PageFitMode::Vertical;
-        UpdateFitPageSplitButtonPresentation();
-        ApplyPageFit(m_lastPageFitMode);
+        if (m_documentViewportController) { m_documentViewportController->HandleFitVerticallyMenuItemClick(); }
     }
 
     void MainWindow::FitHorizontallyMenuItem_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
-        m_lastPageFitMode = urpdf::PageFitMode::Horizontal;
-        UpdateFitPageSplitButtonPresentation();
-        ApplyPageFit(m_lastPageFitMode);
+        if (m_documentViewportController) { m_documentViewportController->HandleFitHorizontallyMenuItemClick(); }
     }
 
     void MainWindow::BookViewButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
-        auto currentTab = MainTabView().SelectedItem().try_as<controls::TabViewItem>();
-        std::shared_ptr<PdfDocumentSession> session;
-
-        if (currentTab)
-        {
-            auto openedTab = m_openedTabs.find(currentTab);
-            if (openedTab != m_openedTabs.end())
-            {
-                session = openedTab->second;
-            }
-        }
-
-        if (!session)
-        {
-            return;
-        }
-
-        SaveViewState(session);
-        session->m_viewState.bookView = !session->m_viewState.bookView;
-        if (!session->m_hasViewAnchor)
-        {
-            session->m_viewState.anchorPage = session->m_currentPageIndex;
-            session->m_viewState.anchorX = 0.0;
-            session->m_viewState.anchorY = 0.0;
-            session->m_viewState.viewportX = 0.0;
-            session->m_viewState.viewportY = 0.0;
-            session->m_hasViewAnchor = true;
-        }
-        RestoreViewState(session);
+        if (m_documentViewportController) { m_documentViewportController->HandleBookViewButtonClick(); }
     }
 
     // PRINT

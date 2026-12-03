@@ -4,9 +4,7 @@
 #include "MainWindow.g.h"
 
 // Project
-#include "Core/DocumentViewState.h"
 #include "Pdf/MuPdfRuntime.h"
-#include "PdfPageLayout.h"
 #include "Printing/PrintController.h"
 #include "Rendering/PageRenderTypes.h"
 #include "Rendering/PdfDocumentSession.h"
@@ -68,14 +66,9 @@ namespace winrt::urPDF::implementation
         std::optional<winrt::weak_ref<controls::TabViewItem>> targetTab;
     };
 
-    struct PendingPageFit
-    {
-        int pageNumber{ 1 };
-        bool bookView{ false };
-    };
-
     class DefaultViewerPromptController;
     class DocumentSearchController;
+    class DocumentViewportController;
     class PageImageExporter;
     class PageOverlayController;
     class PageRenderController;
@@ -194,7 +187,6 @@ namespace winrt::urPDF::implementation
         std::shared_ptr<PdfDocumentSession> m_loadingTab;
         std::optional<winrt::weak_ref<controls::TabViewItem>> m_loadingTargetTab;
         std::shared_ptr<std::atomic<bool>> m_workCancelled{ std::make_shared<std::atomic<bool>>(false) };
-        std::weak_ptr<PdfDocumentSession> m_presentedTab;
         int32_t m_pageNumber{ 0 };
         int32_t m_pageCounter{ 0 };
         std::deque<PendingDocumentOpen> m_pendingOpens;
@@ -212,28 +204,10 @@ namespace winrt::urPDF::implementation
         std::unique_ptr<DocumentSearchController> m_documentSearchController;
         std::unique_ptr<PageImageExporter> m_pageImageExporter;
         std::unique_ptr<PageSelectionController> m_pageSelectionController;
+        std::unique_ptr<DocumentViewportController> m_documentViewportController;
         bool m_isRendering{ false };
-        urpdf::ViewStateGuard m_viewStateGuard;
-        bool m_isViewChanging{ false };
-        std::weak_ptr<PdfDocumentSession> m_pendingLayoutViewSaveTab;
-        std::optional<double> m_pendingLayoutViewOffsetX;
-        std::optional<double> m_pendingLayoutViewOffsetY;
-        std::optional<double> m_pendingLayoutViewZoom;
-        std::optional<std::array<double, 10>> m_pendingViewSnapshot;
-        enum class ViewRestorePhase { None, Layout, Zoom, Offsets };
-        ViewRestorePhase m_viewRestorePhase{ ViewRestorePhase::None };
-        std::optional<urpdf::DocumentViewState> m_pendingRestoreState;
-        bool m_pendingRestoreHasAnchor{ false };
-        std::optional<PendingPageFit> m_pendingPageFit;
-        urpdf::PageFitMode m_lastPageFitMode{ urpdf::PageFitMode::Vertical };
-        bool m_viewOperationReady{ false };
-        bool m_layoutViewSaveQueued{ false };
-        xaml::Media::CompositionTarget::Rendering_revoker m_viewStateRenderingRevoker;
-        bool m_zoomWasEnabled{ false };
         bool m_isClosed{ false };
         winrt::Windows::Graphics::PointInt32 m_tabDragOffset{};
-        int m_layoutRotation{ 0 };
-        foundation::Collections::IObservableVector<foundation::IInspectable> m_pageRepeaterItems{ nullptr };
 
         void CloseTab(controls::TabViewItem const& tab);
         winrt::fire_and_forget CompleteDeferredPresentation();
@@ -243,28 +217,10 @@ namespace winrt::urPDF::implementation
         std::shared_ptr<PdfDocumentSession> DetachTabForTransfer(controls::TabViewItem const& tab, bool allowViewRestore);
         void ShutdownMuPdfWork() noexcept;
         void CompleteDocumentOpen(std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t generation, int pagecount, std::vector<fz_rect> pageBounds, std::exception_ptr error);
-        void ReadViewGeometry(std::shared_ptr<PdfDocumentSession> const& session, std::vector<urpdf::PageRect>& pages, urpdf::ViewportGeometry& viewport);
-        std::optional<int32_t> VisiblePageNumber(std::shared_ptr<PdfDocumentSession> const& session);
-        std::optional<urpdf::DocumentViewState> CaptureViewState(std::shared_ptr<PdfDocumentSession> const& session);
-        void SaveViewState(std::shared_ptr<PdfDocumentSession> const& session);
-        bool HasViewGeometry(std::shared_ptr<PdfDocumentSession> const& session);
-        void UpdatePageCounter(std::shared_ptr<PdfDocumentSession> const& session);
-        void RestoreViewState(std::shared_ptr<PdfDocumentSession> const& session);
-        urpdf::ViewStateGuard::Operation DeferViewStateSave(std::shared_ptr<PdfDocumentSession> const& session);
-        bool IsCurrentViewOperation(std::shared_ptr<PdfDocumentSession> const& session, urpdf::ViewStateGuard::Operation operation);
-        void FinishViewStateChange(std::shared_ptr<PdfDocumentSession> const& session, urpdf::ViewStateGuard::Operation operation);
-        void CancelPendingViewStateSave();
-        void QueuePendingViewStateSave();
-        void AdvanceViewStateChange(std::shared_ptr<PdfDocumentSession> const& session, urpdf::ViewStateGuard::Operation operation);
-        void ScrollToPage(int32_t page);
-        void UpdateFitPageSplitButtonPresentation();
-        void SyncFitPageSplitButtonVisuals();
-        void ApplyPageFit(urpdf::PageFitMode mode);
         bool TryAcquireRenderingLock();
         void ReleaseRenderingLock();
         void ProcessPendingOpens();
         void SchedulePendingOpens();
-        void RebuildPagesContainer(std::shared_ptr<PdfDocumentSession> const& session, std::vector<PageSlot> const& pages, urpdf::ViewStateGuard::Operation operation);
         bool OwnsDocument(std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t documentId) const noexcept;
         void SyncSearchBarToDocument(std::shared_ptr<PdfDocumentSession> const& session);
         std::shared_ptr<PdfDocumentSession> SelectedPdfDocument();

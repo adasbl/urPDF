@@ -213,6 +213,7 @@
     <ClInclude Include="Settings\SettingsStore.h" />
     <ClInclude Include="Controllers\DefaultViewerPromptController.h" />
     <ClInclude Include="Controllers\DocumentSearchController.h" />
+    <ClInclude Include="Controllers\DocumentViewportController.h" />
     <ClInclude Include="Controllers\PageImageExporter.h" />
     <ClInclude Include="Controllers\PageSelectionController.h" />
     <ClInclude Include="Controllers\UiFocusHelpers.h" />
@@ -311,6 +312,7 @@
     <ClCompile Include="Settings\SettingsStore.cpp" />
     <ClCompile Include="Controllers\DefaultViewerPromptController.cpp" />
     <ClCompile Include="Controllers\DocumentSearchController.cpp" />
+    <ClCompile Include="Controllers\DocumentViewportController.cpp" />
     <ClCompile Include="Controllers\PageImageExporter.cpp" />
     <ClCompile Include="Controllers\PageSelectionController.cpp" />
     <ClCompile Include="Controllers\WindowFullscreenController.cpp" />
