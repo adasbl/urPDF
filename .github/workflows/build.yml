@@ -16,9 +16,149 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: Detect changes
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run_build: ${{ steps.filter.outputs.run_build }}
+
+    steps:
+      - name: Check whether Windows build is needed
+        id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.event.after }}
+          PUSH_FORCED: ${{ github.event.forced }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+
+          emit_result() {
+            local run_build="$1"
+            local reason="$2"
+            echo "run_build=$run_build" >> "$GITHUB_OUTPUT"
+            echo "$reason"
+            echo "$reason" >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            emit_result true "Manual workflow dispatch; running Windows build."
+            exit 0
+          fi
+
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            if [[ ! "$PR_NUMBER" =~ ^[0-9]+$ ]] || [[ ! "$PR_CHANGED_FILES" =~ ^[0-9]+$ ]] || \
+               (( PR_CHANGED_FILES <= 0 || PR_CHANGED_FILES >= 3000 )); then
+              emit_result true "Pull request file count unavailable or at API limit ($PR_CHANGED_FILES); running Windows build."
+              exit 0
+            fi
+
+            if ! response="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" \
+                --jq '[.[] | {filename, previous_filename}]')"; then
+              emit_result true "Failed to query pull request files via GitHub API; running Windows build."
+              exit 0
+            fi
+
+            if ! verdict="$(printf '%s\n' "$response" | jq -rs --argjson expected "$PR_CHANGED_FILES" '
+              (add // []) as $files
+              | ($files | length) as $count
+              | if $count == 0 or $count >= 3000 or $count != $expected then
+                  "fallback:\($count)/\($expected)"
+                elif all($files[]; (.filename | test("\\.md$"; "i")) and ((.previous_filename // null) == null or (.previous_filename | test("\\.md$"; "i")))) then
+                  "markdown-only:\($count)"
+                else
+                  "non-markdown:\($count)"
+                end
+            ')"; then
+              emit_result true "Failed to parse pull request file list; running Windows build."
+              exit 0
+            fi
+
+            case "$verdict" in
+              markdown-only:*)
+                emit_result false "Skipping Windows build: pull request only modifies Markdown files (${verdict#markdown-only:} file(s))."
+                ;;
+              non-markdown:*)
+                emit_result true "Running Windows build: pull request modifies non-Markdown files (${verdict#non-markdown:} file(s) total)."
+                ;;
+              *)
+                emit_result true "Pull request file list incomplete ($verdict); running Windows build."
+                ;;
+            esac
+            exit 0
+          fi
+
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            subject="${COMMIT_MESSAGE%%$'\n'*}"
+            subject="${subject%$'\r'}"
+            subject="$(printf '%s' "$subject" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+            if [[ "$subject" =~ ^bump:\ version\ [0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              emit_result true "Release commit detected ($subject); running Windows build."
+              exit 0
+            fi
+
+            if [[ "$PUSH_FORCED" == "true" ]] || \
+               [[ ! "$PUSH_BEFORE" =~ ^[0-9a-f]{40}$ ]] || [[ ! "$PUSH_AFTER" =~ ^[0-9a-f]{40}$ ]] || \
+               [[ "$PUSH_BEFORE" == "0000000000000000000000000000000000000000" ]] || \
+               [[ "$PUSH_BEFORE" == "$PUSH_AFTER" ]]; then
+              emit_result true "Cannot safely narrow push diff range; running Windows build."
+              exit 0
+            fi
+
+            if ! response="$(gh api "repos/$GITHUB_REPOSITORY/compare/$PUSH_BEFORE...$PUSH_AFTER?per_page=1" \
+                --jq '{status, files: [(.files // [])[] | {filename, previous_filename}]}')"; then
+              emit_result true "Failed to query push comparison via GitHub API; running Windows build."
+              exit 0
+            fi
+
+            if ! verdict="$(printf '%s\n' "$response" | jq -r '
+              (.files // []) as $files
+              | ($files | length) as $count
+              | if .status != "ahead" or $count == 0 or $count >= 300 then
+                  "fallback:\(.status // "unknown")/\($count)"
+                elif all($files[]; (.filename | test("\\.md$"; "i")) and ((.previous_filename // null) == null or (.previous_filename | test("\\.md$"; "i")))) then
+                  "markdown-only:\($count)"
+                else
+                  "non-markdown:\($count)"
+                end
+            ')"; then
+              emit_result true "Failed to parse push comparison; running Windows build."
+              exit 0
+            fi
+
+            case "$verdict" in
+              markdown-only:*)
+                emit_result false "Skipping Windows build: push to main only modifies Markdown files (${verdict#markdown-only:} file(s))."
+                ;;
+              non-markdown:*)
+                emit_result true "Running Windows build: push to main modifies non-Markdown files (${verdict#non-markdown:} file(s) total)."
+                ;;
+              *)
+                emit_result true "Push comparison incomplete or truncated ($verdict); running Windows build."
+                ;;
+            esac
+            exit 0
+          fi
+
+          emit_result true "Unhandled event ($EVENT_NAME); running Windows build."
+
   build:
     name: Release x64
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    needs: changes
+    if: >-
+      !cancelled() &&
+      needs.changes.result != 'cancelled' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.draft == false) &&
+      (needs.changes.result != 'success' || needs.changes.outputs.run_build != 'false')
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
     outputs:
