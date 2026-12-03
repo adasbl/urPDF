@@ -2,130 +2,52 @@
 
 // Corresponding
 #include "MainWindow.xaml.h"
-#include "Core/BackgroundWork.h"
-#include "Pdf/MuPdfDocument.h"
 #if __has_include("MainWindow.g.cpp")
 #include "MainWindow.g.cpp"
 #endif
 
 // Project
 #include "Controllers/DefaultViewerPromptController.h"
+#include "Controllers/DocumentOpenController.h"
 #include "Controllers/DocumentSearchController.h"
 #include "Controllers/DocumentViewportController.h"
 #include "Controllers/PageImageExporter.h"
 #include "Controllers/PageSelectionController.h"
+#include "Controllers/TabController.h"
 #include "Controllers/WindowFullscreenController.h"
-#include "Rendering/MuPdfWorkQueue.h"
 #include "Rendering/PageOverlayController.h"
 #include "Rendering/PageRenderController.h"
-#include "Rendering/PdfPageRasterizer.h"
 #include "Settings/AppSettings.h"
 #include "App.xaml.h"
 #include "SettingsPage.h"
 #include "AboutPage.h"
 
-// External libraries
-extern "C" {
-#include <mupdf/fitz.h>
-}
-
 // Standard C++
-#include <algorithm>
-#include <chrono>
-#include <cmath>
-#include <cwctype>
-#include <exception>
 #include <filesystem>
-#include <limits>
-#include <map>
 #include <memory>
 #include <string>
-#include <tuple>
 #include <utility>
 
 // Windows SDK / WinRT
-#include <shobjidl_core.h>
 #include <microsoft.ui.xaml.window.h>
-#include <winrt/Windows.Storage.h>
-#include <winrt/Windows.Storage.Pickers.h>
-#include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.ApplicationModel.DataTransfer.h>
-#include <winrt/Windows.ApplicationModel.DataTransfer.DragDrop.h>
-#include <winrt/Windows.Graphics.Imaging.h>
-#include <winrt/Windows.System.Threading.h>
-#include <winrt/Microsoft.UI.Xaml.Automation.h>
-#include <winrt/Microsoft.UI.Xaml.Input.h>
-#include <winrt/Microsoft.UI.Xaml.Media.Imaging.h>
+#include <winrt/Windows.Storage.h>
+#include <winrt/Microsoft.UI.Composition.SystemBackdrops.h>
 #include <winrt/Microsoft.UI.Dispatching.h>
 #include <winrt/Microsoft.UI.Windowing.h>
-#include <winrt/Microsoft.UI.Input.h>
+#include <winrt/Microsoft.UI.Xaml.Input.h>
+#include <winrt/Microsoft.UI.Xaml.Media.h>
 #include <winrt/Windows.UI.Xaml.Interop.h>
 
-
-namespace xaml        = winrt::Microsoft::UI::Xaml;
-namespace controls    = winrt::Microsoft::UI::Xaml::Controls;
-namespace media       = winrt::Microsoft::UI::Xaml::Media;
-namespace imaging     = winrt::Microsoft::UI::Xaml::Media::Imaging;
-namespace dispatching = winrt::Microsoft::UI::Dispatching;
-namespace backdrops   = winrt::Microsoft::UI::Composition::SystemBackdrops;
-
+namespace xaml       = winrt::Microsoft::UI::Xaml;
+namespace controls   = winrt::Microsoft::UI::Xaml::Controls;
+namespace media      = winrt::Microsoft::UI::Xaml::Media;
+namespace backdrops  = winrt::Microsoft::UI::Composition::SystemBackdrops;
 namespace foundation = winrt::Windows::Foundation;
-namespace graphics   = winrt::Windows::Graphics::Imaging;
 namespace storage    = winrt::Windows::Storage;
-namespace pickers    = winrt::Windows::Storage::Pickers;
 
 namespace
 {
-    constexpr wchar_t TabDragProperty[] = L"urPDF.Tab";
-
-    struct TabDragKeyboardState
-    {
-        HHOOK hook{};
-        bool cancelled{};
-        controls::TabViewItem tab{ nullptr };
-        void Stop()
-        {
-            if (hook) { UnhookWindowsHookEx(std::exchange(hook, nullptr)); }
-        }
-        ~TabDragKeyboardState() { Stop(); }
-    };
-    thread_local TabDragKeyboardState TabDragKeyboard;
-
-    LRESULT CALLBACK TrackTabDragKey(int code, WPARAM key, LPARAM state)
-    {
-        if (code >= 0 && key == VK_ESCAPE && !(state & 0x80000000)) { TabDragKeyboard.cancelled = true; }
-        return CallNextHookEx(nullptr, code, key, state);
-    }
-
-    struct EmptyTabContent : winrt::implements<EmptyTabContent, foundation::IStringable>
-    {
-        winrt::hstring ToString() const { return {}; }
-    };
-
-    controls::TabViewItem CreateTabItem()
-    {
-        controls::TabViewItem tab;
-        tab.Content(winrt::make<EmptyTabContent>());
-        return tab;
-    }
-
-    controls::TabViewItem DraggedTab(xaml::DragEventArgs const& args)
-    {
-        auto properties = args.DataView().Properties();
-        return properties.HasKey(TabDragProperty) ? TabDragKeyboard.tab : nullptr;
-    }
-
-    bool IsTabListDrag(xaml::DragEventArgs const& args)
-    {
-        auto element = args.OriginalSource().try_as<xaml::DependencyObject>();
-        while (element)
-        {
-            if (element.try_as<controls::Primitives::TabViewListView>()) { return true; }
-            element = media::VisualTreeHelper::GetParent(element);
-        }
-        return false;
-    }
-
     std::filesystem::path ExecutableDirectory()
     {
         std::wstring path(MAX_PATH, L'\0');
@@ -141,27 +63,6 @@ namespace
             path.resize(path.size() * 2);
         }
     }
-
-    bool IsPdfFile(storage::StorageFile const& file)
-    {
-        std::wstring fileType{ file.FileType() };
-        std::transform(fileType.begin(), fileType.end(), fileType.begin(), [](wchar_t character) { return static_cast<wchar_t>(std::towlower(character)); });
-        return fileType == L".pdf";
-    }
-
-    winrt::hstring CurrentOpenErrorMessage()
-    {
-        try { throw; }
-        catch (winrt::hresult_error const& error) { return error.message(); }
-        catch (std::exception const& error) { return winrt::to_hstring(error.what()); }
-        catch (...) { return L"The document could not be opened."; }
-    }
-
-    struct DocumentLayoutResult
-    {
-        int pagecount{ 0 };
-        std::vector<fz_rect> pageBounds;
-    };
 }
 
 
@@ -186,20 +87,9 @@ namespace winrt::urPDF::implementation
         if (m_defaultViewerPromptController) { m_defaultViewerPromptController->Shutdown(); }
         if (m_windowFullscreenController) { m_windowFullscreenController->Shutdown(); }
         m_workCancelled->store(true, std::memory_order_release);
-        for (auto const& tabEntry : m_openedTabs)
-        {
-            tabEntry.second->CancelWork();
-        }
-        if (m_loadingTab)
-        {
-            m_loadingTab->CancelWork(false);
-        }
-        m_loadingTab.reset();
-        m_loadingTargetTab.reset();
-        m_openedTabs.clear();
-        m_pendingOpens.clear();
+        if (m_documentOpenController) { m_documentOpenController->Shutdown(); }
+        if (m_tabController) { m_tabController->Shutdown(); }
         m_runtime.reset();
-        try { if (m_openErrorDialog) { m_openErrorDialog.Hide(); } } catch (...) {}
         m_printController.Shutdown();
     }
 
@@ -209,11 +99,19 @@ namespace winrt::urPDF::implementation
     }
 
     MainWindow::MainWindow(urpdf::WindowCreationOptions const& options)
-        : m_runtime(xaml::Application::Current().as<App>()->MuPdfRuntime()),
-          m_createInitialEmptyTab(options.createInitialEmptyTab)
+        : m_runtime(xaml::Application::Current().as<App>()->MuPdfRuntime())
     {
-        if (options.file || !options.filePath.empty()) { m_pendingOpens.push_back({ options }); }
         InitializeComponent();
+
+        auto getWindowHandle = [this]() -> HWND
+        {
+            HWND hwnd{};
+            if (auto nativeWindow = try_as<::IWindowNative>(); nativeWindow && SUCCEEDED(nativeWindow->get_WindowHandle(&hwnd)))
+            {
+                return hwnd;
+            }
+            return nullptr;
+        };
 
         m_windowFullscreenController = std::make_unique<WindowFullscreenController>(
             WindowFullscreenController::Host{
@@ -232,15 +130,7 @@ namespace winrt::urPDF::implementation
                 .pdfScrollViewer = PdfScrollViewer(),
                 .settingsOverlay = SettingsOverlay(),
                 .rootFrame = RootFrame(),
-                .getWindowHandle = [this]() -> HWND
-                {
-                    HWND hwnd{};
-                    if (auto nativeWindow = try_as<::IWindowNative>(); nativeWindow && SUCCEEDED(nativeWindow->get_WindowHandle(&hwnd)))
-                    {
-                        return hwnd;
-                    }
-                    return nullptr;
-                },
+                .getWindowHandle = getWindowHandle,
                 .extendsContentIntoTitleBar = [this] { return ExtendsContentIntoTitleBar(); },
                 .setTitleBar = [this](xaml::UIElement const& titleBar) { SetTitleBar(titleBar); },
                 .activateWindow = [this] { Activate(); },
@@ -250,7 +140,7 @@ namespace winrt::urPDF::implementation
                     auto session = SelectedPdfDocument();
                     return session && session->m_layoutLoaded;
                 },
-                .isTabDragging = [] { return TabDragKeyboard.tab != nullptr; },
+                .isTabDragging = [] { return TabController::IsTabDragging(); },
                 .isPageTextDragging = [this] { return m_pageSelectionController && m_pageSelectionController->IsDragging(); },
                 .beginCompleteDeferredPresentation = [this] { CompleteDeferredPresentation(); },
                 .onMoveSizeEntered = [](winrt::Microsoft::UI::WindowId windowId)
@@ -332,7 +222,7 @@ namespace winrt::urPDF::implementation
                     return OwnsDocument(session, documentId);
                 },
                 .layoutRotation = [this] { return m_documentViewportController ? m_documentViewportController->LayoutRotation() : 0; },
-                .isOpeningDocument = [this] { return m_isRendering; },
+                .isOpeningDocument = [this] { return m_documentOpenController && m_documentOpenController->IsOpeningDocument(); },
                 .isViewStatePending = [this] { return m_documentViewportController && m_documentViewportController->IsViewStatePending(); },
                 .updateTitleBarPassthroughRegions = [this] { UpdateTitleBarPassthroughRegions(); }
             });
@@ -376,15 +266,7 @@ namespace winrt::urPDF::implementation
                 .runtime = m_runtime,
                 .workCancelled = m_workCancelled,
                 .isClosed = [this] { return m_isClosed; },
-                .getWindowHandle = [this]() -> HWND
-                {
-                    HWND hwnd{};
-                    if (auto nativeWindow = try_as<::IWindowNative>(); nativeWindow && SUCCEEDED(nativeWindow->get_WindowHandle(&hwnd)))
-                    {
-                        return hwnd;
-                    }
-                    return nullptr;
-                }
+                .getWindowHandle = getWindowHandle
             });
 
         m_pageSelectionController = std::make_unique<PageSelectionController>(
@@ -428,12 +310,99 @@ namespace winrt::urPDF::implementation
                 .selectionController = m_pageSelectionController.get(),
                 .isClosed = [this] { return m_isClosed; },
                 .selectedSession = [this] { return SelectedPdfDocument(); },
-                .isOpeningDocument = [this] { return m_isRendering; },
+                .isOpeningDocument = [this] { return m_documentOpenController && m_documentOpenController->IsOpeningDocument(); },
                 .displayPageNumber = [this] { return m_pageNumber; },
                 .setDisplayPageNumber = [this](int32_t value) { DisplayPageNumber(value); },
                 .setDisplayPageCount = [this](int32_t value) { DisplayPageCount(value); },
                 .updateTitleBarPassthroughRegions = [this] { UpdateTitleBarPassthroughRegions(); }
             });
+
+        m_documentOpenController = std::make_unique<DocumentOpenController>(
+            DocumentOpenController::Host{
+                .dispatcher = DispatcherQueue(),
+                .mainWindowUI = MainWindowUI(),
+                .zoomInButton = ZoomInButton(),
+                .zoomOutButton = ZoomOutButton(),
+                .rotateButton = RotateButton(),
+                .runtime = m_runtime,
+                .workCancelled = m_workCancelled,
+                .viewportController = m_documentViewportController.get(),
+                .renderController = m_pageRenderController.get(),
+                .tabController = nullptr,
+                .isClosed = [this] { return m_isClosed; },
+                .getWindowHandle = getWindowHandle,
+                .allocateDocumentId = [] { return xaml::Application::Current().as<App>()->AllocateDocumentId(); },
+                .updateTitleBarPassthroughRegions = [this] { UpdateTitleBarPassthroughRegions(); },
+                .beginResolvePathOpen = [this](PendingDocumentOpen request) { OpenPdfPathAsync(std::move(request)); },
+                .showOpenError = [this](winrt::hstring message) { ShowOpenErrorAsync(std::move(message)); }
+            });
+
+        m_tabController = std::make_unique<TabController>(
+            TabController::Host{
+                .mainTabView = MainTabView(),
+                .emptyTabDropZone = EmptyTabDropZone(),
+                .emptyTabDropHint = EmptyTabDropHint(),
+                .appWindow = AppWindow(),
+                .runtime = m_runtime,
+                .fullscreenController = m_windowFullscreenController.get(),
+                .defaultViewerPromptController = m_defaultViewerPromptController.get(),
+                .overlayController = m_pageOverlayController.get(),
+                .renderController = m_pageRenderController.get(),
+                .searchController = m_documentSearchController.get(),
+                .selectionController = m_pageSelectionController.get(),
+                .viewportController = m_documentViewportController.get(),
+                .openController = m_documentOpenController.get(),
+                .createInitialEmptyTab = options.createInitialEmptyTab,
+                .isClosed = [this] { return m_isClosed; },
+                .getWindowHandle = getWindowHandle,
+                .closeWindow = [this] { Close(); },
+                .bringToFront = [this] { BringToFront(); },
+                .syncSearchBarToDocument = [this](std::shared_ptr<PdfDocumentSession> const& session)
+                {
+                    SyncSearchBarToDocument(session);
+                },
+                .refreshTabDragRegions = [] { xaml::Application::Current().as<App>()->RefreshTabDragRegions(); },
+                .findTabControllerForTab = [](controls::TabViewItem const& tab) -> TabController*
+                {
+                    auto window = xaml::Application::Current().as<App>()->FindWindowForTab(tab);
+                    return window ? get_self<MainWindow>(window)->m_tabController.get() : nullptr;
+                },
+                .isWindowRegistered = [this]
+                {
+                    auto window = xaml::Application::Current().as<App>()->FindWindow(AppWindow().Id());
+                    return window && get_self<MainWindow>(window) == this;
+                },
+                .requestCloseEmptyWindow = [](winrt::Microsoft::UI::WindowId windowId)
+                {
+                    xaml::Application::Current().as<App>()->RequestCloseEmptyWindow(windowId);
+                },
+                .tearOutTabToNewWindow = [this](controls::TabViewItem const& tab,
+                    std::optional<winrt::Windows::Graphics::RectInt32> const& targetBounds)
+                {
+                    auto app = xaml::Application::Current().as<App>();
+                    urpdf::WindowCreationOptions windowOptions;
+                    windowOptions.createInitialEmptyTab = false;
+                    windowOptions.deferPresentation = true;
+                    auto window = app->CreateWindow(windowOptions);
+                    try
+                    {
+                        if (targetBounds)
+                        {
+                            window.AppWindow().MoveAndResize(*targetBounds);
+                        }
+                        auto destination = get_self<MainWindow>(window);
+                        if (!destination->TransferTabFrom(*this, tab, 0)) { window.Close(); }
+                        else { destination->ShowPreparedWindow(); }
+                    }
+                    catch (...)
+                    {
+                        window.Close();
+                        throw;
+                    }
+                }
+            });
+        m_documentOpenController->SetTabController(m_tabController.get());
+        m_documentOpenController->QueueInitialDocument(options);
 
         PdfScrollViewer().Loaded([weakThis = get_weak()](auto const&, auto const&)
         {
@@ -558,7 +527,7 @@ namespace winrt::urPDF::implementation
     }
 
 
-    // SETTINGS 
+    // SETTINGS
     void MainWindow::SettingsButton_Click(
         foundation::IInspectable const&,
         xaml::RoutedEventArgs const&)
@@ -609,12 +578,12 @@ namespace winrt::urPDF::implementation
         if (m_pageSelectionController)
         {
             m_pageSelectionController->SetAllowSelectingImages(settings.allowSelectingImages);
-            if (!settings.allowSelectingImages)
+            if (!settings.allowSelectingImages && m_tabController)
             {
-                for (auto const& [tab, session] : m_openedTabs)
+                m_tabController->ForEachOpenedSession([this](std::shared_ptr<PdfDocumentSession> const& session)
                 {
-                    if (session) { m_pageSelectionController->ClearPageImageSelection(session); }
-                }
+                    m_pageSelectionController->ClearPageImageSelection(session);
+                });
             }
         }
         if (!settings.askToSetAsDefaultPdfViewer && m_defaultViewerPromptController)
@@ -734,554 +703,96 @@ namespace winrt::urPDF::implementation
 
     void MainWindow::TabView_Loaded(foundation::IInspectable const& sender, xaml::RoutedEventArgs const&)
     {
-        auto tabView = sender.as<controls::TabView>();
-        if (m_createInitialEmptyTab && tabView.TabItems().Size() == 0)
-        {
-            TabView_AddButtonClick(tabView, nullptr);
-        }
-
-        if (m_windowFullscreenController)
-        {
-            m_windowFullscreenController->AttachMoveSizeObserver();
-        }
-
-        m_isTabViewLoaded = true;
-        ProcessPendingOpens();
-        m_defaultViewerPromptController->SchedulePrompt();
+        if (m_tabController) { m_tabController->HandleTabViewLoaded(sender.as<controls::TabView>()); }
     }
 
     void MainWindow::TabView_AddButtonClick(foundation::IInspectable const&, foundation::IInspectable const&)
     {
-        auto tabView = MainTabView();
-
-        auto newTab = CreateTabItem();
-
-        newTab.Header(winrt::box_value(L"New tab"));
-        controls::SymbolIconSource tabIcon;
-        tabIcon.Symbol(controls::Symbol::Document);
-        newTab.IconSource(tabIcon);
-
-        tabView.TabItems().Append(newTab);
-
-        tabView.SelectedItem(newTab);
+        if (m_tabController) { m_tabController->HandleAddButtonClick(); }
     }
 
     void MainWindow::TabView_SelectionChanged(foundation::IInspectable const& sender, controls::SelectionChangedEventArgs const& args)
     {
-        for (auto const& removedItem : args.RemovedItems())
-        {
-            auto removedTab = removedItem.try_as<controls::TabViewItem>();
-            auto removedEntry = m_openedTabs.find(removedTab);
-            if (removedEntry != m_openedTabs.end())
-            {
-                m_documentViewportController->SaveViewState(removedEntry->second);
-                m_pageSelectionController->CancelSelectionCopy(removedEntry->second);
-                m_documentSearchController->CancelPendingSearchDebounce(removedEntry->second);
-            }
-        }
-        m_pageOverlayController->ClearPageOverlays();
-        m_pageRenderController->CancelPendingZoomRender();
-        auto tabView = sender.as<controls::TabView>();
-        auto currentTab = tabView.SelectedItem().try_as<controls::TabViewItem>();
-        auto currentEntry = m_openedTabs.find(currentTab);
-        auto session = currentEntry != m_openedTabs.end() ? currentEntry->second : nullptr;
-
-        for (auto const& removedItem : args.RemovedItems())
-        {
-            auto removedTab = removedItem.try_as<controls::TabViewItem>();
-            if (!removedTab)
-            {
-                continue;
-            }
-
-            auto removedEntry = m_openedTabs.find(removedTab);
-            if (removedEntry != m_openedTabs.end())
-            {
-                m_pageRenderController->ReleaseSlotsOutsideRange(removedEntry->second, 0, -1);
-            }
-        }
-        if (session)
-        {
-            m_documentViewportController->RestoreViewState(session);
-            SyncSearchBarToDocument(session);
-            return;
-        }
-
-        EmptyTabDropZone().Visibility(currentTab ? xaml::Visibility::Visible : xaml::Visibility::Collapsed);
-        SyncSearchBarToDocument(nullptr);
-        if (!m_isClosed && tabView.TabItems().Size() > 0 && m_windowFullscreenController && m_windowFullscreenController->IsFullscreen())
-        {
-            m_windowFullscreenController->ExitFullscreen();
-        }
-        m_documentViewportController->PresentEmptyView();
+        if (m_tabController) { m_tabController->HandleSelectionChanged(sender.as<controls::TabView>(), args); }
     }
 
     void MainWindow::TabView_TabCloseRequested(foundation::IInspectable const&, controls::TabViewTabCloseRequestedEventArgs const& args)
     {
-        CloseTab(args.Tab());
+        if (m_tabController) { m_tabController->HandleTabCloseRequested(args); }
     }
 
     bool MainWindow::CanDetachTab(controls::TabViewItem const& tab)
     {
-        return CanTransferTab(tab, false);
-    }
-
-    bool MainWindow::CanTransferTab(controls::TabViewItem const& tab, bool allowViewRestore)
-    {
-        if (!tab || m_isClosed) { return false; }
-
-        auto tabView = MainTabView();
-        uint32_t index;
-        if (!tabView.TabItems().IndexOf(tab, index)) { return false; }
-        if (m_isRendering || m_loadingTab) { return false; }
-
-        auto openedTab = m_openedTabs.find(tab);
-        if (openedTab == m_openedTabs.end()) { return true; }
-        return m_documentViewportController
-            && m_documentViewportController->CanTransferSession(openedTab->second, tabView.SelectedItem() == tab, allowViewRestore);
+        return m_tabController && m_tabController->CanDetachTab(tab);
     }
 
     std::shared_ptr<PdfDocumentSession> MainWindow::DetachTab(controls::TabViewItem const& tab)
     {
-        return DetachTabForTransfer(tab, false);
-    }
-
-    std::shared_ptr<PdfDocumentSession> MainWindow::DetachTabForTransfer(controls::TabViewItem const& tab, bool allowViewRestore)
-    {
-        if (!CanTransferTab(tab, allowViewRestore)) { return nullptr; }
-
-        auto openedTab = m_openedTabs.find(tab);
-        if (openedTab == m_openedTabs.end()) { return nullptr; }
-        auto session = openedTab->second;
-        auto tabView = MainTabView();
-        uint32_t index;
-        if (!tabView.TabItems().IndexOf(tab, index)) { return nullptr; }
-
-        if (tabView.SelectedItem() == tab) { m_documentViewportController->SaveViewState(session); }
-
-        m_pageSelectionController->ClearPageTextSelection(session);
-        m_pageSelectionController->ClearPageImageSelection(session);
-        m_documentSearchController->ResetPendingDocumentSearch(session);
-        const auto generation = session->m_renderGeneration.fetch_add(1, std::memory_order_acq_rel) + 1;
-        for (auto& links : session->m_pageLinks) { links.ResetPending(); }
-        for (auto& text : session->m_pageText) { text.ResetPending(); }
-        m_pageRenderController->CancelPendingZoomRenderFor(session);
-        m_documentViewportController->DetachSessionPresentation(session);
-
-        m_pageRenderController->ClearDocumentCache(session->m_documentId);
-        m_pageOverlayController->ClearPageOverlays(session->m_documentId);
-        m_pageRenderController->ReleaseSlotsOutsideRange(session, 0, -1);
-        for (auto& slot : session->m_renderedPages)
-        {
-            slot = PageSlot{ slot.pdfBounds };
-            slot.generation = generation;
-        }
-        session->m_retainedPageFirst = 0;
-        session->m_retainedPageLast = -1;
-
-        m_openedTabs.erase(openedTab);
-        tabView.TabItems().RemoveAt(index);
-        if (!m_isClosed && tabView.TabItems().Size() > 0 && m_openedTabs.empty() && m_windowFullscreenController && m_windowFullscreenController->IsFullscreen())
-        {
-            m_windowFullscreenController->ExitFullscreen();
-        }
-        return session;
+        return m_tabController ? m_tabController->DetachTab(tab) : nullptr;
     }
 
     bool MainWindow::DetachEmptyTab(controls::TabViewItem const& tab)
     {
-        if (!CanDetachTab(tab) || m_openedTabs.contains(tab)) { return false; }
-
-        auto tabView = MainTabView();
-        uint32_t index;
-        if (!tabView.TabItems().IndexOf(tab, index)) { return false; }
-        if (tabView.SelectedItem() == tab)
-        {
-            m_pageRenderController->CancelPendingZoomRender();
-            m_documentViewportController->ResetPresentation();
-        }
-        tabView.TabItems().RemoveAt(index);
-        return true;
+        return m_tabController && m_tabController->DetachEmptyTab(tab);
     }
 
     controls::TabViewItem MainWindow::AttachTab(std::shared_ptr<PdfDocumentSession> const& session, int32_t index,
         controls::TabViewItem const& transferredTab)
     {
-        if (m_isClosed || m_isRendering || !session || !session->m_layoutLoaded || !session->m_doc
-            || session->m_documentId == 0 || session->m_runtime != m_runtime)
-        {
-            return nullptr;
-        }
-        if (std::any_of(m_openedTabs.begin(), m_openedTabs.end(),
-            [&](auto const& entry) { return entry.second == session; }))
-        {
-            return nullptr;
-        }
-
-        auto tabView = MainTabView();
-        auto items = tabView.TabItems();
-        const auto insertionIndex = static_cast<uint32_t>(std::clamp(index, 0, static_cast<int32_t>(items.Size())));
-
-        auto tab = transferredTab ? transferredTab : CreateTabItem();
-        uint32_t existingIndex;
-        if (items.IndexOf(tab, existingIndex)) { return nullptr; }
-        tab.Header(winrt::box_value(session->m_fileName));
-        controls::SymbolIconSource icon;
-        icon.Symbol(controls::Symbol::Document);
-        tab.IconSource(icon);
-
-        m_documentViewportController->SavePresentedViewState();
-        m_openedTabs.emplace(tab, session);
-        try
-        {
-            items.InsertAt(insertionIndex, tab);
-            tabView.SelectedItem(tab);
-        }
-        catch (...)
-        {
-            m_openedTabs.erase(tab);
-            uint32_t insertedIndex;
-            if (items.IndexOf(tab, insertedIndex)) { items.RemoveAt(insertedIndex); }
-            throw;
-        }
-        return tab;
+        return m_tabController ? m_tabController->AttachTab(session, index, transferredTab) : nullptr;
     }
 
     controls::TabViewItem MainWindow::AttachEmptyTab(controls::TabViewItem const& tab, int32_t index)
     {
-        if (!tab || m_isClosed || m_isRendering || m_loadingTab || m_openedTabs.contains(tab)
-            || (m_documentViewportController && m_documentViewportController->IsBusyWithNonRestoreViewChange()))
-        {
-            return nullptr;
-        }
-        auto tabView = MainTabView();
-        auto items = tabView.TabItems();
-        uint32_t existingIndex;
-        if (items.IndexOf(tab, existingIndex) || xaml::Application::Current().as<App>()->FindWindowForTab(tab))
-        {
-            return nullptr;
-        }
-        const auto insertionIndex = static_cast<uint32_t>(std::clamp(index, 0, static_cast<int32_t>(items.Size())));
-
-        m_documentViewportController->SavePresentedViewState();
-        try
-        {
-            items.InsertAt(insertionIndex, tab);
-            tabView.SelectedItem(tab);
-        }
-        catch (...)
-        {
-            uint32_t insertedIndex;
-            if (items.IndexOf(tab, insertedIndex)) { items.RemoveAt(insertedIndex); }
-            throw;
-        }
-        return tab;
-    }
-
-    bool MainWindow::CanReceiveTabFrom(MainWindow& source, controls::TabViewItem const& tab)
-    {
-        if (&source == this || m_isClosed || m_isRendering || m_loadingTab || m_runtime != source.m_runtime
-            || (m_documentViewportController && m_documentViewportController->IsBusyWithNonRestoreViewChange())
-            || !source.CanTransferTab(tab, true))
-        {
-            return false;
-        }
-
-        auto app = xaml::Application::Current().as<App>();
-        auto sourceWindow = app->FindWindowForTab(tab);
-        auto destinationWindow = app->FindWindow(AppWindow().Id());
-        return sourceWindow && get_self<MainWindow>(sourceWindow) == &source && destinationWindow && get_self<MainWindow>(destinationWindow) == this;
+        return m_tabController ? m_tabController->AttachEmptyTab(tab, index) : nullptr;
     }
 
     bool MainWindow::TransferTabFrom(MainWindow& source, controls::TabViewItem const& tab, int32_t index)
     {
-        if (!CanReceiveTabFrom(source, tab)) { return false; }
-        auto sourceTabView = source.MainTabView();
-        uint32_t originalIndex;
-        if (!sourceTabView.TabItems().IndexOf(tab, originalIndex)) { return false; }
-        auto originalSelection = sourceTabView.SelectedItem();
-        const bool isEmptyTab = !source.m_openedTabs.contains(tab);
-        std::shared_ptr<PdfDocumentSession> session;
-        if (isEmptyTab)
-        {
-            if (!source.DetachEmptyTab(tab)) { return false; }
-        }
-        else
-        {
-            session = source.DetachTabForTransfer(tab, true);
-            if (!session) { return false; }
-        }
-
-        auto restoreSourceTab = [&]
-        {
-            if (session) { source.m_openedTabs.emplace(tab, session); }
-            try
-            {
-                sourceTabView.TabItems().InsertAt(originalIndex, tab);
-            }
-            catch (...)
-            {
-                if (session) { source.m_openedTabs.erase(tab); }
-                throw;
-            }
-            if (sourceTabView.SelectedItem() != originalSelection)
-            {
-                if (source.m_documentViewportController) { source.m_documentViewportController->SavePresentedViewState(); }
-                sourceTabView.SelectedItem(originalSelection);
-            }
-        };
-
-        controls::TabViewItem attached{ nullptr };
-        try
-        {
-            if (isEmptyTab)
-            {
-                auto incoming = CreateTabItem();
-                incoming.Header(tab.Header());
-                incoming.IconSource(tab.IconSource());
-                attached = AttachEmptyTab(incoming, index);
-            }
-            else { attached = AttachTab(session, index); }
-        }
-        catch (...)
-        {
-            restoreSourceTab();
-            throw;
-        }
-        if (!attached)
-        {
-            restoreSourceTab();
-            return false;
-        }
-        if (source.MainTabView().TabItems().Size() == 0)
-        {
-            if (m_windowFullscreenController && m_windowFullscreenController->IsPresentationPending())
-            {
-                m_windowFullscreenController->SetSourceWindowToClose(source.AppWindow().Id());
-            }
-            else
-            {
-                xaml::Application::Current().as<App>()->RequestCloseEmptyWindow(source.AppWindow().Id());
-            }
-        }
-        BringToFront();
-        return true;
+        return m_tabController && source.m_tabController
+            && m_tabController->TransferTabFrom(*source.m_tabController, tab, index);
     }
 
     void MainWindow::TabView_TabDragStarting(controls::TabView const& sender,
         controls::TabViewTabDragStartingEventArgs const& args)
     {
-        auto tab = args.Tab();
-        auto tabView = MainTabView();
-        uint32_t index;
-        // Reordering does not transfer document ownership. View-state transfer
-        // checks belong at the drop, after the selection has settled.
-        if (sender != tabView || !tab || m_isClosed || m_isRendering || m_loadingTab
-            || !tabView.TabItems().IndexOf(tab, index))
-        {
-            args.Cancel(true);
-            return;
-        }
-
-        TabDragKeyboard.Stop();
-        TabDragKeyboard.cancelled = false;
-        TabDragKeyboard.tab = tab;
-        xaml::Application::Current().as<App>()->RefreshTabDragRegions();
-        TabDragKeyboard.hook = SetWindowsHookExW(WH_KEYBOARD, TrackTabDragKey, nullptr, GetCurrentThreadId());
-        args.Data().SetData(TabDragProperty, winrt::box_value(true));
-        args.Data().Properties().Insert(TabDragProperty, winrt::box_value(true));
-        args.Data().RequestedOperation(winrt::Windows::ApplicationModel::DataTransfer::DataPackageOperation::Move);
-        POINT cursor{};
-        if (GetCursorPos(&cursor))
-        {
-            const auto position = AppWindow().Position();
-            const auto tabPosition = tab.TransformToVisual(sender).TransformPoint({});
-            const auto scale = tab.XamlRoot().RasterizationScale();
-            const auto firstTab = sender.TabItems().GetAt(0).as<controls::TabViewItem>();
-            const auto firstPosition = firstTab.TransformToVisual(sender).TransformPoint({});
-            m_tabDragOffset = { cursor.x - position.X - static_cast<int32_t>((tabPosition.X - firstPosition.X) * scale),
-                cursor.y - position.Y };
-        }
+        if (m_tabController) { m_tabController->HandleTabDragStarting(sender, args); }
     }
 
     void MainWindow::TabView_TabDragCompleted(controls::TabView const&, controls::TabViewTabDragCompletedEventArgs const&)
     {
-        TabDragKeyboard.Stop();
-        TabDragKeyboard.tab = nullptr;
-        xaml::Application::Current().as<App>()->RefreshTabDragRegions();
+        if (m_tabController) { m_tabController->HandleTabDragCompleted(); }
     }
 
     void MainWindow::TabView_TabStripDragOver(foundation::IInspectable const&, xaml::DragEventArgs const& args)
     {
-        auto tab = DraggedTab(args);
-        auto source = xaml::Application::Current().as<App>()->FindWindowForTab(tab);
-        if (!source) { return; }
-        auto sourceWindow = get_self<MainWindow>(source);
-        if (sourceWindow == this && IsTabListDrag(args)) { return; }
-        args.AcceptedOperation((sourceWindow == this || CanReceiveTabFrom(*sourceWindow, tab))
-            ? winrt::Windows::ApplicationModel::DataTransfer::DataPackageOperation::Move
-            : winrt::Windows::ApplicationModel::DataTransfer::DataPackageOperation::None);
-        args.DragUIOverride().IsCaptionVisible(false);
-        args.DragUIOverride().IsGlyphVisible(false);
-        args.Handled(true);
+        if (m_tabController) { m_tabController->HandleTabStripDragOver(args); }
     }
 
     void MainWindow::TabView_TabStripDrop(foundation::IInspectable const&, xaml::DragEventArgs const& args)
     {
-        auto tab = DraggedTab(args);
-        auto source = xaml::Application::Current().as<App>()->FindWindowForTab(tab);
-        if (!source) { return; }
-        const bool reordering = get_self<MainWindow>(source) == this;
-        if (reordering && IsTabListDrag(args)) { return; }
-
-        auto tabView = MainTabView();
-        const auto pointer = args.GetPosition(tabView);
-        int32_t index = 0;
-        for (auto const& item : tabView.TabItems())
-        {
-            if (reordering && item == tab) { continue; }
-            auto target = item.as<controls::TabViewItem>();
-            const auto bounds = target.TransformToVisual(tabView).TransformBounds(
-                { 0, 0, static_cast<float>(target.ActualWidth()), static_cast<float>(target.ActualHeight()) });
-            if (pointer.X < bounds.X + bounds.Width / 2) { break; }
-            ++index;
-        }
-        bool moved = false;
-        if (reordering)
-        {
-            uint32_t oldIndex;
-            auto items = tabView.TabItems();
-            if (items.IndexOf(tab, oldIndex))
-            {
-                const auto newIndex = static_cast<uint32_t>(index);
-                if (newIndex != oldIndex)
-                {
-                    items.RemoveAt(oldIndex);
-                    items.InsertAt(newIndex, tab);
-                }
-                tabView.SelectedItem(tab);
-                moved = true;
-            }
-        }
-        else { moved = TransferTabFrom(*get_self<MainWindow>(source), tab, index); }
-        args.AcceptedOperation(moved
-            ? winrt::Windows::ApplicationModel::DataTransfer::DataPackageOperation::Move
-            : winrt::Windows::ApplicationModel::DataTransfer::DataPackageOperation::None);
-        args.Handled(true);
+        if (m_tabController) { m_tabController->HandleTabStripDrop(args); }
     }
 
     void MainWindow::TabView_TabDroppedOutside(controls::TabView const& sender,
         controls::TabViewTabDroppedOutsideEventArgs const& args)
     {
-        if (sender != MainTabView() || TabDragKeyboard.cancelled || (GetAsyncKeyState(VK_ESCAPE) & 0x8000)
-            || (GetAsyncKeyState(VK_LBUTTON) & 0x8000)) { return; }
-        auto tab = args.Tab();
-        if (!CanTransferTab(tab, true)) { return; }
-
-        auto app = xaml::Application::Current().as<App>();
-        urpdf::WindowCreationOptions options;
-        options.createInitialEmptyTab = false;
-        options.deferPresentation = true;
-        auto window = app->CreateWindow(options);
-        try
-        {
-            POINT cursor{};
-            if (GetCursorPos(&cursor))
-            {
-                auto nativeWindow = try_as<::IWindowNative>();
-                HWND hwnd{};
-                WINDOWPLACEMENT placement{};
-                placement.length = sizeof(placement);
-                RECT normalBounds{};
-                if (nativeWindow && SUCCEEDED(nativeWindow->get_WindowHandle(&hwnd))
-                    && GetWindowPlacement(hwnd, &placement))
-                {
-                    normalBounds = placement.rcNormalPosition;
-                }
-
-                MONITORINFO monitorInfo{};
-                monitorInfo.cbSize = sizeof(monitorInfo);
-                if (GetMonitorInfoW(MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST), &monitorInfo))
-                {
-                    if (const auto bounds = urpdf::ResolveTabTearOutPlacement(normalBounds, monitorInfo.rcWork,
-                        cursor, { m_tabDragOffset.X, m_tabDragOffset.Y }))
-                    {
-                        window.AppWindow().MoveAndResize({ static_cast<int32_t>(bounds->left), static_cast<int32_t>(bounds->top),
-                            static_cast<int32_t>(bounds->right - bounds->left), static_cast<int32_t>(bounds->bottom - bounds->top) });
-                    }
-                }
-            }
-            auto destination = get_self<MainWindow>(window);
-            if (!destination->TransferTabFrom(*this, tab, 0)) { window.Close(); }
-            else { destination->ShowPreparedWindow(); }
-        }
-        catch (...)
-        {
-            window.Close();
-            throw;
-        }
+        if (m_tabController) { m_tabController->HandleTabDroppedOutside(sender, args); }
     }
 
     void MainWindow::CloseIfEmpty()
     {
-        if (!m_isClosed && !m_isRendering && !m_loadingTab && MainTabView().TabItems().Size() == 0)
-        {
-            Close();
-        }
-    }
-
-    void MainWindow::CloseTab(controls::TabViewItem const& tab)
-    {
-        if (!tab) { return; }
-
-        auto tabView = MainTabView();
-
-        auto openedTab = m_openedTabs.find(tab);
-        if (openedTab != m_openedTabs.end())
-        {
-            m_pageRenderController->CancelPendingZoomRenderFor(openedTab->second);
-            m_pageSelectionController->ClearPageTextSelection(openedTab->second);
-            m_pageSelectionController->ClearPageImageSelection(openedTab->second);
-            m_documentSearchController->CancelPendingSearchDebounce(openedTab->second);
-            openedTab->second->ResetSearchSession();
-            openedTab->second->CancelWork();
-            m_pageOverlayController->ClearPageOverlays(openedTab->second->m_documentId);
-            m_pageRenderController->ClearDocumentCache(openedTab->second->m_documentId);
-            m_openedTabs.erase(openedTab);
-        }
-
-        uint32_t index;
-        if (tabView.TabItems().IndexOf(tab, index))
-        {
-            tabView.TabItems().RemoveAt(index);
-        }
-
-        if (tabView.TabItems().Size() == 0 && !m_isClosed)
-        {
-            Close();
-        }
-        else if (!m_isClosed && m_openedTabs.empty() && m_windowFullscreenController && m_windowFullscreenController->IsFullscreen())
-        {
-            m_windowFullscreenController->ExitFullscreen();
-        }
+        if (m_tabController) { m_tabController->CloseIfEmpty(); }
     }
 
     void MainWindow::EmptyTab_DragOver(foundation::IInspectable const&, xaml::DragEventArgs const& args)
     {
-        if (args.DataView().Contains(winrt::Windows::ApplicationModel::DataTransfer::StandardDataFormats::StorageItems()))
-        {
-            args.AcceptedOperation(winrt::Windows::ApplicationModel::DataTransfer::DataPackageOperation::Copy);
-            EmptyTabDropHint().Visibility(xaml::Visibility::Visible);
-        }
-        else
-        {
-            args.AcceptedOperation(winrt::Windows::ApplicationModel::DataTransfer::DataPackageOperation::None);
-        }
+        if (m_tabController) { m_tabController->HandleEmptyTabDragOver(args); }
     }
 
     void MainWindow::EmptyTab_DragLeave(foundation::IInspectable const&, xaml::DragEventArgs const&)
     {
-        EmptyTabDropHint().Visibility(xaml::Visibility::Collapsed);
+        if (m_tabController) { m_tabController->HandleEmptyTabDragLeave(); }
     }
 
     winrt::fire_and_forget MainWindow::EmptyTab_Drop(foundation::IInspectable const&, xaml::DragEventArgs const& args)
@@ -1289,45 +800,34 @@ namespace winrt::urPDF::implementation
         auto strongThis = get_strong();
         auto deferral = args.GetDeferral();
         winrt::weak_ref<controls::TabViewItem> targetTab;
-        if (auto selectedTab = MainTabView().SelectedItem().try_as<controls::TabViewItem>()) { targetTab = winrt::make_weak(selectedTab); }
+        if (auto selectedTab = MainTabView().SelectedItem().try_as<controls::TabViewItem>())
+        {
+            targetTab = winrt::make_weak(selectedTab);
+        }
         auto storageItems = co_await args.DataView().GetStorageItemsAsync();
 
         EmptyTabDropHint().Visibility(xaml::Visibility::Collapsed);
         deferral.Complete();
 
-        for (auto const& item : storageItems)
+        if (!m_isClosed && m_tabController)
         {
-            auto file = item.try_as<storage::StorageFile>();
-            if (file && IsPdfFile(file))
-            {
-                urpdf::WindowCreationOptions document;
-                document.file = file;
-                OpenDocument(document, std::exchange(targetTab, {}));
-            }
+            m_tabController->OpenDroppedStorageItems(storageItems, std::move(targetTab));
         }
     }
 
 
-    // FILE OPENING 
-    foundation::IAsyncOperation<storage::StorageFile> MainWindow::PickPdfFileAsync()
-    {
-        pickers::FileOpenPicker filePicker;
-        filePicker.FileTypeFilter().Append(L".pdf");
-
-        HWND hwnd;
-        this->try_as<::IWindowNative>()->get_WindowHandle(&hwnd);
-        filePicker.as<::IInitializeWithWindow>()->Initialize(hwnd);
-
-        co_return co_await filePicker.PickSingleFileAsync();
-    }
-
+    // FILE OPENING
     winrt::fire_and_forget MainWindow::OpenPdfFileAsync(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         auto strongThis = get_strong();
+        if (!m_documentOpenController) { co_return; }
         auto selectedTab = MainTabView().SelectedItem().try_as<controls::TabViewItem>();
         winrt::weak_ref<controls::TabViewItem> targetTab;
-        if (selectedTab && !m_openedTabs.contains(selectedTab)) { targetTab = winrt::make_weak(selectedTab); }
-        auto file = co_await PickPdfFileAsync();
+        if (selectedTab && m_tabController && !m_tabController->HasOpenedTab(selectedTab))
+        {
+            targetTab = winrt::make_weak(selectedTab);
+        }
+        auto file = co_await m_documentOpenController->PickPdfFileAsync();
         if (!file || m_isClosed) { co_return; }
 
         urpdf::WindowCreationOptions document;
@@ -1338,10 +838,11 @@ namespace winrt::urPDF::implementation
     winrt::fire_and_forget MainWindow::OpenPdfInNewWindowAsync(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         auto strongThis = get_strong();
+        if (!m_documentOpenController) { co_return; }
         winrt::hstring errorMessage;
         try
         {
-            auto file = co_await PickPdfFileAsync();
+            auto file = co_await m_documentOpenController->PickPdfFileAsync();
             if (!file || m_isClosed) { co_return; }
 
             urpdf::WindowCreationOptions options;
@@ -1363,30 +864,26 @@ namespace winrt::urPDF::implementation
     winrt::fire_and_forget MainWindow::ShowOpenErrorAsync(winrt::hstring message)
     {
         auto strongThis = get_strong();
-        if (m_isClosed) { co_return; }
-
-        m_openErrorMessages.push_back(std::move(message));
-        if (m_openErrorMessages.size() > 1) { co_return; }
-
-        while (!m_isClosed && !m_openErrorMessages.empty())
+        if (m_isClosed || !m_documentOpenController || !m_documentOpenController->QueueOpenError(std::move(message)))
         {
-            m_openErrorDialog = controls::ContentDialog();
-            m_openErrorDialog.XamlRoot(MainWindowUI().XamlRoot());
-            m_openErrorDialog.Title(winrt::box_value(L"Couldn't open document"));
-            m_openErrorDialog.Content(winrt::box_value(m_openErrorMessages.front()));
-            m_openErrorDialog.CloseButtonText(L"OK");
+            co_return;
+        }
+
+        while (!m_isClosed && m_documentOpenController)
+        {
+            auto dialog = m_documentOpenController->PrepareNextOpenErrorDialog();
+            if (!dialog) { break; }
             try
             {
-                co_await m_openErrorDialog.ShowAsync();
+                co_await dialog.ShowAsync();
             }
             catch (winrt::hresult_error const& error)
             {
                 if (!m_isClosed) { OutputDebugStringW(error.message().c_str()); }
             }
-            m_openErrorDialog = nullptr;
-            m_openErrorMessages.pop_front();
+            if (m_documentOpenController) { m_documentOpenController->FinishOpenErrorDialog(); }
         }
-        m_openErrorMessages.clear();
+        if (m_documentOpenController) { m_documentOpenController->ClearOpenErrorQueue(); }
     }
 
     void MainWindow::DefaultPdfViewerPromptDismiss_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
@@ -1406,8 +903,6 @@ namespace winrt::urPDF::implementation
     winrt::fire_and_forget MainWindow::OpenPdfPathAsync(PendingDocumentOpen request)
     {
         auto strongThis = get_strong();
-        m_isResolvingPendingOpen = true;
-
         storage::StorageFile file{ nullptr };
         winrt::hstring errorMessage;
         try
@@ -1423,56 +918,14 @@ namespace winrt::urPDF::implementation
             errorMessage = CurrentOpenErrorMessage();
         }
 
-        m_isResolvingPendingOpen = false;
-        if (m_isClosed) { co_return; }
-        if (!errorMessage.empty())
-        {
-            ShowOpenErrorAsync(errorMessage);
-        }
-        else
-        {
-            request.document.file = file;
-            m_pendingOpens.push_front(std::move(request));
-        }
-        ProcessPendingOpens();
+        if (m_isClosed || !m_documentOpenController) { co_return; }
+        m_documentOpenController->CompletePathResolution(std::move(request), std::move(file), std::move(errorMessage));
     }
 
     void MainWindow::OpenDocument(urpdf::WindowCreationOptions const& document,
         std::optional<winrt::weak_ref<controls::TabViewItem>> targetTab)
     {
-        if (m_isClosed || (!document.file && document.filePath.empty())) { return; }
-        m_pendingOpens.push_back({ document, std::move(targetTab) });
-        ProcessPendingOpens();
-    }
-
-    void MainWindow::ProcessPendingOpens()
-    {
-        while (!m_isClosed && m_isTabViewLoaded && !m_isRendering && !m_loadingTab && !m_isResolvingPendingOpen && !m_pendingOpens.empty())
-        {
-            auto request = std::move(m_pendingOpens.front());
-            m_pendingOpens.pop_front();
-            if (request.document.file)
-            {
-                OpenPdfFileAsync(std::move(request));
-            }
-            else
-            {
-                OpenPdfPathAsync(std::move(request));
-            }
-        }
-    }
-
-    void MainWindow::SchedulePendingOpens()
-    {
-        if (m_isClosed || m_pendingOpensQueued || m_pendingOpens.empty()) { return; }
-        m_pendingOpensQueued = DispatcherQueue().TryEnqueue(dispatching::DispatcherQueuePriority::Low,
-            [weakThis = get_weak()]
-            {
-                auto self = weakThis.get();
-                if (!self) { return; }
-                self->m_pendingOpensQueued = false;
-                self->ProcessPendingOpens();
-            });
+        if (m_documentOpenController) { m_documentOpenController->OpenDocument(document, std::move(targetTab)); }
     }
 
     void MainWindow::PrepareForDeferredPresentation()
@@ -1507,152 +960,6 @@ namespace winrt::urPDF::implementation
         if (m_windowFullscreenController) { m_windowFullscreenController->BringToFront(); }
     }
 
-    void MainWindow::OpenPdfFileAsync(PendingDocumentOpen request)
-    {
-        auto const& file = request.document.file;
-        if (!TryAcquireRenderingLock()) { return; }
-        winrt::hstring errorMessage;
-        try
-        {
-            auto registration = m_runtime->Work().TryRegister();
-            if (!registration)
-            {
-                ReleaseRenderingLock();
-                return;
-            }
-            const auto openStartedAt = std::chrono::steady_clock::now();
-            auto session = std::make_shared<PdfDocumentSession>(m_runtime, winrt::to_string(file.Path()));
-            m_loadingTab = session;
-            m_loadingTargetTab = std::move(request.targetTab);
-            session->m_renderMetrics.openStartedAt = openStartedAt;
-            session->m_documentId = xaml::Application::Current().as<App>()->AllocateDocumentId();
-            session->m_fileName = file.Name();
-            session->m_openedFilePath = file.Path();
-            const auto generation = session->m_renderGeneration.fetch_add(1, std::memory_order_acq_rel) + 1;
-            auto context = session->m_runtime->CloneContext();
-            auto weakSession = std::weak_ptr<PdfDocumentSession>(session);
-            auto cancelled = m_workCancelled;
-            auto dispatcher = DispatcherQueue();
-            QueueMuPdfWork(std::move(registration),
-                [session = std::move(session), context = std::move(context), cancelled, generation]() mutable
-                {
-                    DocumentLayoutResult result;
-                    if (cancelled->load(std::memory_order_acquire)) { return result; }
-                    urpdf::RunDocumentOperation(session->m_documentMutex, session->m_renderGeneration, generation, [&]
-                        {
-                            if (cancelled->load(std::memory_order_acquire)) { return; }
-                            session->OpenDocument();
-                            if (cancelled->load(std::memory_order_acquire)) { return; }
-                            result.pagecount = urpdf::CountDocumentPages(context.get(), session->m_doc);
-                            result.pageBounds = urpdf::CollectPageBounds(context.get(), session->m_doc, result.pagecount);
-                        });
-                    return result;
-                },
-                [weakThis = get_weak(), weakSession, cancelled, dispatcher, generation]
-                (std::optional<DocumentLayoutResult> result, std::exception_ptr error)
-                {
-                    auto layout = result ? std::move(*result) : DocumentLayoutResult{};
-                    TryPublishResult(dispatcher, cancelled,
-                        [weakThis, weakSession, cancelled, generation, layout = std::move(layout), error]() mutable
-                        {
-                            auto self = weakThis.get();
-                            if (!self || cancelled->load(std::memory_order_acquire)) { return; }
-                            if (auto session = weakSession.lock())
-                            {
-                                self->CompleteDocumentOpen(session, generation, layout.pagecount, std::move(layout.pageBounds), error);
-                            }
-                        });
-                });
-        }
-        catch (...)
-        {
-            errorMessage = CurrentOpenErrorMessage();
-            m_loadingTab.reset();
-            m_loadingTargetTab.reset();
-            ReleaseRenderingLock();
-        }
-        if (!errorMessage.empty()) { ShowOpenErrorAsync(errorMessage); }
-    }
-
-    void MainWindow::CompleteDocumentOpen(std::shared_ptr<PdfDocumentSession> const& session,
-        std::uint64_t generation, int pagecount, std::vector<fz_rect> pageBounds, std::exception_ptr error)
-    {
-        if (m_isClosed || m_loadingTab != session) { return; }
-        m_loadingTab.reset();
-        auto requestedTarget = std::exchange(m_loadingTargetTab, std::nullopt);
-        if (session->m_renderGeneration.load(std::memory_order_acquire) != generation)
-        {
-            ReleaseRenderingLock();
-            return;
-        }
-        controls::TabViewItem loadingTabItem{ nullptr };
-        winrt::hstring errorMessage;
-        try
-        {
-            if (error) { std::rethrow_exception(error); }
-            std::vector<PageSlot> slots(pagecount);
-            for (int i = 0; i < pagecount; ++i)
-            {
-                slots[i].pdfBounds = pageBounds.at(i);
-                slots[i].generation = generation;
-            }
-            session->m_pagecount = pagecount;
-            session->m_pageBounds = std::move(pageBounds);
-            session->m_renderedPages = std::move(slots);
-            session->m_pageLinks.resize(pagecount);
-            session->m_pageText.resize(pagecount);
-            session->m_layoutLoaded = true;
-            const auto previous = m_openedTabs.find(MainTabView().SelectedItem().try_as<controls::TabViewItem>());
-            if (previous != m_openedTabs.end())
-            {
-                m_pageSelectionController->ClearPageTextSelection(previous->second);
-                m_pageSelectionController->ClearPageImageSelection(previous->second);
-            }
-
-            auto targetTab = requestedTarget
-                ? requestedTarget->get()
-                : MainTabView().SelectedItem().try_as<controls::TabViewItem>();
-            uint32_t targetIndex;
-            if (targetTab && (m_openedTabs.contains(targetTab) || !MainTabView().TabItems().IndexOf(targetTab, targetIndex)))
-            {
-                targetTab = nullptr;
-            }
-            if (targetTab)
-            {
-                targetTab.Content(nullptr);
-            }
-            else
-            {
-                targetTab = CreateTabItem();
-                MainTabView().TabItems().Append(targetTab);
-            }
-            if (MainTabView().SelectedItem() != targetTab) { MainTabView().SelectedItem(targetTab); }
-            loadingTabItem = targetTab;
-            m_documentViewportController->SavePresentedViewState();
-            targetTab.Header(winrt::box_value(session->m_fileName));
-            controls::SymbolIconSource tabIcon;
-            tabIcon.Symbol(controls::Symbol::Document);
-            targetTab.IconSource(tabIcon);
-            m_openedTabs[targetTab] = session;
-            m_documentViewportController->RestoreViewState(session);
-            SyncSearchBarToDocument(session);
-            ReleaseRenderingLock();
-            if (!m_documentViewportController->IsViewStatePending()) { RenderVisiblePagesAsync(); }
-        }
-        catch (...)
-        {
-            errorMessage = CurrentOpenErrorMessage();
-            ++session->m_renderGeneration;
-            if (loadingTabItem)
-            {
-                if (MainTabView().TabItems().Size() == 1) { TabView_AddButtonClick(nullptr, nullptr); }
-                CloseTab(loadingTabItem);
-            }
-            ReleaseRenderingLock();
-        }
-        if (!errorMessage.empty()) { ShowOpenErrorAsync(errorMessage); }
-    }
-
 
     // PAGE RENDERING
     void MainWindow::RenderVisiblePagesAsync()
@@ -1660,42 +967,10 @@ namespace winrt::urPDF::implementation
         if (m_pageRenderController) { m_pageRenderController->RenderVisiblePagesAsync(); }
     }
 
-    bool MainWindow::TryAcquireRenderingLock()
-    {
-        if (m_isClosed || m_workCancelled->load(std::memory_order_acquire) || m_isRendering)
-        {
-            return false;
-        }
-
-        if (m_documentViewportController) { m_documentViewportController->SavePresentedViewState(); }
-        if (m_pageRenderController) { m_pageRenderController->CancelPendingZoomRender(); }
-        m_isRendering = true;
-        UpdateTitleBarPassthroughRegions();
-        if (m_documentViewportController) { m_documentViewportController->SuspendZoomForDocumentOpen(); }
-        ZoomInButton().IsEnabled(false);
-        ZoomOutButton().IsEnabled(false);
-        RotateButton().IsEnabled(false);
-        return true;
-    }
-
-    void MainWindow::ReleaseRenderingLock()
-    {
-        if (m_documentViewportController) { m_documentViewportController->ResumeZoomAfterDocumentOpen(); }
-        m_isRendering = false;
-        UpdateTitleBarPassthroughRegions();
-        ZoomInButton().IsEnabled(true);
-        ZoomOutButton().IsEnabled(true);
-        RotateButton().IsEnabled(true);
-        if (m_pageRenderController) { m_pageRenderController->RequestDpiRefreshIfPending(); }
-        SchedulePendingOpens();
-    }
-
     // DOCUMENT SEARCH
     bool MainWindow::OwnsDocument(std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t documentId) const noexcept
     {
-        return session && documentId != 0 && session->m_documentId == documentId
-            && std::any_of(m_openedTabs.begin(), m_openedTabs.end(),
-                [&](auto const& tab) { return tab.second == session; });
+        return m_tabController && m_tabController->OwnsDocument(session, documentId);
     }
 
     void MainWindow::SyncSearchBarToDocument(std::shared_ptr<PdfDocumentSession> const& session)
@@ -1760,10 +1035,7 @@ namespace winrt::urPDF::implementation
 
     std::shared_ptr<PdfDocumentSession> MainWindow::SelectedPdfDocument()
     {
-        if (m_isClosed) { return nullptr; }
-        const auto tab = MainTabView().SelectedItem().try_as<controls::TabViewItem>();
-        const auto found = m_openedTabs.find(tab);
-        return found != m_openedTabs.end() ? found->second : nullptr;
+        return m_tabController ? m_tabController->SelectedSession() : nullptr;
     }
 
     void MainWindow::SelectAll()
@@ -1969,13 +1241,11 @@ namespace winrt::urPDF::implementation
     winrt::fire_and_forget MainWindow::PrintButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         auto strongThis = get_strong();
-        auto currentTab = MainTabView().SelectedItem().try_as<controls::TabViewItem>();
-        auto tabEntry = currentTab ? m_openedTabs.find(currentTab) : m_openedTabs.end();
-        if (tabEntry == m_openedTabs.end())
+        auto session = SelectedPdfDocument();
+        if (!session)
         {
             co_return;
         }
-        auto session = tabEntry->second;
 
         PrintJobInput input;
         this->try_as<::IWindowNative>()->get_WindowHandle(&input.hwnd);

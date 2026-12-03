@@ -86,6 +86,9 @@
     <ClCompile Include="Controllers\DefaultViewerPromptController.cpp">
       <Filter>Controllers</Filter>
     </ClCompile>
+    <ClCompile Include="Controllers\DocumentOpenController.cpp">
+      <Filter>Controllers</Filter>
+    </ClCompile>
     <ClCompile Include="Controllers\DocumentSearchController.cpp">
       <Filter>Controllers</Filter>
     </ClCompile>
@@ -96,6 +99,9 @@
       <Filter>Controllers</Filter>
     </ClCompile>
     <ClCompile Include="Controllers\PageSelectionController.cpp">
+      <Filter>Controllers</Filter>
+    </ClCompile>
+    <ClCompile Include="Controllers\TabController.cpp">
       <Filter>Controllers</Filter>
     </ClCompile>
     <ClCompile Include="Controllers\WindowFullscreenController.cpp">
@@ -208,6 +214,9 @@
     <ClInclude Include="Controllers\DefaultViewerPromptController.h">
       <Filter>Controllers</Filter>
     </ClInclude>
+    <ClInclude Include="Controllers\DocumentOpenController.h">
+      <Filter>Controllers</Filter>
+    </ClInclude>
     <ClInclude Include="Controllers\DocumentSearchController.h">
       <Filter>Controllers</Filter>
     </ClInclude>
@@ -218,6 +227,9 @@
       <Filter>Controllers</Filter>
     </ClInclude>
     <ClInclude Include="Controllers\PageSelectionController.h">
+      <Filter>Controllers</Filter>
+    </ClInclude>
+    <ClInclude Include="Controllers\TabController.h">
       <Filter>Controllers</Filter>
     </ClInclude>
     <ClInclude Include="Controllers\UiFocusHelpers.h">

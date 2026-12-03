@@ -6,73 +6,39 @@
 // Project
 #include "Pdf/MuPdfRuntime.h"
 #include "Printing/PrintController.h"
-#include "Rendering/PageRenderTypes.h"
 #include "Rendering/PdfDocumentSession.h"
-#include "Settings/AppSettings.h"
 #include "Startup/WindowCreationOptions.h"
-
-// External libraries
-extern "C" {
-#include <mupdf/fitz.h>
-}
 
 // Standard C++
 #include <atomic>
-#include <chrono>
-#include <map>
-#include <array>
-#include <cstddef>
 #include <cstdint>
-#include <deque>
-#include <exception>
-#include <functional>
-#include <list>
 #include <memory>
-#include <mutex>
 #include <optional>
-#include <string>
-#include <unordered_map>
-#include <vector>
 
 // Windows SDK / WinRT
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
-#include <winrt/Windows.Foundation.Collections.h>
-#include <winrt/Windows.Graphics.h>
-#include <winrt/Windows.Graphics.Imaging.h>
-#include <winrt/Windows.Storage.h>
-#include <winrt/Microsoft.UI.Dispatching.h>
-#include <winrt/Microsoft.UI.Windowing.h>
-#include <winrt/Microsoft.UI.Input.h>
 #include <winrt/Microsoft.UI.Xaml.h>
 #include <winrt/Microsoft.UI.Xaml.Controls.h>
 #include <winrt/Microsoft.UI.Xaml.Data.h>
 #include <winrt/Microsoft.UI.Xaml.Input.h>
-#include <winrt/Microsoft.UI.Xaml.Media.h>
-#include <winrt/Microsoft.UI.Xaml.Media.Imaging.h>
 
 namespace winrt::urPDF::implementation
 {
-    namespace xaml        = winrt::Microsoft::UI::Xaml;
-    namespace controls    = winrt::Microsoft::UI::Xaml::Controls;
-    namespace imaging     = winrt::Microsoft::UI::Xaml::Media::Imaging;
-    namespace dispatching = winrt::Microsoft::UI::Dispatching;
-    namespace foundation  = winrt::Windows::Foundation;
-    namespace storage     = winrt::Windows::Storage;
+    namespace xaml       = winrt::Microsoft::UI::Xaml;
+    namespace controls   = winrt::Microsoft::UI::Xaml::Controls;
+    namespace foundation = winrt::Windows::Foundation;
 
-    struct PendingDocumentOpen
-    {
-        urpdf::WindowCreationOptions document;
-        std::optional<winrt::weak_ref<controls::TabViewItem>> targetTab;
-    };
-
+    struct PendingDocumentOpen;
     class DefaultViewerPromptController;
+    class DocumentOpenController;
     class DocumentSearchController;
     class DocumentViewportController;
     class PageImageExporter;
     class PageOverlayController;
     class PageRenderController;
     class PageSelectionController;
+    class TabController;
     class WindowFullscreenController;
 
     struct MainWindow : MainWindowT<MainWindow>
@@ -175,25 +141,20 @@ namespace winrt::urPDF::implementation
         void PropertyChanged(winrt::event_token const& token) noexcept;
 
     private:
-        foundation::IAsyncOperation<storage::StorageFile> PickPdfFileAsync();
-        void OpenPdfFileAsync(PendingDocumentOpen request);
         winrt::fire_and_forget OpenPdfPathAsync(PendingDocumentOpen request);
         winrt::fire_and_forget ShowOpenErrorAsync(winrt::hstring message);
-        controls::ContentDialog m_openErrorDialog{ nullptr };
-        std::list<winrt::hstring> m_openErrorMessages;
+        winrt::fire_and_forget CompleteDeferredPresentation();
+
+        bool TransferTabFrom(MainWindow& source, controls::TabViewItem const& tab, int32_t index);
+        void ShutdownMuPdfWork() noexcept;
+        bool OwnsDocument(std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t documentId) const noexcept;
+        void SyncSearchBarToDocument(std::shared_ptr<PdfDocumentSession> const& session);
+        std::shared_ptr<PdfDocumentSession> SelectedPdfDocument();
 
         std::shared_ptr<urpdf::MuPdfRuntime> m_runtime;
-        std::map<controls::TabViewItem, std::shared_ptr<PdfDocumentSession>> m_openedTabs;
-        std::shared_ptr<PdfDocumentSession> m_loadingTab;
-        std::optional<winrt::weak_ref<controls::TabViewItem>> m_loadingTargetTab;
         std::shared_ptr<std::atomic<bool>> m_workCancelled{ std::make_shared<std::atomic<bool>>(false) };
         int32_t m_pageNumber{ 0 };
         int32_t m_pageCounter{ 0 };
-        std::deque<PendingDocumentOpen> m_pendingOpens;
-        bool m_isTabViewLoaded{ false };
-        bool m_isResolvingPendingOpen{ false };
-        bool m_pendingOpensQueued{ false };
-        bool m_createInitialEmptyTab{ true };
         winrt::event<xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
 
         PrintController m_printController;
@@ -205,25 +166,9 @@ namespace winrt::urPDF::implementation
         std::unique_ptr<PageImageExporter> m_pageImageExporter;
         std::unique_ptr<PageSelectionController> m_pageSelectionController;
         std::unique_ptr<DocumentViewportController> m_documentViewportController;
-        bool m_isRendering{ false };
+        std::unique_ptr<DocumentOpenController> m_documentOpenController;
+        std::unique_ptr<TabController> m_tabController;
         bool m_isClosed{ false };
-        winrt::Windows::Graphics::PointInt32 m_tabDragOffset{};
-
-        void CloseTab(controls::TabViewItem const& tab);
-        winrt::fire_and_forget CompleteDeferredPresentation();
-        bool CanTransferTab(controls::TabViewItem const& tab, bool allowViewRestore);
-        bool CanReceiveTabFrom(MainWindow& source, controls::TabViewItem const& tab);
-        bool TransferTabFrom(MainWindow& source, controls::TabViewItem const& tab, int32_t index);
-        std::shared_ptr<PdfDocumentSession> DetachTabForTransfer(controls::TabViewItem const& tab, bool allowViewRestore);
-        void ShutdownMuPdfWork() noexcept;
-        void CompleteDocumentOpen(std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t generation, int pagecount, std::vector<fz_rect> pageBounds, std::exception_ptr error);
-        bool TryAcquireRenderingLock();
-        void ReleaseRenderingLock();
-        void ProcessPendingOpens();
-        void SchedulePendingOpens();
-        bool OwnsDocument(std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t documentId) const noexcept;
-        void SyncSearchBarToDocument(std::shared_ptr<PdfDocumentSession> const& session);
-        std::shared_ptr<PdfDocumentSession> SelectedPdfDocument();
     };
 }
 
