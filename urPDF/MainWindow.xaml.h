@@ -5,11 +5,9 @@
 
 // Project
 #include "Core/DocumentViewState.h"
-#include "Core/PageBitmapCacheKey.h"
 #include "Pdf/MuPdfRuntime.h"
 #include "PdfPageLayout.h"
 #include "Printing/PrintController.h"
-#include "Rendering/PageBitmapCache.h"
 #include "Rendering/PageRenderTypes.h"
 #include "Rendering/PdfDocumentSession.h"
 #include "Settings/AppSettings.h"
@@ -80,6 +78,7 @@ namespace winrt::urPDF::implementation
     class DocumentSearchController;
     class PageImageExporter;
     class PageOverlayController;
+    class PageRenderController;
     class PageSelectionController;
     class WindowFullscreenController;
 
@@ -209,6 +208,7 @@ namespace winrt::urPDF::implementation
         std::unique_ptr<WindowFullscreenController> m_windowFullscreenController;
         std::unique_ptr<DefaultViewerPromptController> m_defaultViewerPromptController;
         std::unique_ptr<PageOverlayController> m_pageOverlayController;
+        std::unique_ptr<PageRenderController> m_pageRenderController;
         std::unique_ptr<DocumentSearchController> m_documentSearchController;
         std::unique_ptr<PageImageExporter> m_pageImageExporter;
         std::unique_ptr<PageSelectionController> m_pageSelectionController;
@@ -230,20 +230,9 @@ namespace winrt::urPDF::implementation
         bool m_layoutViewSaveQueued{ false };
         xaml::Media::CompositionTarget::Rendering_revoker m_viewStateRenderingRevoker;
         bool m_zoomWasEnabled{ false };
-        bool m_isVisibleRenderRunning{ false };
         bool m_isClosed{ false };
         winrt::Windows::Graphics::PointInt32 m_tabDragOffset{};
-        xaml::XamlRoot m_observedXamlRoot{ nullptr };
-        xaml::XamlRoot::Changed_revoker m_xamlRootChangedRevoker;
-        dispatching::DispatcherQueueTimer m_dpiRenderTimer{ nullptr };
-        double m_lastRasterizationScale{ 1.0 };
-        bool m_dpiRefreshPending{ false };
-        dispatching::DispatcherQueueTimer m_zoomRenderTimer{ nullptr };
-        std::weak_ptr<PdfDocumentSession> m_pendingZoomTab;
-        bool m_zoomIsIntermediate{ false };
-        bool m_zoomDebounceElapsed{ false };
         int m_layoutRotation{ 0 };
-        PageBitmapCache m_pageBitmapCache{ 256ull * 1024ull * 1024ull };
         foundation::Collections::IObservableVector<foundation::IInspectable> m_pageRepeaterItems{ nullptr };
 
         void CloseTab(controls::TabViewItem const& tab);
@@ -254,7 +243,6 @@ namespace winrt::urPDF::implementation
         std::shared_ptr<PdfDocumentSession> DetachTabForTransfer(controls::TabViewItem const& tab, bool allowViewRestore);
         void ShutdownMuPdfWork() noexcept;
         void CompleteDocumentOpen(std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t generation, int pagecount, std::vector<fz_rect> pageBounds, std::exception_ptr error);
-        void CompletePageRender(std::weak_ptr<PdfDocumentSession> const& weakSession, PageRenderMetrics metrics, std::optional<SoftwarePageBitmap> const& bitmap, bool rendered, std::exception_ptr error, bool scheduleNext = true);
         void ReadViewGeometry(std::shared_ptr<PdfDocumentSession> const& session, std::vector<urpdf::PageRect>& pages, urpdf::ViewportGeometry& viewport);
         std::optional<int32_t> VisiblePageNumber(std::shared_ptr<PdfDocumentSession> const& session);
         std::optional<urpdf::DocumentViewState> CaptureViewState(std::shared_ptr<PdfDocumentSession> const& session);
@@ -276,25 +264,10 @@ namespace winrt::urPDF::implementation
         void ReleaseRenderingLock();
         void ProcessPendingOpens();
         void SchedulePendingOpens();
-        void UpdateRenderZoom(std::shared_ptr<PdfDocumentSession> const& session, double zoom, bool isIntermediate);
-        void ApplyPendingRenderZoom();
-        void CancelPendingZoomRender();
-        void AttachDpiObserver();
-        void DetachDpiObserver();
-        void RequestDpiRefresh();
-        void ApplyPendingDpiRefresh();
         void RebuildPagesContainer(std::shared_ptr<PdfDocumentSession> const& session, std::vector<PageSlot> const& pages, urpdf::ViewStateGuard::Operation operation);
         bool OwnsDocument(std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t documentId) const noexcept;
         void SyncSearchBarToDocument(std::shared_ptr<PdfDocumentSession> const& session);
         std::shared_ptr<PdfDocumentSession> SelectedPdfDocument();
-        void TryRecordFirstVisiblePage(std::shared_ptr<PdfDocumentSession> const& session);
-        std::vector<PageRenderRequest> BuildRenderQueue(int32_t pageCount, PageViewRange& viewRange);
-        void ReleaseSlotsOutsideRange(std::shared_ptr<PdfDocumentSession> const& session, int32_t keepFirst, int32_t keepLast);
-        void RestoreSlotsFromCache(std::shared_ptr<PdfDocumentSession> const& session);
-        double GetRasterizationScale();
-        int GetPageRenderScaleBucket(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex);
-        bool ApplyPageBitmap(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex, PageBitmap const& bitmap, int renderScaleBucket);
-        void RecordPageRenderMetrics(std::shared_ptr<PdfDocumentSession> const& session, PageRenderMetrics const& metrics) noexcept;
     };
 }
 

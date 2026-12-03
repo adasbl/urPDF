@@ -222,6 +222,7 @@
     <ClInclude Include="Rendering\PageBitmapCache.h" />
     <ClInclude Include="Rendering\PageOverlayController.h" />
     <ClInclude Include="Rendering\PageOverlayRenderer.h" />
+    <ClInclude Include="Rendering\PageRenderController.h" />
     <ClInclude Include="Rendering\PageRenderTypes.h" />
     <ClInclude Include="Rendering\PdfDocumentSession.h" />
     <ClInclude Include="Rendering\PdfPageRasterizer.h" />
@@ -317,6 +318,7 @@
     <ClCompile Include="Rendering\PageBitmapCache.cpp" />
     <ClCompile Include="Rendering\PageOverlayController.cpp" />
     <ClCompile Include="Rendering\PageOverlayRenderer.cpp" />
+    <ClCompile Include="Rendering\PageRenderController.cpp" />
     <ClCompile Include="Rendering\PdfDocumentSession.cpp" />
     <ClCompile Include="Rendering\PdfPageRasterizer.cpp" />
   </ItemGroup>
