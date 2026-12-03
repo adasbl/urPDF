@@ -589,6 +589,55 @@
                             </Border>
                         </StackPanel>
 
+                        <Border x:Name="FullscreenExitHintBanner"
+                                Visibility="Collapsed"
+                                Opacity="0"
+                                IsHitTestVisible="False"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Top"
+                                Margin="0,16,0,0"
+                                Padding="14,8"
+                                CornerRadius="8"
+                                BorderThickness="1"
+                                Canvas.ZIndex="19"
+                                Background="{ThemeResource FullscreenHintBannerBackgroundBrush}"
+                                BorderBrush="{ThemeResource FullscreenHintBannerBorderBrush}"
+                                AutomationProperties.Name="Press Esc or F11 to exit fullscreen"
+                                AutomationProperties.LiveSetting="Polite">
+                            <StackPanel Orientation="Horizontal"
+                                        VerticalAlignment="Center"
+                                        Spacing="6">
+                                <TextBlock Text="Press"
+                                           VerticalAlignment="Center"
+                                           FontSize="13"
+                                           Foreground="{ThemeResource FullscreenHintBannerForegroundBrush}"
+                                           IsTextSelectionEnabled="False"
+                                           AutomationProperties.AccessibilityView="Raw"/>
+                                <Border Style="{StaticResource FullscreenHintKeycapBorderStyle}">
+                                    <TextBlock Text="Esc"
+                                               Style="{StaticResource FullscreenHintKeycapTextStyle}"
+                                               AutomationProperties.AccessibilityView="Raw"/>
+                                </Border>
+                                <TextBlock Text="or"
+                                           VerticalAlignment="Center"
+                                           FontSize="13"
+                                           Foreground="{ThemeResource FullscreenHintBannerForegroundBrush}"
+                                           IsTextSelectionEnabled="False"
+                                           AutomationProperties.AccessibilityView="Raw"/>
+                                <Border Style="{StaticResource FullscreenHintKeycapBorderStyle}">
+                                    <TextBlock Text="F11"
+                                               Style="{StaticResource FullscreenHintKeycapTextStyle}"
+                                               AutomationProperties.AccessibilityView="Raw"/>
+                                </Border>
+                                <TextBlock Text="to exit fullscreen"
+                                           VerticalAlignment="Center"
+                                           FontSize="13"
+                                           Foreground="{ThemeResource FullscreenHintBannerForegroundBrush}"
+                                           IsTextSelectionEnabled="False"
+                                           AutomationProperties.AccessibilityView="Raw"/>
+                            </StackPanel>
+                        </Border>
+
                         <Button x:Name="FullscreenExitButton"
                                 Visibility="Collapsed"
                                 HorizontalAlignment="Center"

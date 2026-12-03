@@ -8,16 +8,34 @@
             <SolidColorBrush x:Key="PageSearchMatchFillBrush" Color="#FFFFD43B"/>
             <SolidColorBrush x:Key="PageActiveSearchMatchFillBrush" Color="#FFFF922B"/>
             <SolidColorBrush x:Key="PageActiveSearchMatchStrokeBrush" Color="#FFFFA94D"/>
+            <StaticResource x:Key="FullscreenHintBannerBackgroundBrush" ResourceKey="SolidBackgroundFillColorTertiaryBrush"/>
+            <StaticResource x:Key="FullscreenHintBannerBorderBrush" ResourceKey="CardStrokeColorDefaultBrush"/>
+            <StaticResource x:Key="FullscreenHintBannerForegroundBrush" ResourceKey="TextFillColorPrimaryBrush"/>
+            <StaticResource x:Key="FullscreenHintKeycapBackgroundBrush" ResourceKey="ControlFillColorDefaultBrush"/>
+            <StaticResource x:Key="FullscreenHintKeycapBorderBrush" ResourceKey="ControlElevationBorderBrush"/>
+            <StaticResource x:Key="FullscreenHintKeycapForegroundBrush" ResourceKey="TextFillColorPrimaryBrush"/>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
             <SolidColorBrush x:Key="PageSearchMatchFillBrush" Color="#FFF7C600"/>
             <SolidColorBrush x:Key="PageActiveSearchMatchFillBrush" Color="#FFFF8C00"/>
             <SolidColorBrush x:Key="PageActiveSearchMatchStrokeBrush" Color="#FFD96600"/>
+            <StaticResource x:Key="FullscreenHintBannerBackgroundBrush" ResourceKey="SolidBackgroundFillColorBaseBrush"/>
+            <StaticResource x:Key="FullscreenHintBannerBorderBrush" ResourceKey="CardStrokeColorDefaultBrush"/>
+            <StaticResource x:Key="FullscreenHintBannerForegroundBrush" ResourceKey="TextFillColorPrimaryBrush"/>
+            <StaticResource x:Key="FullscreenHintKeycapBackgroundBrush" ResourceKey="ControlFillColorDefaultBrush"/>
+            <StaticResource x:Key="FullscreenHintKeycapBorderBrush" ResourceKey="ControlElevationBorderBrush"/>
+            <StaticResource x:Key="FullscreenHintKeycapForegroundBrush" ResourceKey="TextFillColorPrimaryBrush"/>
         </ResourceDictionary>
         <ResourceDictionary x:Key="HighContrast">
             <StaticResource x:Key="PageSearchMatchFillBrush" ResourceKey="SystemColorHighlightColorBrush"/>
             <StaticResource x:Key="PageActiveSearchMatchFillBrush" ResourceKey="SystemColorHighlightColorBrush"/>
             <StaticResource x:Key="PageActiveSearchMatchStrokeBrush" ResourceKey="SystemColorHighlightTextColorBrush"/>
+            <StaticResource x:Key="FullscreenHintBannerBackgroundBrush" ResourceKey="SystemColorWindowColorBrush"/>
+            <StaticResource x:Key="FullscreenHintBannerBorderBrush" ResourceKey="SystemColorWindowTextColorBrush"/>
+            <StaticResource x:Key="FullscreenHintBannerForegroundBrush" ResourceKey="SystemColorWindowTextColorBrush"/>
+            <StaticResource x:Key="FullscreenHintKeycapBackgroundBrush" ResourceKey="SystemColorButtonFaceColorBrush"/>
+            <StaticResource x:Key="FullscreenHintKeycapBorderBrush" ResourceKey="SystemColorWindowTextColorBrush"/>
+            <StaticResource x:Key="FullscreenHintKeycapForegroundBrush" ResourceKey="SystemColorButtonTextColorBrush"/>
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 
@@ -52,5 +70,24 @@
     <Style x:Key="PageSelectionBlueRectangleStyle" TargetType="Rectangle">
         <Setter Property="Fill" Value="#0078D4"/>
         <Setter Property="Opacity" Value="0.35"/>
+    </Style>
+
+    <Style x:Key="FullscreenHintKeycapBorderStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource FullscreenHintKeycapBackgroundBrush}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource FullscreenHintKeycapBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="Padding" Value="6,2"/>
+        <Setter Property="MinWidth" Value="24"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+
+    <Style x:Key="FullscreenHintKeycapTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="HorizontalAlignment" Value="Center"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Foreground" Value="{ThemeResource FullscreenHintKeycapForegroundBrush}"/>
+        <Setter Property="IsTextSelectionEnabled" Value="False"/>
     </Style>
 </ResourceDictionary>

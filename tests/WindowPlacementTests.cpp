@@ -207,5 +207,94 @@ namespace urPDFTests
             Assert::IsFalse(tracker.restoreMaximizedOnExit);
             Assert::IsTrue(tracker.ShouldCaptureWindowState(false));
         }
+
+        TEST_METHOD(FullscreenExitHintTopMarginUsesDefaultWhenSearchBarHiddenOrClear)
+        {
+            Assert::AreEqual(16.0, urpdf::ResolveFullscreenExitHintTopMargin(
+                1000.0, 260.0, false, 500.0, 58.0));
+
+            // 1920 DIPs: centered banner right edge = 1090, clearance = 12 -> 1102 <= 1434 (no overlap).
+            Assert::AreEqual(16.0, urpdf::ResolveFullscreenExitHintTopMargin(
+                1920.0, 260.0, true, 1434.0, 58.0));
+
+            // Exact clearance boundary (centered right = 770, +12 = 782 == searchBarLeft) stays at default.
+            Assert::AreEqual(16.0, urpdf::ResolveFullscreenExitHintTopMargin(
+                1280.0, 260.0, true, 782.0, 58.0));
+        }
+
+        TEST_METHOD(FullscreenExitHintTopMarginMovesBelowSearchBarWhenNarrowViewportCollides)
+        {
+            // 1097 DIPs (e.g. 1920 at 175% DPI): centered right = 678.5, +12 = 690.5 > 611 -> moves below SearchBar.
+            Assert::AreEqual(70.0, urpdf::ResolveFullscreenExitHintTopMargin(
+                1097.0, 260.0, true, 611.0, 58.0));
+
+            // Invalid/unmeasured inputs fall back safely to default top margin.
+            Assert::AreEqual(16.0, urpdf::ResolveFullscreenExitHintTopMargin(
+                0.0, 260.0, true, 0.0, 58.0));
+            Assert::AreEqual(16.0, urpdf::ResolveFullscreenExitHintTopMargin(
+                1000.0, 0.0, true, 500.0, 58.0));
+        }
+
+        TEST_METHOD(FullscreenExitHintStateAnimatedLifecycle)
+        {
+            urpdf::FullscreenExitHintState state;
+            Assert::IsFalse(state.IsActive());
+            Assert::IsFalse(state.DismissImmediately());
+
+            const auto showGen = state.BeginShow(true);
+            Assert::IsTrue(state.IsActive());
+            Assert::IsTrue(state.phase == urpdf::FullscreenExitHintState::Phase::Showing);
+            Assert::IsFalse(state.CompleteFadeIn(showGen - 1), L"ignores stale fade-in completion");
+            Assert::IsTrue(state.CompleteFadeIn(showGen));
+            Assert::IsTrue(state.phase == urpdf::FullscreenExitHintState::Phase::Visible);
+
+            const auto hide = state.BeginTimeoutHide(true);
+            Assert::IsTrue(hide.changed);
+            Assert::IsTrue(hide.shouldAnimate);
+            Assert::IsTrue(state.phase == urpdf::FullscreenExitHintState::Phase::Hiding);
+            Assert::IsFalse(state.BeginTimeoutHide(true).changed, L"duplicate timeout hide is ignored while hiding");
+
+            Assert::IsFalse(state.CompleteFadeOut(showGen), L"ignores stale fade-out completion");
+            Assert::IsTrue(state.CompleteFadeOut(hide.generation));
+            Assert::IsFalse(state.IsActive());
+            Assert::IsTrue(state.phase == urpdf::FullscreenExitHintState::Phase::Hidden);
+        }
+
+        TEST_METHOD(FullscreenExitHintStateRespectsReducedMotion)
+        {
+            urpdf::FullscreenExitHintState state;
+            const auto showGen = state.BeginShow(false);
+            Assert::IsTrue(state.IsActive());
+            Assert::IsTrue(state.phase == urpdf::FullscreenExitHintState::Phase::Visible);
+            Assert::IsFalse(state.CompleteFadeIn(showGen), L"no fade-in phase when animations are disabled");
+
+            const auto hide = state.BeginTimeoutHide(false);
+            Assert::IsTrue(hide.changed);
+            Assert::IsFalse(hide.shouldAnimate);
+            Assert::IsFalse(state.IsActive());
+            Assert::IsTrue(state.phase == urpdf::FullscreenExitHintState::Phase::Hidden);
+        }
+
+        TEST_METHOD(FullscreenExitHintStateImmediateDismissAndReentryInvalidateStaleCallbacks)
+        {
+            urpdf::FullscreenExitHintState state;
+            const auto firstShow = state.BeginShow(true);
+            const auto firstHide = state.BeginTimeoutHide(true);
+            Assert::IsTrue(firstHide.changed);
+            Assert::IsTrue(firstHide.shouldAnimate);
+
+            // Immediate dismissal (e.g. exit fullscreen or hover exit button) cancels fade-out.
+            Assert::IsTrue(state.DismissImmediately());
+            Assert::IsFalse(state.IsActive());
+            Assert::IsFalse(state.CompleteFadeOut(firstHide.generation), L"stale fade-out ignored after dismiss");
+
+            // Re-entering fullscreen while an old fade-out callback is in flight keeps the new banner active.
+            const auto secondShow = state.BeginShow(true);
+            Assert::IsTrue(state.IsActive());
+            Assert::IsFalse(state.CompleteFadeIn(firstShow));
+            Assert::IsFalse(state.CompleteFadeOut(firstHide.generation));
+            Assert::IsTrue(state.CompleteFadeIn(secondShow));
+            Assert::IsTrue(state.phase == urpdf::FullscreenExitHintState::Phase::Visible);
+        }
     };
 }

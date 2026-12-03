@@ -10,23 +10,41 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 // Windows SDK / WinRT
 #include <commctrl.h>
 #include <dwmapi.h>
+#include <winrt/Microsoft.UI.Xaml.Automation.Peers.h>
 
 #pragma comment(lib, "comctl32.lib")
 #pragma comment(lib, "dwmapi.lib")
 
 namespace xaml        = winrt::Microsoft::UI::Xaml;
+namespace animation   = winrt::Microsoft::UI::Xaml::Media::Animation;
 namespace controls    = winrt::Microsoft::UI::Xaml::Controls;
 namespace media       = winrt::Microsoft::UI::Xaml::Media;
+namespace peers       = winrt::Microsoft::UI::Xaml::Automation::Peers;
 namespace dispatching = winrt::Microsoft::UI::Dispatching;
 namespace foundation  = winrt::Windows::Foundation;
 
 namespace
 {
+    constexpr auto FullscreenExitHintTimeout = std::chrono::milliseconds(3000);
+    constexpr auto FullscreenExitHintFadeInDuration = std::chrono::milliseconds(180);
+    constexpr auto FullscreenExitHintFadeOutDuration = std::chrono::milliseconds(250);
+
+    bool AreSystemAnimationsEnabled() noexcept
+    {
+        BOOL enabled = TRUE;
+        if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0) != FALSE)
+        {
+            return enabled != FALSE;
+        }
+        return true;
+    }
+
     // Blocks SetPresenter's intermediate restored-size SetWindowPos when transitioning between Maximized and FullScreen.
     class ScopedSuppressWindowBoundsChange
     {
@@ -131,6 +149,17 @@ namespace winrt::urPDF::implementation
                     }
                 }
             });
+
+            m_fullscreenExitHintTimer = m_host.dispatcher.CreateTimer();
+            m_fullscreenExitHintTimer.IsRepeating(false);
+            m_fullscreenExitHintTimer.Interval(FullscreenExitHintTimeout);
+            m_fullscreenExitHintTimer.Tick([this, weakAlive](auto const&, auto const&)
+            {
+                if (!weakAlive.expired() && !IsClosed())
+                {
+                    HideFullscreenExitHintBanner(false);
+                }
+            });
         }
 
         if (m_host.documentViewHost)
@@ -151,6 +180,38 @@ namespace winrt::urPDF::implementation
                     if (!weakAlive.expired() && !IsClosed() && IsFullscreen())
                     {
                         ScheduleFullscreenExitButtonHide();
+                    }
+                });
+            m_documentViewSizeChangedToken = m_host.documentViewHost.SizeChanged(
+                [this, weakAlive](auto const&, auto const&)
+                {
+                    if (!weakAlive.expired() && !IsClosed() && m_fullscreenExitHintState.IsActive())
+                    {
+                        UpdateFullscreenExitHintLayout();
+                    }
+                });
+        }
+
+        if (m_host.fullscreenExitHintBanner)
+        {
+            m_fullscreenExitHintBannerSizeChangedToken = m_host.fullscreenExitHintBanner.SizeChanged(
+                [this, weakAlive](auto const&, auto const&)
+                {
+                    if (!weakAlive.expired() && !IsClosed() && m_fullscreenExitHintState.IsActive())
+                    {
+                        UpdateFullscreenExitHintLayout();
+                    }
+                });
+        }
+
+        if (m_host.searchBar)
+        {
+            m_searchBarSizeChangedToken = m_host.searchBar.SizeChanged(
+                [this, weakAlive](auto const&, auto const&)
+                {
+                    if (!weakAlive.expired() && !IsClosed() && m_fullscreenExitHintState.IsActive())
+                    {
+                        UpdateFullscreenExitHintLayout();
                     }
                 });
         }
@@ -223,6 +284,13 @@ namespace winrt::urPDF::implementation
             try { m_fullscreenExitHideTimer.Stop(); } catch (...) {}
             m_fullscreenExitHideTimer = nullptr;
         }
+        if (m_fullscreenExitHintTimer)
+        {
+            try { m_fullscreenExitHintTimer.Stop(); } catch (...) {}
+            m_fullscreenExitHintTimer = nullptr;
+        }
+        StopFullscreenExitHintAnimation();
+        m_fullscreenExitHintState.DismissImmediately();
         m_fullscreenTransitionRenderedRevoker.revoke();
         SetDwmTransitionsDisabled(false);
         if (m_documentViewPointerMovedHandler)
@@ -241,6 +309,18 @@ namespace winrt::urPDF::implementation
         if (m_host.documentViewHost && m_documentViewPointerExitedToken)
         {
             try { m_host.documentViewHost.PointerExited(std::exchange(m_documentViewPointerExitedToken, {})); } catch (...) {}
+        }
+        if (m_host.documentViewHost && m_documentViewSizeChangedToken)
+        {
+            try { m_host.documentViewHost.SizeChanged(std::exchange(m_documentViewSizeChangedToken, {})); } catch (...) {}
+        }
+        if (m_host.fullscreenExitHintBanner && m_fullscreenExitHintBannerSizeChangedToken)
+        {
+            try { m_host.fullscreenExitHintBanner.SizeChanged(std::exchange(m_fullscreenExitHintBannerSizeChangedToken, {})); } catch (...) {}
+        }
+        if (m_host.searchBar && m_searchBarSizeChangedToken)
+        {
+            try { m_host.searchBar.SizeChanged(std::exchange(m_searchBarSizeChangedToken, {})); } catch (...) {}
         }
         if (m_host.fullscreenExitButton && m_fullscreenExitButtonLostFocusToken)
         {
@@ -677,9 +757,11 @@ namespace winrt::urPDF::implementation
             m_host.mainToolbar.Visibility(xaml::Visibility::Collapsed);
             m_host.mainContentBorder.CornerRadius(xaml::CornerRadius{ 0.0, 0.0, 0.0, 0.0 });
             m_host.mainContentBorder.BorderThickness(xaml::Thickness{ 0.0, 0.0, 0.0, 0.0 });
+            ShowFullscreenExitHintBanner();
         }
         else
         {
+            HideFullscreenExitHintBanner(true);
             m_host.titleBarRow.Height(xaml::GridLength{ 40.0, xaml::GridUnitType::Pixel });
             m_host.appTitleBar.Visibility(xaml::Visibility::Visible);
             m_host.mainToolbar.Visibility(xaml::Visibility::Visible);
@@ -705,6 +787,7 @@ namespace winrt::urPDF::implementation
     void WindowFullscreenController::ShowFullscreenExitButton()
     {
         if (IsClosed() || !IsFullscreen()) { return; }
+        HideFullscreenExitHintBanner(true);
         if (m_fullscreenExitHideTimer) { m_fullscreenExitHideTimer.Stop(); }
         m_host.fullscreenExitButton.Visibility(xaml::Visibility::Visible);
     }
@@ -730,6 +813,255 @@ namespace winrt::urPDF::implementation
         if (!IsClosed() && m_host.fullscreenExitButton)
         {
             m_host.fullscreenExitButton.Visibility(xaml::Visibility::Collapsed);
+        }
+    }
+
+    void WindowFullscreenController::ShowFullscreenExitHintBanner()
+    {
+        if (IsClosed() || !IsFullscreen() || !m_host.fullscreenExitHintBanner) { return; }
+
+        if (m_fullscreenExitHintTimer) { m_fullscreenExitHintTimer.Stop(); }
+        StopFullscreenExitHintAnimation();
+
+        const bool animate = AreSystemAnimationsEnabled();
+        const auto generation = m_fullscreenExitHintState.BeginShow(animate);
+
+        m_host.fullscreenExitHintBanner.Visibility(xaml::Visibility::Visible);
+        UpdateFullscreenExitHintLayout();
+
+        if (animate)
+        {
+            m_host.fullscreenExitHintBanner.Opacity(0.0);
+            StartFullscreenExitHintFade(
+                0.0,
+                1.0,
+                FullscreenExitHintFadeInDuration,
+                animation::EasingMode::EaseOut,
+                generation,
+                false);
+        }
+        else
+        {
+            m_host.fullscreenExitHintBanner.Opacity(1.0);
+        }
+
+        if (m_host.dispatcher)
+        {
+            std::weak_ptr<bool> weakAlive = m_alive;
+            m_host.dispatcher.TryEnqueue([this, weakAlive, generation]()
+            {
+                if (weakAlive.expired() || IsClosed()
+                    || !m_fullscreenExitHintState.IsActive()
+                    || m_fullscreenExitHintState.generation != generation
+                    || !m_host.fullscreenExitHintBanner)
+                {
+                    return;
+                }
+                try
+                {
+                    if (auto peer = peers::FrameworkElementAutomationPeer::CreatePeerForElement(m_host.fullscreenExitHintBanner))
+                    {
+                        peer.RaiseAutomationEvent(peers::AutomationEvents::LiveRegionChanged);
+                    }
+                }
+                catch (...) {}
+            });
+        }
+
+        if (m_fullscreenExitHintTimer)
+        {
+            m_fullscreenExitHintTimer.Start();
+        }
+    }
+
+    void WindowFullscreenController::HideFullscreenExitHintBanner(bool immediate)
+    {
+        if (m_fullscreenExitHintTimer) { m_fullscreenExitHintTimer.Stop(); }
+
+        if (immediate)
+        {
+            StopFullscreenExitHintAnimation();
+            const bool wasActive = m_fullscreenExitHintState.DismissImmediately();
+            if (!IsClosed() && m_host.fullscreenExitHintBanner
+                && (wasActive || m_host.fullscreenExitHintBanner.Visibility() != xaml::Visibility::Collapsed))
+            {
+                m_host.fullscreenExitHintBanner.Opacity(0.0);
+                m_host.fullscreenExitHintBanner.Visibility(xaml::Visibility::Collapsed);
+            }
+            return;
+        }
+
+        if (IsClosed() || !m_host.fullscreenExitHintBanner)
+        {
+            StopFullscreenExitHintAnimation();
+            m_fullscreenExitHintState.DismissImmediately();
+            return;
+        }
+
+        const bool animate = AreSystemAnimationsEnabled();
+        const auto transition = m_fullscreenExitHintState.BeginTimeoutHide(animate);
+        if (!transition.changed) { return; }
+
+        if (!transition.shouldAnimate)
+        {
+            StopFullscreenExitHintAnimation();
+            m_host.fullscreenExitHintBanner.Opacity(0.0);
+            m_host.fullscreenExitHintBanner.Visibility(xaml::Visibility::Collapsed);
+            return;
+        }
+
+        const double currentOpacity = m_host.fullscreenExitHintBanner.Opacity();
+        StopFullscreenExitHintAnimation();
+        m_host.fullscreenExitHintBanner.Opacity(currentOpacity);
+        StartFullscreenExitHintFade(
+            currentOpacity,
+            0.0,
+            FullscreenExitHintFadeOutDuration,
+            animation::EasingMode::EaseIn,
+            transition.generation,
+            true);
+    }
+
+    void WindowFullscreenController::StartFullscreenExitHintFade(
+        double fromOpacity,
+        double toOpacity,
+        foundation::TimeSpan duration,
+        animation::EasingMode easingMode,
+        std::uint64_t generation,
+        bool isFadeOut)
+    {
+        if (IsClosed() || !m_host.fullscreenExitHintBanner) { return; }
+
+        StopFullscreenExitHintAnimation();
+
+        animation::DoubleAnimation opacityAnimation;
+        opacityAnimation.From(fromOpacity);
+        opacityAnimation.To(toOpacity);
+        opacityAnimation.Duration(xaml::DurationHelper::FromTimeSpan(duration));
+        opacityAnimation.FillBehavior(animation::FillBehavior::HoldEnd);
+
+        animation::CubicEase easing;
+        easing.EasingMode(easingMode);
+        opacityAnimation.EasingFunction(easing);
+
+        animation::Storyboard storyboard;
+        storyboard.Children().Append(opacityAnimation);
+        animation::Storyboard::SetTarget(opacityAnimation, m_host.fullscreenExitHintBanner);
+        animation::Storyboard::SetTargetProperty(opacityAnimation, L"Opacity");
+
+        std::weak_ptr<bool> weakAlive = m_alive;
+        m_fullscreenExitHintStoryboardCompletedToken = storyboard.Completed(
+            [this, weakAlive, generation, isFadeOut](auto const&, auto const&)
+            {
+                if (weakAlive.expired() || IsClosed()) { return; }
+
+                if (isFadeOut)
+                {
+                    if (!m_fullscreenExitHintState.CompleteFadeOut(generation)) { return; }
+                    StopFullscreenExitHintAnimation();
+                    if (m_host.fullscreenExitHintBanner)
+                    {
+                        m_host.fullscreenExitHintBanner.Opacity(0.0);
+                        m_host.fullscreenExitHintBanner.Visibility(xaml::Visibility::Collapsed);
+                    }
+                }
+                else
+                {
+                    if (!m_fullscreenExitHintState.CompleteFadeIn(generation)) { return; }
+                    if (m_host.fullscreenExitHintBanner)
+                    {
+                        m_host.fullscreenExitHintBanner.Opacity(1.0);
+                    }
+                    StopFullscreenExitHintAnimation();
+                }
+            });
+
+        m_fullscreenExitHintStoryboard = storyboard;
+        storyboard.Begin();
+    }
+
+    void WindowFullscreenController::StopFullscreenExitHintAnimation() noexcept
+    {
+        auto storyboard = std::exchange(m_fullscreenExitHintStoryboard, nullptr);
+        auto token = std::exchange(m_fullscreenExitHintStoryboardCompletedToken, {});
+        if (storyboard)
+        {
+            if (token)
+            {
+                try { storyboard.Completed(token); } catch (...) {}
+            }
+            try { storyboard.Stop(); } catch (...) {}
+        }
+    }
+
+    void WindowFullscreenController::UpdateFullscreenExitHintLayout()
+    {
+        if (IsClosed() || !m_host.fullscreenExitHintBanner || !m_host.documentViewHost) { return; }
+
+        const double hostWidth = m_host.documentViewHost.ActualWidth();
+        double bannerWidth = m_host.fullscreenExitHintBanner.ActualWidth();
+        if (bannerWidth <= 0.0)
+        {
+            m_host.fullscreenExitHintBanner.Measure({
+                std::numeric_limits<float>::infinity(),
+                std::numeric_limits<float>::infinity()
+            });
+            bannerWidth = m_host.fullscreenExitHintBanner.DesiredSize().Width;
+        }
+
+        bool searchBarVisible = false;
+        double searchBarLeft = 0.0;
+        double searchBarBottom = 0.0;
+        if (m_host.searchBar && m_host.searchBar.Visibility() == xaml::Visibility::Visible)
+        {
+            searchBarVisible = true;
+            double searchBarWidth = m_host.searchBar.ActualWidth();
+            double searchBarHeight = m_host.searchBar.ActualHeight();
+            if (searchBarWidth <= 0.0 || searchBarHeight <= 0.0)
+            {
+                m_host.searchBar.Measure({
+                    std::numeric_limits<float>::infinity(),
+                    std::numeric_limits<float>::infinity()
+                });
+                const auto desired = m_host.searchBar.DesiredSize();
+                if (searchBarWidth <= 0.0) { searchBarWidth = desired.Width; }
+                if (searchBarHeight <= 0.0) { searchBarHeight = desired.Height; }
+            }
+
+            bool gotTransform = false;
+            if (m_host.searchBar.IsLoaded() && m_host.documentViewHost.IsLoaded()
+                && m_host.searchBar.ActualWidth() > 0.0 && m_host.searchBar.ActualHeight() > 0.0)
+            {
+                try
+                {
+                    const auto bounds = m_host.searchBar.TransformToVisual(m_host.documentViewHost).TransformBounds({
+                        0.0f, 0.0f,
+                        static_cast<float>(searchBarWidth),
+                        static_cast<float>(searchBarHeight)
+                    });
+                    searchBarLeft = bounds.X;
+                    searchBarBottom = bounds.Y + bounds.Height;
+                    gotTransform = true;
+                }
+                catch (...) {}
+            }
+            if (!gotTransform && hostWidth > 0.0)
+            {
+                // Matches SearchBar's overlay StackPanel Margin="0,12,24,0" in MainWindow.xaml.
+                constexpr double fallbackRightMargin = 24.0;
+                constexpr double fallbackTopMargin = 12.0;
+                searchBarLeft = hostWidth - fallbackRightMargin - searchBarWidth;
+                searchBarBottom = fallbackTopMargin + searchBarHeight;
+            }
+        }
+
+        const double topMargin = urpdf::ResolveFullscreenExitHintTopMargin(
+            hostWidth, bannerWidth, searchBarVisible, searchBarLeft, searchBarBottom);
+        auto margin = m_host.fullscreenExitHintBanner.Margin();
+        if (margin.Top != topMargin)
+        {
+            margin.Top = topMargin;
+            m_host.fullscreenExitHintBanner.Margin(margin);
         }
     }
 
