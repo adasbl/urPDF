@@ -62,7 +62,7 @@ namespace winrt::urPDF::implementation
         PdfDocumentSession const& session, int32_t pageIndex);
     void DrawPageSearchMatches(controls::Canvas const& canvas, urpdf::PageCoordinateMapping const& mapping,
         PdfDocumentSession const& session, int32_t pageIndex);
-    xaml::Style PageSelectionStyle(controls::Canvas const& canvas, bool useWindowsAccentColor);
+    xaml::Style PageSelectionStyle(bool useWindowsAccentColor);
     void ApplyPageSelectionStyle(controls::Canvas const& canvas, bool useWindowsAccentColor);
     void DrawPageSelection(controls::Canvas const& canvas, urpdf::PageCoordinateMapping const& mapping,
         PdfDocumentSession const& session, int32_t pageIndex, bool useWindowsAccentColor);

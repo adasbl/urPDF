@@ -8,7 +8,7 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
-                <!-- Other merged dictionaries here -->
+                <ResourceDictionary Source="ms-appx:///Styles/ViewerStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <!-- TabView uses these limits when calculating widths and overflow. -->
             <x:Double x:Key="TabViewItemMinWidth">240</x:Double>

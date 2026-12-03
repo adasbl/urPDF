@@ -133,8 +133,9 @@ namespace winrt::urPDF::implementation
             return;
         }
 
-        const auto borderStyle = canvas.Resources().Lookup(winrt::box_value(L"PageImageSelectionBorderStyle")).as<xaml::Style>();
-        const auto fillStyle = canvas.Resources().Lookup(winrt::box_value(L"PageImageSelectionFillStyle")).as<xaml::Style>();
+        auto resources = xaml::Application::Current().Resources();
+        const auto borderStyle = resources.Lookup(winrt::box_value(L"PageImageSelectionBorderStyle")).as<xaml::Style>();
+        const auto fillStyle = resources.Lookup(winrt::box_value(L"PageImageSelectionFillStyle")).as<xaml::Style>();
         std::uint32_t count = 0;
         for (auto const& image : images)
         {
@@ -190,8 +191,9 @@ namespace winrt::urPDF::implementation
             return;
         }
 
-        const auto matchStyle = canvas.Resources().Lookup(winrt::box_value(L"PageSearchMatchRectangleStyle")).as<xaml::Style>();
-        const auto activeStyle = canvas.Resources().Lookup(winrt::box_value(L"PageActiveSearchMatchRectangleStyle")).as<xaml::Style>();
+        auto resources = xaml::Application::Current().Resources();
+        const auto matchStyle = resources.Lookup(winrt::box_value(L"PageSearchMatchRectangleStyle")).as<xaml::Style>();
+        const auto activeStyle = resources.Lookup(winrt::box_value(L"PageActiveSearchMatchRectangleStyle")).as<xaml::Style>();
         auto const& matches = session.m_search.Matches();
         const auto activeIndex = session.m_search.ActiveMatchIndex();
         const std::size_t end = (std::min)(range.end, matches.size());
@@ -227,12 +229,12 @@ namespace winrt::urPDF::implementation
         while (children.Size() > count) { children.RemoveAtEnd(); }
     }
 
-    xaml::Style PageSelectionStyle(controls::Canvas const& canvas, bool useWindowsAccentColor)
+    xaml::Style PageSelectionStyle(bool useWindowsAccentColor)
     {
         const wchar_t* styleKey = useWindowsAccentColor
             ? L"PageSelectionAccentRectangleStyle"
             : L"PageSelectionBlueRectangleStyle";
-        return canvas.Resources().Lookup(winrt::box_value(styleKey)).as<xaml::Style>();
+        return xaml::Application::Current().Resources().Lookup(winrt::box_value(styleKey)).as<xaml::Style>();
     }
 
     void ApplyPageSelectionStyle(controls::Canvas const& canvas, bool useWindowsAccentColor)
@@ -240,7 +242,7 @@ namespace winrt::urPDF::implementation
         auto children = canvas.Children();
         if (children.Size() == 0) { return; }
 
-        const auto style = PageSelectionStyle(canvas, useWindowsAccentColor);
+        const auto style = PageSelectionStyle(useWindowsAccentColor);
         for (auto const& child : children)
         {
             if (auto highlight = child.try_as<xaml::Shapes::Rectangle>(); highlight && highlight.Style() != style)
@@ -264,7 +266,7 @@ namespace winrt::urPDF::implementation
             return;
         }
 
-        const auto style = PageSelectionStyle(canvas, useWindowsAccentColor);
+        const auto style = PageSelectionStyle(useWindowsAccentColor);
         auto const& text = session.m_pageText[pageIndex].Text();
         std::uint32_t count = 0;
         for (auto const& bounds : urpdf::SelectionRects(text, carets->first, carets->second))

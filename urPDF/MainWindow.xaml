@@ -430,64 +430,9 @@
                                                     <local:TextSelectionLayer.Clip>
                                                         <RectangleGeometry Rect="0,0,0,0"/>
                                                     </local:TextSelectionLayer.Clip>
-                                                    <Canvas IsHitTestVisible="False">
-                                                        <Canvas.Resources>
-                                                            <Style x:Key="PageImageSelectionBorderStyle" TargetType="Border">
-                                                                <Setter Property="BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}"/>
-                                                                <Setter Property="BorderThickness" Value="2"/>
-                                                            </Style>
-                                                            <Style x:Key="PageImageSelectionFillStyle" TargetType="Rectangle">
-                                                                <Setter Property="Fill" Value="{ThemeResource AccentFillColorDefaultBrush}"/>
-                                                                <Setter Property="Opacity" Value="0.22"/>
-                                                            </Style>
-                                                        </Canvas.Resources>
-                                                    </Canvas>
-                                                    <Canvas IsHitTestVisible="False">
-                                                        <Canvas.Resources>
-                                                            <ResourceDictionary>
-                                                                <ResourceDictionary.ThemeDictionaries>
-                                                                    <ResourceDictionary x:Key="Default">
-                                                                        <SolidColorBrush x:Key="PageSearchMatchFillBrush" Color="#FFFFD43B"/>
-                                                                        <SolidColorBrush x:Key="PageActiveSearchMatchFillBrush" Color="#FFFF922B"/>
-                                                                        <SolidColorBrush x:Key="PageActiveSearchMatchStrokeBrush" Color="#FFFFA94D"/>
-                                                                    </ResourceDictionary>
-                                                                    <ResourceDictionary x:Key="Light">
-                                                                        <SolidColorBrush x:Key="PageSearchMatchFillBrush" Color="#FFF7C600"/>
-                                                                        <SolidColorBrush x:Key="PageActiveSearchMatchFillBrush" Color="#FFFF8C00"/>
-                                                                        <SolidColorBrush x:Key="PageActiveSearchMatchStrokeBrush" Color="#FFD96600"/>
-                                                                    </ResourceDictionary>
-                                                                    <ResourceDictionary x:Key="HighContrast">
-                                                                        <StaticResource x:Key="PageSearchMatchFillBrush" ResourceKey="SystemColorHighlightColorBrush"/>
-                                                                        <StaticResource x:Key="PageActiveSearchMatchFillBrush" ResourceKey="SystemColorHighlightColorBrush"/>
-                                                                        <StaticResource x:Key="PageActiveSearchMatchStrokeBrush" ResourceKey="SystemColorHighlightTextColorBrush"/>
-                                                                    </ResourceDictionary>
-                                                                </ResourceDictionary.ThemeDictionaries>
-                                                                <Style x:Key="PageSearchMatchRectangleStyle" TargetType="Rectangle">
-                                                                    <Setter Property="Fill" Value="{ThemeResource PageSearchMatchFillBrush}"/>
-                                                                    <Setter Property="Opacity" Value="0.38"/>
-                                                                    <Setter Property="StrokeThickness" Value="0"/>
-                                                                </Style>
-                                                                <Style x:Key="PageActiveSearchMatchRectangleStyle" TargetType="Rectangle">
-                                                                    <Setter Property="Fill" Value="{ThemeResource PageActiveSearchMatchFillBrush}"/>
-                                                                    <Setter Property="Opacity" Value="0.58"/>
-                                                                    <Setter Property="Stroke" Value="{ThemeResource PageActiveSearchMatchStrokeBrush}"/>
-                                                                    <Setter Property="StrokeThickness" Value="1.5"/>
-                                                                </Style>
-                                                            </ResourceDictionary>
-                                                        </Canvas.Resources>
-                                                    </Canvas>
-                                                    <Canvas IsHitTestVisible="False">
-                                                        <Canvas.Resources>
-                                                            <Style x:Key="PageSelectionAccentRectangleStyle" TargetType="Rectangle">
-                                                                <Setter Property="Fill" Value="{ThemeResource AccentFillColorDefaultBrush}"/>
-                                                                <Setter Property="Opacity" Value="0.35"/>
-                                                            </Style>
-                                                            <Style x:Key="PageSelectionBlueRectangleStyle" TargetType="Rectangle">
-                                                                <Setter Property="Fill" Value="#0078D4"/>
-                                                                <Setter Property="Opacity" Value="0.35"/>
-                                                            </Style>
-                                                        </Canvas.Resources>
-                                                    </Canvas>
+                                                    <Canvas IsHitTestVisible="False"/>
+                                                    <Canvas IsHitTestVisible="False"/>
+                                                    <Canvas IsHitTestVisible="False"/>
                                                 </local:TextSelectionLayer>
                                                 <Canvas HorizontalAlignment="Stretch"
                                                         VerticalAlignment="Stretch"

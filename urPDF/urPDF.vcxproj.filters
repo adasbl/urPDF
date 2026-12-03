@@ -13,6 +13,9 @@
     <Page Include="AboutPage.xaml">
       <Filter>UI\Pages</Filter>
     </Page>
+    <Page Include="Styles\ViewerStyles.xaml">
+      <Filter>Styles</Filter>
+    </Page>
   </ItemGroup>
   <ItemGroup>
     <Midl Include="MainWindow.idl">
