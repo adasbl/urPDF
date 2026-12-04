@@ -117,6 +117,32 @@ namespace urpdf
             ? PrintOrientation::landscape : PrintOrientation::portrait;
     }
 
+    std::optional<short> MatchPrintPaper(PrintPageBounds const& bounds, std::span<PrintPaperSize const> papers,
+        int tolerance) noexcept
+    {
+        constexpr double tenthsMillimetrePerPoint = 254.0 / 72;
+        const double width = (bounds.right - bounds.left) * tenthsMillimetrePerPoint;
+        const double height = (bounds.bottom - bounds.top) * tenthsMillimetrePerPoint;
+        if (!std::isfinite(width) || !std::isfinite(height) || width <= 0 || height <= 0) { return std::nullopt; }
+        const double pageShort = std::min(width, height);
+        const double pageLong = std::max(width, height);
+
+        std::optional<short> match;
+        double bestError = tolerance;
+        for (auto const& paper : papers)
+        {
+            if (paper.width <= 0 || paper.height <= 0) { continue; }
+            const double error = std::max(std::abs(std::min(paper.width, paper.height) - pageShort),
+                std::abs(std::max(paper.width, paper.height) - pageLong));
+            if (error < bestError || (!match && error <= bestError))
+            {
+                bestError = error;
+                match = paper.id;
+            }
+        }
+        return match;
+    }
+
     PrintPageLayout CalculatePrintPageLayout(PrintPageBounds const& bounds,
         PrintDeviceMetrics const& printer, PrintScale mode, bool center)
     {

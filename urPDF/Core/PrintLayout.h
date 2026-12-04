@@ -34,6 +34,13 @@ namespace urpdf
         int printableWidth, printableHeight;
     };
 
+    // Portrait paper dimensions in tenths of a millimetre, as reported by DeviceCapabilities.
+    struct PrintPaperSize
+    {
+        short id;
+        int width, height;
+    };
+
     struct PrintPageLayout
     {
         int destinationX, destinationY;
@@ -53,7 +60,12 @@ namespace urpdf
     inline constexpr std::size_t PrintBandByteLimit = 16 * 1024 * 1024;
     inline constexpr std::size_t PrintBytesPerPixel = 4;
 
+    inline constexpr int PrintPaperTolerance = 20;
+
     PrintOrientation NativePrintOrientation(PrintPageBounds const& bounds) noexcept;
+    // Returns the closest paper matching the page in either orientation, within the tolerance.
+    std::optional<short> MatchPrintPaper(PrintPageBounds const& bounds, std::span<PrintPaperSize const> papers,
+        int tolerance = PrintPaperTolerance) noexcept;
     PrintPageLayout CalculatePrintPageLayout(PrintPageBounds const& bounds,
         PrintDeviceMetrics const& printer, PrintScale scale, bool center = true);
     int PrintBandRowLimit(int rasterWidth, std::size_t byteLimit = PrintBandByteLimit);
