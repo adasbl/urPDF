@@ -1,0 +1,18 @@
+#include "../resource.h"
+#include <winres.h>
+
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+
+IDD_PRINT_OPTIONS DIALOGEX 0, 0, 228, 107
+STYLE DS_SETFONT | DS_CONTROL | WS_CHILD | WS_CAPTION
+CAPTION "PDF options"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "Custom page &range (overrides the General tab)", IDC_STATIC, 7, 7, 214, 9
+    EDITTEXT        IDC_PRINT_RANGE, 7, 18, 214, 14, ES_AUTOHSCROLL
+    LTEXT           "", IDC_PRINT_RANGE_ERROR, 7, 35, 214, 18
+    LTEXT           "&Scale:", IDC_STATIC, 7, 56, 33, 10
+    COMBOBOX        IDC_PRINT_SCALE, 42, 54, 179, 54, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX    "&Center on printable area", IDC_PRINT_CENTER, 7, 73, 214, 12
+    AUTOCHECKBOX    "Match PDF page &orientation", IDC_PRINT_AUTO_ORIENT, 7, 89, 214, 12
+END

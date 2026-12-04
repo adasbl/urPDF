@@ -134,7 +134,7 @@
     </ClCompile>
     <Link>
       <!-- The legacy ICU import supports Windows 10 version 1809. -->
-      <AdditionalDependencies>icuuc.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>icuuc.lib;Comctl32.lib;Comdlg32.lib;Gdi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <ResourceCompile>
       <!-- Consumed by urPDF.version.rc (VERSIONINFO of urPDF.exe). -->
@@ -221,6 +221,7 @@
     <ClInclude Include="Controllers\TabController.h" />
     <ClInclude Include="Controllers\UiFocusHelpers.h" />
     <ClInclude Include="Controllers\WindowFullscreenController.h" />
+    <ClInclude Include="Printing\GdiPrintJob.h" />
     <ClInclude Include="Printing\PrintController.h" />
     <ClInclude Include="Printing\PrintRasterizer.h" />
     <ClInclude Include="Rendering\MuPdfWorkQueue.h" />
@@ -328,6 +329,7 @@
     <ClCompile Include="Controllers\PageSelectionController.cpp" />
     <ClCompile Include="Controllers\TabController.cpp" />
     <ClCompile Include="Controllers\WindowFullscreenController.cpp" />
+    <ClCompile Include="Printing\GdiPrintJob.cpp" />
     <ClCompile Include="Printing\PrintController.cpp" />
     <ClCompile Include="Printing\PrintRasterizer.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
@@ -448,6 +450,7 @@
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="urPDF.rc" />
+    <ResourceCompile Include="Printing\PrintOptions.rc" />
     <ResourceCompile Include="urPDF.version.rc" />
   </ItemGroup>
   <PropertyGroup Condition="'$(DisableHasPackageAndPublishMenuAddedByProject)'!='true' and '$(EnableMsixTooling)'=='true'">
