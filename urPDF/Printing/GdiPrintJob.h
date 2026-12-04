@@ -38,11 +38,14 @@ namespace urpdf
     {
         std::unique_ptr<std::remove_pointer_t<HDC>, PrinterDcDeleter> dc;
         std::unique_ptr<std::remove_pointer_t<HGLOBAL>, GlobalMemoryDeleter> deviceMode;
+        std::wstring printerName;
+        std::wstring printerPort;
         std::wstring output;
         std::vector<PrintPageRange> ranges;
         PrintScale scale{ PrintScale::fit };
         bool center{ true };
         bool autoOrientation{ true };
+        bool matchPaper{ true };
     };
 
     using PrintProgress = std::function<void(int page, int total)>;

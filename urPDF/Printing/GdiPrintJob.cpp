@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <stdexcept>
 #include <string_view>
 #include <system_error>
@@ -24,6 +25,7 @@ namespace
         urpdf::PrintScale scale{ urpdf::PrintScale::fit };
         bool center{ true };
         bool autoOrientation{ true };
+        bool matchPaper{ true };
     };
 
     // Windows 11's modern print dialog ignores PRINTDLGEX property pages, so the options get their own dialog.
@@ -41,6 +43,7 @@ namespace
             SendDlgItemMessageW(dialog, IDC_PRINT_RANGE, EM_SETLIMITTEXT, CustomRangeLimit, 0);
             CheckDlgButton(dialog, IDC_PRINT_CENTER, options.center ? BST_CHECKED : BST_UNCHECKED);
             CheckDlgButton(dialog, IDC_PRINT_AUTO_ORIENT, options.autoOrientation ? BST_CHECKED : BST_UNCHECKED);
+            CheckDlgButton(dialog, IDC_PRINT_MATCH_PAPER, options.matchPaper ? BST_CHECKED : BST_UNCHECKED);
             return TRUE;
         }
         if (message != WM_COMMAND) { return FALSE; }
@@ -77,6 +80,7 @@ namespace
                 : scale == 2 ? urpdf::PrintScale::actual : urpdf::PrintScale::fit;
             options.center = IsDlgButtonChecked(dialog, IDC_PRINT_CENTER) == BST_CHECKED;
             options.autoOrientation = IsDlgButtonChecked(dialog, IDC_PRINT_AUTO_ORIENT) == BST_CHECKED;
+            options.matchPaper = IsDlgButtonChecked(dialog, IDC_PRINT_MATCH_PAPER) == BST_CHECKED;
             EndDialog(dialog, IDOK);
         }
         catch (...)
@@ -113,14 +117,54 @@ namespace
         throw std::runtime_error(operation);
     }
 
-    void SetPrintOrientation(HDC dc, DEVMODEW& mode, urpdf::PrintOrientation orientation)
+    std::vector<urpdf::PrintPaperSize> ReadPrinterPapers(urpdf::GdiPrintSettings const& settings, DEVMODEW const* mode)
     {
-        const short nativeOrientation = orientation == urpdf::PrintOrientation::landscape ? DMORIENT_LANDSCAPE : DMORIENT_PORTRAIT;
-        if ((mode.dmFields & DM_ORIENTATION) && mode.dmOrientation == nativeOrientation) { return; }
-        mode.dmFields |= DM_ORIENTATION;
-        mode.dmOrientation = nativeOrientation;
+        const auto name = settings.printerName.c_str();
+        const auto port = settings.printerPort.c_str();
+        const int count = DeviceCapabilitiesW(name, port, DC_PAPERS, nullptr, mode);
+        if (count <= 0) { return {}; }
+        std::vector<WORD> ids(static_cast<std::size_t>(count));
+        std::vector<POINT> sizes(static_cast<std::size_t>(count));
+        if (DeviceCapabilitiesW(name, port, DC_PAPERS, reinterpret_cast<LPWSTR>(ids.data()), mode) != count
+            || DeviceCapabilitiesW(name, port, DC_PAPERSIZE, reinterpret_cast<LPWSTR>(sizes.data()), mode) != count)
+        {
+            return {};
+        }
+        std::vector<urpdf::PrintPaperSize> papers;
+        papers.reserve(ids.size());
+        for (std::size_t i = 0; i < ids.size(); ++i)
+        {
+            // Custom paper needs explicit dimensions, which drivers such as Microsoft Print to PDF reject.
+            if (ids[i] == DMPAPER_USER) { continue; }
+            papers.push_back({ static_cast<short>(ids[i]), sizes[i].x, sizes[i].y });
+        }
+        return papers;
+    }
+
+    void SetPageSetup(HDC dc, DEVMODEW& mode, std::optional<urpdf::PrintOrientation> orientation, std::optional<short> paper)
+    {
+        bool changed = false;
+        if (orientation)
+        {
+            const short nativeOrientation = *orientation == urpdf::PrintOrientation::landscape ? DMORIENT_LANDSCAPE : DMORIENT_PORTRAIT;
+            if (!(mode.dmFields & DM_ORIENTATION) || mode.dmOrientation != nativeOrientation)
+            {
+                mode.dmFields |= DM_ORIENTATION;
+                mode.dmOrientation = nativeOrientation;
+                changed = true;
+            }
+        }
+        // Explicit dimensions and form names take precedence over dmPaperSize in many drivers.
+        constexpr DWORD overridingPaperFields = DM_PAPERLENGTH | DM_PAPERWIDTH | DM_FORMNAME;
+        if (paper && (!(mode.dmFields & DM_PAPERSIZE) || mode.dmPaperSize != *paper || (mode.dmFields & overridingPaperFields)))
+        {
+            mode.dmFields = (mode.dmFields | DM_PAPERSIZE) & ~overridingPaperFields;
+            mode.dmPaperSize = *paper;
+            changed = true;
+        }
+        if (!changed) { return; }
         SetLastError(ERROR_SUCCESS);
-        CheckPrintResult(ResetDCW(dc, &mode) != nullptr, "Couldn't set the page orientation");
+        CheckPrintResult(ResetDCW(dc, &mode) != nullptr, "Couldn't set the page size and orientation");
         SetLastError(ERROR_SUCCESS);
         CheckPrintResult(SetAbortProc(dc, ContinuePrint) > 0, "Couldn't configure print cancellation");
     }
@@ -177,6 +221,17 @@ namespace urpdf
         settings.scale = options.scale;
         settings.center = options.center;
         settings.autoOrientation = options.autoOrientation;
+        settings.matchPaper = options.matchPaper;
+        if (deviceNames)
+        {
+            if (const auto names = static_cast<DEVNAMES const*>(GlobalLock(deviceNames.get())))
+            {
+                const auto base = reinterpret_cast<wchar_t const*>(names);
+                settings.printerName = base + names->wDeviceOffset;
+                settings.printerPort = base + names->wOutputOffset;
+                GlobalUnlock(deviceNames.get());
+            }
+        }
         if (dialog.Flags & PD_PRINTTOFILE) { settings.output = L"FILE:"; }
         if (!options.ranges.empty())
         {
@@ -219,13 +274,15 @@ namespace urpdf
         CheckPrintResult(SetAbortProc(dc, ContinuePrint) > 0, "Couldn't configure print cancellation");
 
         DEVMODEW* mode = nullptr;
-        if (settings.autoOrientation)
+        if (settings.autoOrientation || settings.matchPaper)
         {
             SetLastError(ERROR_SUCCESS);
             mode = static_cast<DEVMODEW*>(GlobalLock(settings.deviceMode.get()));
-            CheckPrintResult(mode != nullptr, "Couldn't read the printer settings for automatic orientation");
+            CheckPrintResult(mode != nullptr, "Couldn't read the printer settings for the page setup");
         }
         const auto unlockMode = wil::scope_exit([&] { if (mode) { GlobalUnlock(settings.deviceMode.get()); } });
+        const auto papers = settings.matchPaper && !settings.printerName.empty()
+            ? ReadPrinterPapers(settings, mode) : std::vector<PrintPaperSize>{};
 
         bool started = false;
         auto abortJob = wil::scope_exit([&] { if (started) { AbortDoc(dc); } });
@@ -235,7 +292,13 @@ namespace urpdf
             progress(static_cast<int>(i + 1), static_cast<int>(pages.size()));
             const auto page = document.LoadPage(pages[i]);
             if (cancelled.load(std::memory_order_acquire)) { return; }
-            if (mode) { SetPrintOrientation(dc, *mode, NativePrintOrientation(page.Bounds())); }
+            if (mode)
+            {
+                const auto bounds = page.Bounds();
+                SetPageSetup(dc, *mode,
+                    settings.autoOrientation ? std::optional{ NativePrintOrientation(bounds) } : std::nullopt,
+                    MatchPrintPaper(bounds, papers));
+            }
             const auto layout = CalculatePrintPageLayout(page.Bounds(), ReadPrinterMetrics(dc), settings.scale, settings.center);
             const int bandRows = PrintBandRowLimit(layout.rasterWidth);
             if (!started)
