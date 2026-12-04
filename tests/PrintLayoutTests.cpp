@@ -79,6 +79,20 @@ namespace urPDFTests
             Assert::AreEqual(0.0, shrink.rasterTranslateX, 0.0001);
         }
 
+        TEST_METHOD(MatchesPrinterPaperInEitherOrientation)
+        {
+            const std::vector<urpdf::PrintPaperSize> papers{
+                { 1, 2159, 2794 }, { 5, 2159, 3556 }, { 8, 2970, 4200 }, { 9, 2100, 2970 }, { 10, 2100, 2970 }, { 11, 1480, 2100 } };
+            Assert::AreEqual(9, static_cast<int>(*urpdf::MatchPrintPaper({ 0, 0, 595, 842 }, papers)));
+            Assert::AreEqual(9, static_cast<int>(*urpdf::MatchPrintPaper({ 0, 0, 842, 595 }, papers)));
+            Assert::AreEqual(1, static_cast<int>(*urpdf::MatchPrintPaper({ 0, 0, 612, 792 }, papers)));
+            Assert::AreEqual(5, static_cast<int>(*urpdf::MatchPrintPaper({ 0, 0, 1008, 612 }, papers)));
+            Assert::AreEqual(11, static_cast<int>(*urpdf::MatchPrintPaper({ 10, 10, 430, 605 }, papers)));
+            Assert::IsFalse(urpdf::MatchPrintPaper({ 0, 0, 500, 500 }, papers).has_value());
+            Assert::IsFalse(urpdf::MatchPrintPaper({ 0, 0, 0, 842 }, papers).has_value());
+            Assert::IsFalse(urpdf::MatchPrintPaper({ 0, 0, 595, 842 }, {}).has_value());
+        }
+
         TEST_METHOD(CappedRasterBandsCoverEveryDestinationRow)
         {
             const urpdf::PrintDeviceMetrics printer{ 900, 1200, 10000, 10800, 200, 300, 9599, 9999 };
