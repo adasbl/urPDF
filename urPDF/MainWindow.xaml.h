@@ -124,7 +124,8 @@ namespace winrt::urPDF::implementation
         void BookViewButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
         void AboutButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
         void ExitMenuItem_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
-        winrt::fire_and_forget PrintButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
+        void PrintButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
+        void CancelPrintButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
         void CloseSettings_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&);
         void DefaultPdfViewerPromptDismiss_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
         winrt::fire_and_forget DefaultPdfViewerPromptOpenSettings_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
@@ -143,13 +144,14 @@ namespace winrt::urPDF::implementation
 
     private:
         winrt::fire_and_forget OpenPdfPathAsync(PendingDocumentOpen request);
-        winrt::fire_and_forget ShowOpenErrorAsync(winrt::hstring message);
+        winrt::fire_and_forget ShowDocumentErrorAsync(winrt::hstring message, winrt::hstring title = L"Couldn't open document");
         winrt::fire_and_forget CompleteDeferredPresentation();
 
         bool TransferTabFrom(MainWindow& source, controls::TabViewItem const& tab, int32_t index);
         void ShutdownMuPdfWork() noexcept;
         bool OwnsDocument(std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t documentId) const noexcept;
         void SyncSearchBarToDocument(std::shared_ptr<PdfDocumentSession> const& session);
+        void CompletePrintJob(std::exception_ptr error);
         std::shared_ptr<PdfDocumentSession> SelectedPdfDocument();
 
         std::shared_ptr<urpdf::MuPdfRuntime> m_runtime;

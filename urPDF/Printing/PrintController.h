@@ -1,48 +1,29 @@
 #pragma once
 
-// Standard C++
-#include <atomic>
-#include <memory>
-#include <vector>
+#include "Printing/GdiPrintJob.h"
 
-// Windows SDK / WinRT
-#include <windows.h>
-#include <winrt/base.h>
-#include <winrt/Windows.Foundation.h>
-#include <winrt/Windows.Graphics.Printing.h>
-#include <winrt/Microsoft.UI.Xaml.Media.Imaging.h>
-#include <winrt/Microsoft.UI.Xaml.Printing.h>
+#include <winrt/Microsoft.UI.Dispatching.h>
+
+#include <exception>
 
 namespace winrt::urPDF::implementation
 {
-    struct PrintJobInput
-    {
-        HWND hwnd{ nullptr };
-        winrt::hstring documentTitle;
-        std::vector<winrt::Microsoft::UI::Xaml::Media::Imaging::WriteableBitmap> pageBitmaps;
-    };
-
     class PrintController final
     {
     public:
-        PrintController() = default;
-        ~PrintController();
+        using Completion = std::function<void(std::exception_ptr)>;
 
-        PrintController(PrintController const&) = delete;
-        PrintController& operator=(PrintController const&) = delete;
+        bool IsActive() const noexcept { return m_cancelled != nullptr; }
+        bool IsCancelling() const noexcept;
 
-        // Synchronously configures PrintDocument and PrintManager, then returns
-        // the WinRT operation from ShowPrintUIForWindowAsync. The caller holds a
-        // strong reference across co_await so PrintController never suspends.
-        winrt::Windows::Foundation::IAsyncOperation<bool> StartPrintUi(
-            PrintJobInput input,
-            std::shared_ptr<std::atomic<bool>> workCancelled);
+        bool Start(urpdf::PrintJobInput input, std::shared_ptr<urpdf::MuPdfRuntime> runtime,
+            winrt::Microsoft::UI::Dispatching::DispatcherQueue dispatcher,
+            std::shared_ptr<std::atomic<bool>> windowCancelled, urpdf::PrintProgress progress, Completion completed);
 
-        void Shutdown() noexcept;
+        void Cancel() noexcept;
+        void Finish() noexcept { m_cancelled.reset(); }
 
     private:
-        winrt::Microsoft::UI::Xaml::Printing::PrintDocument m_printDocument{ nullptr };
-        winrt::Windows::Graphics::Printing::PrintManager m_printManager{ nullptr };
-        winrt::event_token m_printTaskRequestedToken{};
+        std::shared_ptr<std::atomic<bool>> m_cancelled;
     };
 }
