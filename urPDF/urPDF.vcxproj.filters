@@ -77,6 +77,9 @@
     <ClCompile Include="Core\PageLayoutGeometry.cpp">
       <Filter>Core</Filter>
     </ClCompile>
+    <ClCompile Include="Core\PrintLayout.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
     <ClCompile Include="Core\PageLinks.cpp">
       <Filter>Core</Filter>
     </ClCompile>
@@ -197,6 +200,9 @@
       <Filter>Core</Filter>
     </ClInclude>
     <ClInclude Include="Core\PageLayoutGeometry.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\PrintLayout.h">
       <Filter>Core</Filter>
     </ClInclude>
     <ClInclude Include="Core\PageLinks.h">

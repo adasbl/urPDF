@@ -180,6 +180,7 @@
     <ClInclude Include="Core\PdfRenderScale.h" />
     <ClInclude Include="Core\DocumentViewState.h" />
     <ClInclude Include="Core\PageLayoutGeometry.h" />
+    <ClInclude Include="Core\PrintLayout.h" />
     <ClInclude Include="Core\PageCoordinateGeometry.h" />
     <ClInclude Include="Core\PageCoordinateMapping.h" />
     <ClInclude Include="Core\PageOverlayState.h" />
@@ -288,6 +289,9 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="Core\PageLayoutGeometry.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="Core\PrintLayout.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="Core\PageCoordinateGeometry.cpp">

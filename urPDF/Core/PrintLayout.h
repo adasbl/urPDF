@@ -1,0 +1,61 @@
+#pragma once
+
+#include <cstddef>
+#include <optional>
+#include <span>
+#include <string_view>
+#include <vector>
+
+namespace urpdf
+{
+    struct PrintPageRange
+    {
+        int first;
+        int last;
+    };
+
+    // Page numbers are one-based. Descending ranges retain their order.
+    std::optional<std::vector<PrintPageRange>> ParsePrintPageRanges(std::wstring_view text, int pageCount);
+    std::vector<int> SelectPrintPages(std::span<PrintPageRange const> ranges, int pageCount);
+
+    enum class PrintScale { fit, shrink, actual };
+    enum class PrintOrientation { portrait, landscape };
+
+    struct PrintPageBounds
+    {
+        double left, top, right, bottom;
+    };
+
+    struct PrintDeviceMetrics
+    {
+        int dpiX, dpiY;
+        int paperWidth, paperHeight;
+        int offsetX, offsetY;
+        int printableWidth, printableHeight;
+    };
+
+    struct PrintPageLayout
+    {
+        int destinationX, destinationY;
+        int destinationWidth, destinationHeight;
+        int rasterWidth, rasterHeight;
+        double rasterScaleX, rasterScaleY;
+        double rasterTranslateX, rasterTranslateY;
+    };
+
+    struct PrintBand
+    {
+        int top;
+        int height;
+    };
+
+    inline constexpr int PrintRasterDpiLimit = 600;
+    inline constexpr std::size_t PrintBandByteLimit = 16 * 1024 * 1024;
+    inline constexpr std::size_t PrintBytesPerPixel = 4;
+
+    PrintOrientation NativePrintOrientation(PrintPageBounds const& bounds) noexcept;
+    PrintPageLayout CalculatePrintPageLayout(PrintPageBounds const& bounds,
+        PrintDeviceMetrics const& printer, PrintScale scale, bool center = true);
+    int PrintBandRowLimit(int rasterWidth, std::size_t byteLimit = PrintBandByteLimit);
+    int PrintBandDestinationY(PrintPageLayout const& layout, int rasterY) noexcept;
+}
