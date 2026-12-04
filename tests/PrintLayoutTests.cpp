@@ -1,0 +1,109 @@
+#include "CppUnitTest.h"
+#include "Core/PrintLayout.h"
+
+#include <algorithm>
+#include <stdexcept>
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+namespace urPDFTests
+{
+    TEST_CLASS(PrintLayoutTests)
+    {
+    public:
+        TEST_METHOD(ParsesSingleAscendingAndDescendingRanges)
+        {
+            const auto ranges = urpdf::ParsePrintPageRanges(L" 1 - 3, 5, 10 - 8, 2 ", 10);
+            Assert::IsTrue(ranges.has_value());
+            const auto pages = urpdf::SelectPrintPages(*ranges, 10);
+            Assert::IsTrue(pages == std::vector<int>{ 1, 2, 3, 5, 10, 9, 8 });
+
+            const std::vector<urpdf::PrintPageRange> all{ { 1, 3 } };
+            const std::vector<urpdf::PrintPageRange> current{ { 2, 2 } };
+            Assert::IsTrue(urpdf::SelectPrintPages(all, 3) == std::vector<int>{ 1, 2, 3 });
+            Assert::IsTrue(urpdf::SelectPrintPages(current, 3) == std::vector<int>{ 2 });
+        }
+
+        TEST_METHOD(RejectsInvalidOrOutOfBoundsRanges)
+        {
+            for (auto text : { L"", L" ", L"0", L"-1", L"11", L"2-0", L"1-11", L"1-",
+                L"1--2", L"1,", L"1,,2", L"1;2", L"1 2", L"3.5", L"9999999999999999999" })
+            {
+                Assert::IsFalse(urpdf::ParsePrintPageRanges(text, 10).has_value(), text);
+            }
+            Assert::ExpectException<std::invalid_argument>([]
+                {
+                    const std::vector<urpdf::PrintPageRange> ranges{ { 1, 11 } };
+                    urpdf::SelectPrintPages(ranges, 10);
+                });
+        }
+
+        TEST_METHOD(FitsAndCentersAtAsymmetricPrinterDpi)
+        {
+            const urpdf::PrintDeviceMetrics printer{ 144, 288, 852, 1300, 36, 100, 720, 1080 };
+            const urpdf::PrintPageBounds page{ 10, 20, 154, 92 };
+            Assert::IsTrue(urpdf::NativePrintOrientation(page) == urpdf::PrintOrientation::landscape);
+            const auto fit = urpdf::CalculatePrintPageLayout(page, printer, urpdf::PrintScale::fit);
+            Assert::AreEqual(0, fit.destinationX);
+            Assert::AreEqual(180, fit.destinationY);
+            Assert::AreEqual(720, fit.destinationWidth);
+            Assert::AreEqual(720, fit.destinationHeight);
+            Assert::AreEqual(5.0, fit.rasterScaleX, 0.0001);
+            Assert::AreEqual(10.0, fit.rasterScaleY, 0.0001);
+            Assert::AreEqual(-50.0, fit.rasterTranslateX, 0.0001);
+            Assert::AreEqual(-200.0, fit.rasterTranslateY, 0.0001);
+
+            const auto shrink = urpdf::CalculatePrintPageLayout(page, printer, urpdf::PrintScale::shrink);
+            Assert::AreEqual(216, shrink.destinationX);
+            Assert::AreEqual(396, shrink.destinationY);
+            Assert::AreEqual(288, shrink.destinationWidth);
+            Assert::AreEqual(288, shrink.destinationHeight);
+        }
+
+        TEST_METHOD(ClipsActualSizeAndShrinksOversizedPages)
+        {
+            const urpdf::PrintDeviceMetrics printer{ 144, 288, 852, 1300, 36, 100, 720, 1080 };
+            const urpdf::PrintPageBounds page{ 0, 0, 500, 600 };
+            Assert::IsTrue(urpdf::NativePrintOrientation(page) == urpdf::PrintOrientation::portrait);
+            const auto actual = urpdf::CalculatePrintPageLayout(page, printer, urpdf::PrintScale::actual);
+            Assert::AreEqual(720, actual.destinationWidth);
+            Assert::AreEqual(1080, actual.destinationHeight);
+            Assert::AreEqual(-140.0, actual.rasterTranslateX, 0.0001);
+            Assert::AreEqual(-660.0, actual.rasterTranslateY, 0.0001);
+
+            const auto shrink = urpdf::CalculatePrintPageLayout(page, printer, urpdf::PrintScale::shrink, false);
+            Assert::AreEqual(0, shrink.destinationX);
+            Assert::AreEqual(0, shrink.destinationY);
+            Assert::AreEqual(450, shrink.destinationWidth);
+            Assert::AreEqual(1080, shrink.destinationHeight);
+            Assert::AreEqual(0.0, shrink.rasterTranslateX, 0.0001);
+        }
+
+        TEST_METHOD(CappedRasterBandsCoverEveryDestinationRow)
+        {
+            const urpdf::PrintDeviceMetrics printer{ 900, 1200, 10000, 10800, 200, 300, 9599, 9999 };
+            const auto layout = urpdf::CalculatePrintPageLayout(
+                { 0, 0, 955, 672 }, printer, urpdf::PrintScale::actual);
+            Assert::AreEqual(9599, layout.destinationWidth);
+            Assert::AreEqual(9999, layout.destinationHeight);
+            Assert::AreEqual(6400, layout.rasterWidth);
+            Assert::AreEqual(5000, layout.rasterHeight);
+
+            const int rows = urpdf::PrintBandRowLimit(layout.rasterWidth);
+            Assert::IsTrue(rows < layout.rasterHeight);
+            Assert::IsTrue(static_cast<std::size_t>(rows) * layout.rasterWidth * urpdf::PrintBytesPerPixel <= urpdf::PrintBandByteLimit);
+            int previousEnd = layout.destinationY;
+            for (int top = 0; top < layout.rasterHeight;)
+            {
+                const int height = (std::min)(rows, layout.rasterHeight - top);
+                Assert::AreEqual(previousEnd, urpdf::PrintBandDestinationY(layout, top));
+                const int end = urpdf::PrintBandDestinationY(layout, top + height);
+                Assert::IsTrue(end > previousEnd);
+                previousEnd = end;
+                top += height;
+            }
+            Assert::AreEqual(layout.destinationY + layout.destinationHeight, previousEnd);
+            Assert::ExpectException<std::invalid_argument>([] { urpdf::PrintBandRowLimit(3, 11); });
+        }
+    };
+}

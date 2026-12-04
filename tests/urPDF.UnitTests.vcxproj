@@ -56,6 +56,9 @@
   <ItemGroup>
     <ClCompile Include="PdfRenderScaleTests.cpp" />
     <ClCompile Include="PdfBitmapLimitsTests.cpp" />
+    <ClCompile Include="PrintLayoutTests.cpp" />
+    <ClCompile Include="..\urPDF\Core\PrintLayout.cpp" />
+    <ClInclude Include="..\urPDF\Core\PrintLayout.h" />
     <ClCompile Include="ActivationArgumentsTests.cpp" />
     <ClCompile Include="AppSettingsTests.cpp" />
     <ClCompile Include="DefaultPdfViewerTests.cpp" />

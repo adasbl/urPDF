@@ -1,0 +1,123 @@
+#include "CppUnitTest.h"
+#include "Printing/PrintRasterizer.h"
+
+#include <algorithm>
+#include <array>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <sstream>
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+namespace urPDFTests
+{
+    namespace
+    {
+        std::string PdfStream(std::string const& content)
+        {
+            return "<< /Length " + std::to_string(content.size()) + " >>\nstream\n" + content + "endstream";
+        }
+
+        struct PrintFixture
+        {
+            std::filesystem::path path = std::filesystem::temp_directory_path() / "urPDF-print-rasterizer-tests.pdf";
+
+            PrintFixture()
+            {
+                const std::array<std::string, 6> objects{
+                    "<< /Type /Catalog /Pages 2 0 R >>",
+                    "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Resources << >> /Contents 5 0 R >>",
+                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 160 400] /Rotate 90 /Resources << >> /Contents 6 0 R >>",
+                    PdfStream("1 0 0 rg 10 10 90 280 re f\n0 0 1 rg 100 0 80 300 re f\n"),
+                    PdfStream("0 1 0 rg 0 0 160 400 re f\n")
+                };
+                std::ostringstream pdf;
+                pdf << "%PDF-1.4\n";
+                std::array<std::streamoff, objects.size()> offsets{};
+                for (std::size_t i = 0; i < objects.size(); ++i)
+                {
+                    offsets[i] = pdf.tellp();
+                    pdf << i + 1 << " 0 obj\n" << objects[i] << "\nendobj\n";
+                }
+                const auto xref = pdf.tellp();
+                pdf << "xref\n0 " << offsets.size() + 1 << "\n0000000000 65535 f \n";
+                for (const auto offset : offsets)
+                {
+                    pdf << std::setw(10) << std::setfill('0') << offset << " 00000 n \n";
+                }
+                pdf << "trailer\n<< /Size " << offsets.size() + 1 << " /Root 1 0 R >>\nstartxref\n" << xref << "\n%%EOF\n";
+                std::ofstream file(path, std::ios::binary | std::ios::trunc);
+                file.exceptions(std::ios::failbit | std::ios::badbit);
+                file << pdf.str();
+            }
+
+            ~PrintFixture()
+            {
+                std::error_code error;
+                std::filesystem::remove(path, error);
+            }
+
+            std::string Utf8Path() const
+            {
+                const auto text = path.u8string();
+                return { reinterpret_cast<char const*>(text.data()), text.size() };
+            }
+        };
+
+        void CheckPixel(fz_pixmap const& pixmap, int x, int y, std::array<unsigned char, 4> expected)
+        {
+            const auto actual = pixmap.samples + y * pixmap.stride + x * 4;
+            for (std::size_t c = 0; c < expected.size(); ++c)
+            {
+                Assert::AreEqual(static_cast<int>(expected[c]), static_cast<int>(actual[c]));
+            }
+        }
+    }
+
+    TEST_CLASS(PrintRasterizerTests)
+    {
+    public:
+        TEST_METHOD(RendersDifferentPagesAndJoinsBandsWithoutSeams)
+        {
+            const PrintFixture fixture;
+            urpdf::MuPdfRuntime runtime;
+            urpdf::PrintRasterDocument document(runtime, fixture.Utf8Path());
+            Assert::AreEqual(2, document.PageCount());
+
+            const urpdf::PrintDeviceMetrics printer{ 72, 72, 500, 500, 0, 0, 500, 500 };
+            const auto first = document.LoadPage(1);
+            Assert::IsTrue(urpdf::NativePrintOrientation(first.Bounds()) == urpdf::PrintOrientation::portrait);
+            const auto layout = urpdf::CalculatePrintPageLayout(first.Bounds(), printer, urpdf::PrintScale::actual);
+            Assert::AreEqual(200, layout.rasterWidth);
+            Assert::AreEqual(300, layout.rasterHeight);
+            const auto reference = first.RenderBand(layout, { 0, layout.rasterHeight });
+            CheckPixel(*reference, 5, 5, { 255, 255, 255, 255 });
+            CheckPixel(*reference, 20, 100, { 0, 0, 255, 255 });
+            CheckPixel(*reference, 110, 100, { 255, 0, 0, 255 });
+
+            const int rows = urpdf::PrintBandRowLimit(layout.rasterWidth, 200 * 4 * 19);
+            for (int top = 0; top < layout.rasterHeight;)
+            {
+                const int height = (std::min)(rows, layout.rasterHeight - top);
+                const auto band = first.RenderBand(layout, { top, height });
+                Assert::AreEqual(top, band->y);
+                Assert::AreEqual(height, band->h);
+                Assert::AreEqual(static_cast<std::ptrdiff_t>(layout.rasterWidth) * 4, band->stride);
+                Assert::IsTrue(std::memcmp(band->samples, reference->samples + top * reference->stride,
+                    static_cast<std::size_t>(height) * band->stride) == 0);
+                top += height;
+            }
+
+            const auto second = document.LoadPage(2);
+            Assert::IsTrue(urpdf::NativePrintOrientation(second.Bounds()) == urpdf::PrintOrientation::landscape);
+            const auto secondLayout = urpdf::CalculatePrintPageLayout(second.Bounds(), printer, urpdf::PrintScale::actual);
+            Assert::AreEqual(400, secondLayout.rasterWidth);
+            Assert::AreEqual(160, secondLayout.rasterHeight);
+            const auto lastBand = second.RenderBand(secondLayout, { 150, 10 });
+            CheckPixel(*lastBand, 200, 5, { 0, 255, 0, 255 });
+        }
+    };
+}
