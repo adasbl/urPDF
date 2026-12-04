@@ -4,7 +4,6 @@
 #include "Printing/PrintRasterizer.h"
 #include "resource.h"
 
-#include <commctrl.h>
 #include <commdlg.h>
 #include <wil/resource.h>
 
@@ -27,26 +26,30 @@ namespace
         bool autoOrientation{ true };
     };
 
-    INT_PTR CALLBACK PrintOptionsProc(HWND dialog, UINT message, WPARAM, LPARAM parameter) noexcept
+    // Windows 11's modern print dialog ignores PRINTDLGEX property pages, so the options get their own dialog.
+    INT_PTR CALLBACK PrintOptionsProc(HWND dialog, UINT message, WPARAM wParam, LPARAM parameter) noexcept
     {
         if (message == WM_INITDIALOG)
         {
-            const auto page = reinterpret_cast<PROPSHEETPAGEW const*>(parameter);
-            SetWindowLongPtrW(dialog, DWLP_USER, page->lParam);
+            SetWindowLongPtrW(dialog, DWLP_USER, parameter);
+            auto const& options = *reinterpret_cast<PrintOptionsPage const*>(parameter);
             const auto combo = GetDlgItem(dialog, IDC_PRINT_SCALE);
             SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Fit to printable area"));
             SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Shrink oversized pages"));
             SendMessageW(combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Actual size"));
-            SendMessageW(combo, CB_SETCURSEL, 0, 0);
+            SendMessageW(combo, CB_SETCURSEL, static_cast<WPARAM>(options.scale), 0);
             SendDlgItemMessageW(dialog, IDC_PRINT_RANGE, EM_SETLIMITTEXT, CustomRangeLimit, 0);
-            CheckDlgButton(dialog, IDC_PRINT_CENTER, BST_CHECKED);
-            CheckDlgButton(dialog, IDC_PRINT_AUTO_ORIENT, BST_CHECKED);
+            CheckDlgButton(dialog, IDC_PRINT_CENTER, options.center ? BST_CHECKED : BST_UNCHECKED);
+            CheckDlgButton(dialog, IDC_PRINT_AUTO_ORIENT, options.autoOrientation ? BST_CHECKED : BST_UNCHECKED);
             return TRUE;
         }
-        if (message != WM_NOTIFY || reinterpret_cast<NMHDR const*>(parameter)->code != PSN_APPLY)
+        if (message != WM_COMMAND) { return FALSE; }
+        if (LOWORD(wParam) == IDCANCEL)
         {
-            return FALSE;
+            EndDialog(dialog, IDCANCEL);
+            return TRUE;
         }
+        if (LOWORD(wParam) != IDOK) { return FALSE; }
 
         auto& options = *reinterpret_cast<PrintOptionsPage*>(GetWindowLongPtrW(dialog, DWLP_USER));
         try
@@ -64,7 +67,7 @@ namespace
                 if (!ranges)
                 {
                     SetDlgItemTextW(dialog, IDC_PRINT_RANGE_ERROR, L"Enter valid page numbers and ranges, for example 1-3, 5.");
-                    SetWindowLongPtrW(dialog, DWLP_MSGRESULT, PSNRET_INVALID);
+                    SetFocus(GetDlgItem(dialog, IDC_PRINT_RANGE));
                     return TRUE;
                 }
                 options.ranges = std::move(*ranges);
@@ -74,13 +77,11 @@ namespace
                 : scale == 2 ? urpdf::PrintScale::actual : urpdf::PrintScale::fit;
             options.center = IsDlgButtonChecked(dialog, IDC_PRINT_CENTER) == BST_CHECKED;
             options.autoOrientation = IsDlgButtonChecked(dialog, IDC_PRINT_AUTO_ORIENT) == BST_CHECKED;
-            SetDlgItemTextW(dialog, IDC_PRINT_RANGE_ERROR, L"");
-            SetWindowLongPtrW(dialog, DWLP_MSGRESULT, PSNRET_NOERROR);
+            EndDialog(dialog, IDOK);
         }
         catch (...)
         {
             SetDlgItemTextW(dialog, IDC_PRINT_RANGE_ERROR, L"Couldn't read the print options.");
-            SetWindowLongPtrW(dialog, DWLP_MSGRESULT, PSNRET_INVALID);
         }
         return TRUE;
     }
@@ -146,17 +147,6 @@ namespace urpdf
 {
     std::optional<GdiPrintSettings> ShowGdiPrintDialog(PrintJobInput const& input)
     {
-        PrintOptionsPage options{ input.pageCount };
-        PROPSHEETPAGEW page{};
-        page.dwSize = sizeof(page);
-        page.hInstance = GetModuleHandleW(nullptr);
-        page.pszTemplate = MAKEINTRESOURCEW(IDD_PRINT_OPTIONS);
-        page.pfnDlgProc = PrintOptionsProc;
-        page.lParam = reinterpret_cast<LPARAM>(&options);
-        SetLastError(ERROR_SUCCESS);
-        auto propertyPage = CreatePropertySheetPageW(&page);
-        CheckPrintResult(propertyPage != nullptr, "Couldn't create the print options page");
-
         std::array<PRINTPAGERANGE, 64> nativeRanges{};
         PRINTDLGEXW dialog{};
         dialog.lStructSize = sizeof(dialog);
@@ -167,8 +157,6 @@ namespace urpdf
         dialog.nMaxPageRanges = static_cast<DWORD>(nativeRanges.size());
         dialog.lpPageRanges = nativeRanges.data();
         dialog.nCopies = 1;
-        dialog.nPropertyPages = 1;
-        dialog.lphPropertyPages = &propertyPage;
         dialog.nStartPage = START_PAGE_GENERAL;
         const HRESULT result = PrintDlgExW(&dialog);
         std::unique_ptr<std::remove_pointer_t<HGLOBAL>, GlobalMemoryDeleter> deviceNames(dialog.hDevNames);
@@ -178,6 +166,13 @@ namespace urpdf
         winrt::check_hresult(result);
         if (dialog.dwResultAction != PD_RESULT_PRINT) { return std::nullopt; }
         if (!settings.dc) { throw std::runtime_error("Windows did not return a printer device."); }
+
+        PrintOptionsPage options{ input.pageCount };
+        SetLastError(ERROR_SUCCESS);
+        const INT_PTR optionsResult = DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_PRINT_OPTIONS),
+            input.hwnd, PrintOptionsProc, reinterpret_cast<LPARAM>(&options));
+        CheckPrintResult(optionsResult > 0, "Couldn't show the print options");
+        if (optionsResult != IDOK) { return std::nullopt; }
 
         settings.scale = options.scale;
         settings.center = options.center;
