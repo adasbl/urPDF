@@ -131,6 +131,9 @@
     <ClCompile Include="Printing\PrintController.cpp">
       <Filter>Printing</Filter>
     </ClCompile>
+    <ClCompile Include="Printing\PrintRasterizer.cpp">
+      <Filter>Printing</Filter>
+    </ClCompile>
     <ClCompile Include="Rendering\PageBitmapCache.cpp">
       <Filter>Rendering</Filter>
     </ClCompile>
@@ -266,6 +269,9 @@
       <Filter>Pdf</Filter>
     </ClInclude>
     <ClInclude Include="Printing\PrintController.h">
+      <Filter>Printing</Filter>
+    </ClInclude>
+    <ClInclude Include="Printing\PrintRasterizer.h">
       <Filter>Printing</Filter>
     </ClInclude>
     <ClInclude Include="Rendering\MuPdfWorkQueue.h">
