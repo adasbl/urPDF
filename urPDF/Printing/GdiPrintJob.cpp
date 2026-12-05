@@ -110,7 +110,21 @@ namespace
         return papers;
     }
 
-    void SetPageSetup(HDC dc, DEVMODEW& mode, std::optional<urpdf::PrintOrientation> orientation, std::optional<short> paper)
+    struct DefaultPaperSetup
+    {
+        DWORD fields{};
+        short paperSize{};
+    };
+
+    constexpr DWORD PaperFieldsMask = DM_PAPERSIZE | DM_PAPERLENGTH | DM_PAPERWIDTH | DM_FORMNAME;
+
+    DefaultPaperSetup ReadDefaultPaper(DEVMODEW const& mode) noexcept
+    {
+        return { mode.dmFields & PaperFieldsMask, mode.dmPaperSize };
+    }
+
+    void SetPageSetup(HDC dc, DEVMODEW& mode, std::optional<urpdf::PrintOrientation> orientation,
+        bool matchPaper, std::optional<short> paper, DefaultPaperSetup const& defaultPaper)
     {
         bool changed = false;
         if (orientation)
@@ -123,13 +137,18 @@ namespace
                 changed = true;
             }
         }
-        // Explicit dimensions and form names take precedence over dmPaperSize in many drivers.
-        constexpr DWORD overridingPaperFields = DM_PAPERLENGTH | DM_PAPERWIDTH | DM_FORMNAME;
-        if (paper && (!(mode.dmFields & DM_PAPERSIZE) || mode.dmPaperSize != *paper || (mode.dmFields & overridingPaperFields)))
+        if (matchPaper)
         {
-            mode.dmFields = (mode.dmFields | DM_PAPERSIZE) & ~overridingPaperFields;
-            mode.dmPaperSize = *paper;
-            changed = true;
+            // Explicit dimensions and form names take precedence over dmPaperSize in many drivers.
+            const DWORD targetFields = paper ? DM_PAPERSIZE : defaultPaper.fields;
+            const short targetPaper = paper ? *paper : defaultPaper.paperSize;
+            if ((mode.dmFields & PaperFieldsMask) != targetFields
+                || ((targetFields & DM_PAPERSIZE) && mode.dmPaperSize != targetPaper))
+            {
+                mode.dmFields = (mode.dmFields & ~PaperFieldsMask) | targetFields;
+                mode.dmPaperSize = targetPaper;
+                changed = true;
+            }
         }
         if (!changed) { return; }
         SetLastError(ERROR_SUCCESS);
@@ -246,6 +265,7 @@ namespace urpdf
             CheckPrintResult(mode != nullptr, "Couldn't read the printer settings for the page setup");
         }
         const auto unlockMode = wil::scope_exit([&] { if (mode) { GlobalUnlock(settings.deviceMode.get()); } });
+        const auto defaultPaper = mode ? ReadDefaultPaper(*mode) : DefaultPaperSetup{};
         const auto papers = settings.matchPaper && !settings.printerName.empty()
             ? ReadPrinterPapers(settings, mode) : std::vector<PrintPaperSize>{};
 
@@ -262,7 +282,7 @@ namespace urpdf
                 const auto bounds = page.Bounds();
                 SetPageSetup(dc, *mode,
                     settings.autoOrientation ? std::optional{ NativePrintOrientation(bounds) } : std::nullopt,
-                    MatchPrintPaper(bounds, papers));
+                    settings.matchPaper, MatchPrintPaper(bounds, papers), defaultPaper);
             }
             const auto layout = CalculatePrintPageLayout(page.Bounds(), ReadPrinterMetrics(dc), settings.scale, settings.center);
             const int bandRows = PrintBandRowLimit(layout.rasterWidth);
