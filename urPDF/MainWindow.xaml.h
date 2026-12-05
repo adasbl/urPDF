@@ -116,6 +116,14 @@ namespace winrt::urPDF::implementation
         void ContextMenuCopyPageText_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
         void ContextMenuCopyPageAsImage_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
         winrt::fire_and_forget ContextMenuSavePageAsImage_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
+        void DocumentContextMenu_Opening(foundation::IInspectable const& sender, foundation::IInspectable const& args);
+        void ContextMenuFindInDocument_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
+        void ContextMenuZoomIn_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
+        void ContextMenuZoomOut_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
+        void ContextMenuResetZoom_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
+        void ContextMenuRotateClockwise_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
+        void ContextMenuRotateCounterclockwise_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
+        void ContextMenuBookView_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
         void PagesRepeater_ElementPrepared(foundation::IInspectable const& sender, controls::ItemsRepeaterElementPreparedEventArgs const& args);
         void PagesRepeater_ElementClearing(foundation::IInspectable const& sender, controls::ItemsRepeaterElementClearingEventArgs const& args);
         void TextSelectionLayer_PointerEntered(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args);

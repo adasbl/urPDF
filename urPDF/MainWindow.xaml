@@ -392,7 +392,7 @@
                             ViewChanged="PdfScrollViewer_ViewChanged">
 
                             <ScrollViewer.Resources>
-                                <MenuFlyout x:Key="DocumentContextMenu" x:Name="DocumentContextMenu">
+                                <MenuFlyout x:Key="DocumentContextMenu" x:Name="DocumentContextMenu" Opening="DocumentContextMenu_Opening">
                                     <MenuFlyoutItem x:Name="CopyImageMenuItem" Text="Copy image" Click="CopyImageMenuItem_Click">
                                         <MenuFlyoutItem.Icon>
                                             <SymbolIcon Symbol="Copy"/>
@@ -452,6 +452,51 @@
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
                                     <MenuFlyoutSeparator x:Name="ContextMenuViewSeparator" Visibility="Collapsed"/>
+                                    <MenuFlyoutItem x:Name="ContextMenuFindInDocumentItem" Text="Find in document..." Click="ContextMenuFindInDocument_Click" Visibility="Collapsed">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE721;"/>
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutSubItem x:Name="ContextMenuZoomItem" Text="Zoom" Visibility="Collapsed">
+                                        <MenuFlyoutSubItem.Icon>
+                                            <FontIcon Glyph="&#xE71E;"/>
+                                        </MenuFlyoutSubItem.Icon>
+                                        <MenuFlyoutItem Text="Zoom in" Click="ContextMenuZoomIn_Click">
+                                            <MenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xE8A3;"/>
+                                            </MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem Text="Zoom out" Click="ContextMenuZoomOut_Click">
+                                            <MenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xE71F;"/>
+                                            </MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem Text="Reset zoom (100%)" Click="ContextMenuResetZoom_Click"/>
+                                    </MenuFlyoutSubItem>
+                                    <MenuFlyoutSubItem x:Name="ContextMenuRotateItem" Text="Rotate" Visibility="Collapsed">
+                                        <MenuFlyoutSubItem.Icon>
+                                            <FontIcon Glyph="&#xE7AD;"/>
+                                        </MenuFlyoutSubItem.Icon>
+                                        <MenuFlyoutItem Text="Rotate clockwise" Click="ContextMenuRotateClockwise_Click">
+                                            <MenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xE7AD;"/>
+                                            </MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem Text="Rotate counterclockwise" Click="ContextMenuRotateCounterclockwise_Click">
+                                            <MenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xE7AD;" RenderTransformOrigin="0.5,0.5">
+                                                    <FontIcon.RenderTransform>
+                                                        <ScaleTransform ScaleX="-1"/>
+                                                    </FontIcon.RenderTransform>
+                                                </FontIcon>
+                                            </MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                    </MenuFlyoutSubItem>
+                                    <ToggleMenuFlyoutItem x:Name="ContextMenuBookViewItem" Text="Book view" Click="ContextMenuBookView_Click" Visibility="Collapsed">
+                                        <ToggleMenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE89A;"/>
+                                        </ToggleMenuFlyoutItem.Icon>
+                                    </ToggleMenuFlyoutItem>
                                     <MenuFlyoutSeparator x:Name="ContextMenuFileSeparator" Visibility="Collapsed"/>
                                 </MenuFlyout>
                             </ScrollViewer.Resources>
