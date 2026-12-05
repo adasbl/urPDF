@@ -11,12 +11,10 @@ namespace urPDFTests
     TEST_CLASS(PrintLayoutTests)
     {
     public:
-        TEST_METHOD(ParsesSingleAscendingAndDescendingRanges)
+        TEST_METHOD(SelectsAscendingAndDescendingRangesOnce)
         {
-            const auto ranges = urpdf::ParsePrintPageRanges(L" 1 - 3, 5, 10 - 8, 2 ", 10);
-            Assert::IsTrue(ranges.has_value());
-            const auto pages = urpdf::SelectPrintPages(*ranges, 10);
-            Assert::IsTrue(pages == std::vector<int>{ 1, 2, 3, 5, 10, 9, 8 });
+            const std::vector<urpdf::PrintPageRange> ranges{ { 1, 3 }, { 5, 5 }, { 10, 8 }, { 2, 2 } };
+            Assert::IsTrue(urpdf::SelectPrintPages(ranges, 10) == std::vector<int>{ 1, 2, 3, 5, 10, 9, 8 });
 
             const std::vector<urpdf::PrintPageRange> all{ { 1, 3 } };
             const std::vector<urpdf::PrintPageRange> current{ { 2, 2 } };
@@ -24,13 +22,9 @@ namespace urPDFTests
             Assert::IsTrue(urpdf::SelectPrintPages(current, 3) == std::vector<int>{ 2 });
         }
 
-        TEST_METHOD(RejectsInvalidOrOutOfBoundsRanges)
+        TEST_METHOD(RejectsEmptyOrOutOfBoundsRanges)
         {
-            for (auto text : { L"", L" ", L"0", L"-1", L"11", L"2-0", L"1-11", L"1-",
-                L"1--2", L"1,", L"1,,2", L"1;2", L"1 2", L"3.5", L"9999999999999999999" })
-            {
-                Assert::IsFalse(urpdf::ParsePrintPageRanges(text, 10).has_value(), text);
-            }
+            Assert::ExpectException<std::invalid_argument>([] { urpdf::SelectPrintPages({}, 10); });
             Assert::ExpectException<std::invalid_argument>([]
                 {
                     const std::vector<urpdf::PrintPageRange> ranges{ { 1, 11 } };

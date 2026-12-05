@@ -7,34 +7,6 @@
 
 namespace
 {
-    void SkipSpace(std::wstring_view& text)
-    {
-        const auto start = text.find_first_not_of(L" \t\r\n");
-        text.remove_prefix(start == text.npos ? text.size() : start);
-    }
-
-    bool TakeSeparator(std::wstring_view& text, wchar_t separator)
-    {
-        SkipSpace(text);
-        if (text.empty() || text.front() != separator) { return false; }
-        text.remove_prefix(1);
-        return true;
-    }
-
-    int ReadPageNumber(std::wstring_view& text, int pageCount)
-    {
-        SkipSpace(text);
-        int page = 0;
-        while (!text.empty() && text.front() >= L'0' && text.front() <= L'9')
-        {
-            const int digit = text.front() - L'0';
-            if (page > pageCount / 10 || (page == pageCount / 10 && digit > pageCount % 10)) { return 0; }
-            page = page * 10 + digit;
-            text.remove_prefix(1);
-        }
-        return page;
-    }
-
     bool ValidAxis(int dpi, int paper, int offset, int printable)
     {
         return dpi > 0 && paper > 0 && offset >= 0 && printable > 0 && printable <= paper - offset;
@@ -70,22 +42,6 @@ namespace
 
 namespace urpdf
 {
-    std::optional<std::vector<PrintPageRange>> ParsePrintPageRanges(std::wstring_view text, int pageCount)
-    {
-        if (pageCount <= 0) { return std::nullopt; }
-        std::vector<PrintPageRange> result;
-        do
-        {
-            const int first = ReadPageNumber(text, pageCount);
-            if (!first) { return std::nullopt; }
-            const int last = TakeSeparator(text, L'-') ? ReadPageNumber(text, pageCount) : first;
-            if (!last) { return std::nullopt; }
-            result.push_back({ first, last });
-        } while (TakeSeparator(text, L','));
-        if (!text.empty()) { return std::nullopt; }
-        return result;
-    }
-
     std::vector<int> SelectPrintPages(std::span<PrintPageRange const> ranges, int pageCount)
     {
         if (pageCount <= 0 || ranges.empty()) { throw std::invalid_argument("There are no pages to print."); }

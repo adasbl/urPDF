@@ -3,7 +3,6 @@
 #include <cstddef>
 #include <optional>
 #include <span>
-#include <string_view>
 #include <vector>
 
 namespace urpdf
@@ -15,7 +14,6 @@ namespace urpdf
     };
 
     // Page numbers are one-based. Descending ranges retain their order.
-    std::optional<std::vector<PrintPageRange>> ParsePrintPageRanges(std::wstring_view text, int pageCount);
     std::vector<int> SelectPrintPages(std::span<PrintPageRange const> ranges, int pageCount);
 
     enum class PrintScale { fit, shrink, actual };
