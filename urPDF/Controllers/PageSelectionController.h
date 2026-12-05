@@ -130,6 +130,9 @@ namespace winrt::urPDF::implementation
         void HandleClearPdfSelectionAccelerator(xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args);
         void HandleScrollViewerTapped(xaml::Input::TappedRoutedEventArgs const& args);
         void HandleScrollViewerContextRequested(xaml::Input::ContextRequestedEventArgs const& args);
+        // The selected document the open context menu was opened on, or null after a tab switch.
+        std::shared_ptr<PdfDocumentSession> ContextMenuSession() const;
+        std::optional<int32_t> ContextMenuPage() const;
         void HandleCopyImageMenuItemClick();
         void HandleContextMenuCopyClick();
         void HandleContextMenuFindSelectionClick();
@@ -191,7 +194,6 @@ namespace winrt::urPDF::implementation
 
         bool IsClosed() const;
         urpdf::DocumentContextMenuItems ApplyDocumentContextMenuItems(urpdf::DocumentContextMenuItems items) const;
-        std::shared_ptr<PdfDocumentSession> ContextMenuSession() const;
         void StartNextPageTextLoad();
         void CompletePageTextLoad(std::weak_ptr<PdfDocumentSession> const& weakSession, std::uint64_t documentId,
             int32_t pageIndex, std::uint64_t requestId, urpdf::PageText text, bool loaded, std::exception_ptr error);
