@@ -31,6 +31,7 @@
 
 // Windows SDK / WinRT
 #include <microsoft.ui.xaml.window.h>
+#include <shlobj_core.h>
 #include <winrt/Windows.ApplicationModel.DataTransfer.h>
 #include <winrt/Windows.Storage.h>
 #include <winrt/Microsoft.UI.Composition.SystemBackdrops.h>
@@ -294,6 +295,9 @@ namespace winrt::urPDF::implementation
                     .zoom = ContextMenuZoomItem(),
                     .rotate = ContextMenuRotateItem(),
                     .bookView = ContextMenuBookViewItem(),
+                    .print = ContextMenuPrintItem(),
+                    .showInFileExplorer = ContextMenuShowInFileExplorerItem(),
+                    .copyFilePath = ContextMenuCopyFilePathItem(),
                     .linkSeparator = ContextMenuLinkSeparator(),
                     .textSeparator = ContextMenuTextSeparator(),
                     .pageSeparator = ContextMenuPageSeparator(),
@@ -1192,6 +1196,49 @@ namespace winrt::urPDF::implementation
         ContextMenuRotateItem().IsEnabled(RotateButton().IsEnabled());
         ContextMenuBookViewItem().IsEnabled(BookViewButton().IsEnabled());
         ContextMenuBookViewItem().IsChecked(session && session->m_viewState.bookView);
+        ContextMenuPrintItem().IsEnabled(PrintButton().IsEnabled());
+    }
+
+    void MainWindow::ContextMenuPrint_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (PrintButton().IsEnabled()) { PrintButton_Click(nullptr, nullptr); }
+    }
+
+    void MainWindow::ContextMenuShowInFileExplorer_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        const auto session = m_pageSelectionController ? m_pageSelectionController->ContextMenuSession() : nullptr;
+        if (!session || session->m_documentPath.empty()) { return; }
+        try
+        {
+            const auto path = winrt::to_hstring(session->m_documentPath);
+            if (PIDLIST_ABSOLUTE item = ILCreateFromPathW(path.c_str()))
+            {
+                const HRESULT result = SHOpenFolderAndSelectItems(item, 0, nullptr, 0);
+                ILFree(item);
+                if (FAILED(result)) { OutputDebugStringW(L"urPDF: could not show the document in File Explorer.\n"); }
+            }
+        }
+        catch (...)
+        {
+            OutputDebugStringW(L"urPDF: could not show the document in File Explorer.\n");
+        }
+    }
+
+    void MainWindow::ContextMenuCopyFilePath_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        const auto session = m_pageSelectionController ? m_pageSelectionController->ContextMenuSession() : nullptr;
+        if (!session || session->m_documentPath.empty()) { return; }
+        try
+        {
+            using namespace winrt::Windows::ApplicationModel::DataTransfer;
+            DataPackage data;
+            data.SetText(winrt::to_hstring(session->m_documentPath));
+            Clipboard::SetContent(data);
+        }
+        catch (...)
+        {
+            OutputDebugStringW(L"urPDF: could not copy the file path to the clipboard.\n");
+        }
     }
 
     void MainWindow::ContextMenuFindInDocument_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)

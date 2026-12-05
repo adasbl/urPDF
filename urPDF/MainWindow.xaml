@@ -498,6 +498,21 @@
                                         </ToggleMenuFlyoutItem.Icon>
                                     </ToggleMenuFlyoutItem>
                                     <MenuFlyoutSeparator x:Name="ContextMenuFileSeparator" Visibility="Collapsed"/>
+                                    <MenuFlyoutItem x:Name="ContextMenuPrintItem" Text="Print..." Click="ContextMenuPrint_Click" Visibility="Collapsed">
+                                        <MenuFlyoutItem.Icon>
+                                            <SymbolIcon Symbol="Print"/>
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem x:Name="ContextMenuShowInFileExplorerItem" Text="Show in File Explorer" Click="ContextMenuShowInFileExplorer_Click" Visibility="Collapsed">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xEC50;"/>
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem x:Name="ContextMenuCopyFilePathItem" Text="Copy file path" Click="ContextMenuCopyFilePath_Click" Visibility="Collapsed">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8C8;"/>
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
                                 </MenuFlyout>
                             </ScrollViewer.Resources>
 
