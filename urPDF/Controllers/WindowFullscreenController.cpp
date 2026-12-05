@@ -1134,6 +1134,10 @@ namespace winrt::urPDF::implementation
             {
                 rects.push_back(*buttonRect);
             }
+            if (m_host.appMenuButton)
+            {
+                if (auto menuRect = toRect(m_host.appMenuButton)) { rects.push_back(*menuRect); }
+            }
 
             const auto tabView = m_host.mainTabView;
             const auto stripRect = toRect(tabView);

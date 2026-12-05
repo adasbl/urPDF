@@ -122,6 +122,7 @@ namespace winrt::urPDF::implementation
                 .appTitleBar = AppTitleBar(),
                 .mainTabView = MainTabView(),
                 .newTabSplitButton = NewTabSplitButton(),
+                .appMenuButton = AppMenuButton(),
                 .mainToolbar = MainToolbar(),
                 .mainContentBorder = MainContentBorder(),
                 .mainWindowUI = MainWindowUI(),
