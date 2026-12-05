@@ -500,9 +500,49 @@ namespace winrt::urPDF::implementation
         return m_host.imageExporter->QueueImageCopy(session, *session->m_selectedImage);
     }
 
+    urpdf::DocumentContextMenuItems PageSelectionController::ApplyDocumentContextMenuItems(urpdf::DocumentContextMenuItems items) const
+    {
+        auto const& parts = m_host.documentContextMenuParts;
+        const auto show = [](xaml::UIElement const& element, bool visible)
+            {
+                if (element) { element.Visibility(visible ? xaml::Visibility::Visible : xaml::Visibility::Collapsed); }
+            };
+        const auto apply = [&](xaml::UIElement const& element, bool& visible)
+            {
+                visible = visible && element;
+                show(element, visible);
+            };
+        apply(parts.copyImage, items.copyImage);
+        apply(parts.saveImageAs, items.saveImageAs);
+        apply(parts.openLink, items.openLink);
+        apply(parts.copyLinkAddress, items.copyLinkAddress);
+        apply(parts.goToPage, items.goToPage);
+        apply(parts.copy, items.copy);
+        apply(parts.findSelection, items.findSelection);
+        apply(parts.selectAll, items.selectAll);
+        apply(parts.copyPageText, items.copyPageText);
+        apply(parts.copyPageAsImage, items.copyPageAsImage);
+        apply(parts.savePageAsImage, items.savePageAsImage);
+        apply(parts.findInDocument, items.findInDocument);
+        apply(parts.zoom, items.zoom);
+        apply(parts.rotate, items.rotate);
+        apply(parts.bookView, items.bookView);
+        apply(parts.print, items.print);
+        apply(parts.showInFileExplorer, items.showInFileExplorer);
+        apply(parts.copyFilePath, items.copyFilePath);
+
+        using Section = urpdf::DocumentContextMenuSection;
+        show(parts.linkSeparator, items.HasSeparatorBefore(Section::link));
+        show(parts.textSeparator, items.HasSeparatorBefore(Section::text));
+        show(parts.pageSeparator, items.HasSeparatorBefore(Section::page));
+        show(parts.viewSeparator, items.HasSeparatorBefore(Section::view));
+        show(parts.fileSeparator, items.HasSeparatorBefore(Section::file));
+        return items;
+    }
+
     void PageSelectionController::HandleScrollViewerContextRequested(xaml::Input::ContextRequestedEventArgs const& args)
     {
-        if (IsClosed() || !m_allowSelectingImages || !m_host.imageExporter) { return; }
+        if (IsClosed() || !m_host.documentContextMenu) { return; }
         const auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr;
         const auto presented = m_host.presentedSession ? m_host.presentedSession() : nullptr;
         if (!session || presented != session) { return; }
@@ -514,20 +554,37 @@ namespace winrt::urPDF::implementation
             source = media::VisualTreeHelper::GetParent(source);
         }
 
+        const bool allowImages = m_allowSelectingImages && m_host.imageExporter;
+        urpdf::DocumentContextMenuContext context;
+        context.pageCount = session->m_pagecount;
+        context.hasTextSelection = HasSelection();
+        context.hasFilePath = !session->m_openedFilePath.empty();
+
         std::optional<urpdf::PageImageSelection> targetImage;
         foundation::Point showPosition{};
-        bool hasPosition = false;
-        if (args.TryGetPosition(m_host.pdfScrollViewer, showPosition))
+        const bool fromPointer = args.TryGetPosition(m_host.pdfScrollViewer, showPosition);
+        bool hasPosition = fromPointer;
+        if (fromPointer)
         {
-            hasPosition = true;
             if (const auto target = PageTextPositionAtPointer(session, showPosition, true))
             {
                 if (target->page >= 0 && static_cast<std::size_t>(target->page) < session->m_pageText.size())
                 {
+                    context.page = target->page;
+                    if (static_cast<std::size_t>(target->page) < session->m_pageLinks.size())
+                    {
+                        auto const& links = session->m_pageLinks[target->page];
+                        if (links.State() == urpdf::PageLinksState::ready)
+                        {
+                            context.link = urpdf::HitTestLink(links.Links(), target->point);
+                        }
+                    }
+
                     auto const& slot = session->m_pageText[target->page];
                     if (slot.State() == urpdf::PageTextState::ready)
                     {
-                        if (const auto imageIndex = urpdf::HitTestImage(slot.Text().images, target->point))
+                        const auto imageIndex = allowImages ? urpdf::HitTestImage(slot.Text().images, target->point) : std::nullopt;
+                        if (imageIndex)
                         {
                             targetImage = urpdf::PageImageSelection{ target->page, *imageIndex };
                             SetSelectedPageImage(session, targetImage);
@@ -540,7 +597,7 @@ namespace winrt::urPDF::implementation
                 }
             }
         }
-        else if (session->m_selectedImage && m_host.overlayController)
+        else if (allowImages && session->m_selectedImage && m_host.overlayController)
         {
             targetImage = session->m_selectedImage;
             if (const auto element = m_host.pagesRepeater.TryGetElement(targetImage->page))
@@ -568,9 +625,21 @@ namespace winrt::urPDF::implementation
             }
         }
 
-        if (!targetImage) { return; }
+        if (!fromPointer)
+        {
+            // Keyboard invocations target the selected image, or else the current page.
+            context.page = targetImage ? targetImage->page : session->m_currentPageIndex - 1;
+        }
+        context.hasImage = targetImage.has_value();
 
-        m_host.imageExporter->SetContextMenuTarget(session, *targetImage);
+        const auto items = ApplyDocumentContextMenuItems(urpdf::DocumentContextMenuItemsFor(context));
+        if (items.IsEmpty()) { return; }
+
+        if (m_host.imageExporter)
+        {
+            if (targetImage) { m_host.imageExporter->SetContextMenuTarget(session, *targetImage); }
+            else { m_host.imageExporter->ClearContextMenuTarget(session); }
+        }
         controls::Primitives::FlyoutShowOptions options;
         if (hasPosition) { options.Position(showPosition); }
         options.ShowMode(controls::Primitives::FlyoutShowMode::Standard);
