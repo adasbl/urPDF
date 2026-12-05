@@ -81,5 +81,19 @@ namespace urPDFTests
             Assert::AreEqual(std::wstring(L"image-page-2-image-3"),
                 urpdf::SuggestedImageFileName(L".pdf", 1, 2));
         }
+
+        TEST_METHOD(SuggestedPageImageFileNameUsesTheSameSanitizing)
+        {
+            Assert::AreEqual(std::wstring(L"report-page-1"),
+                urpdf::SuggestedPageImageFileName(L"report.pdf", 0));
+            Assert::AreEqual(std::wstring(L"Annual.Report-page-12"),
+                urpdf::SuggestedPageImageFileName(L"Annual.Report.PDF", 11));
+            Assert::AreEqual(std::wstring(L"a_b_c_d_-page-2"),
+                urpdf::SuggestedPageImageFileName(L"a:b/c*d?.pdf", 1));
+            Assert::AreEqual(std::wstring(L"document-page-1"),
+                urpdf::SuggestedPageImageFileName(L"  ...  ", -5));
+            Assert::AreEqual(std::wstring(std::wstring(80, L'x') + L"-page-1"),
+                urpdf::SuggestedPageImageFileName(std::wstring(120, L'x') + L".pdf", 0));
+        }
     };
 }

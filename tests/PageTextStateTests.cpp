@@ -295,6 +295,37 @@ namespace urPDFTests
             Assert::AreEqual(L"first page\r\nlast page", urpdf::SelectionText(pages, selection).c_str());
         }
 
+        TEST_METHOD(PageCopyTextCopiesEveryLineOfTheReadyPage)
+        {
+            urpdf::PageTextSlot slot;
+            urpdf::PageText text;
+            AppendLine(text, U"first line  ", 0, 0);
+            AppendLine(text, U"second", 0, 20, 1);
+            Assert::IsTrue(slot.Complete(*slot.BeginLoad(), std::move(text), true, false));
+
+            const auto copied = urpdf::PageCopyText(slot);
+            Assert::IsTrue(copied.has_value());
+            Assert::AreEqual(L"first line\r\nsecond", copied->c_str());
+        }
+
+        TEST_METHOD(PageCopyTextWaitsForTheTextAndIsEmptyAfterFailure)
+        {
+            urpdf::PageTextSlot slot;
+            Assert::IsFalse(urpdf::PageCopyText(slot).has_value());
+            const auto request = *slot.BeginLoad();
+            Assert::IsFalse(urpdf::PageCopyText(slot).has_value());
+            Assert::IsTrue(slot.Complete(request, {}, false, true));
+
+            const auto failed = urpdf::PageCopyText(slot);
+            Assert::IsTrue(failed.has_value());
+            Assert::IsTrue(failed->empty());
+
+            urpdf::PageTextSlot empty;
+            Assert::IsTrue(empty.Complete(*empty.BeginLoad(), {}, true, false));
+            Assert::IsTrue(urpdf::PageCopyText(empty).has_value());
+            Assert::IsTrue(urpdf::PageCopyText(empty)->empty());
+        }
+
         TEST_METHOD(SelectionEdgeScrollSpeedsUpTowardsEitherEdge)
         {
             const auto start = urpdf::SelectionEdgeScrollOffset(13, 200, 100, 300);
