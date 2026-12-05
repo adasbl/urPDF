@@ -404,6 +404,21 @@
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
                                     <MenuFlyoutSeparator x:Name="ContextMenuLinkSeparator" Visibility="Collapsed"/>
+                                    <MenuFlyoutItem x:Name="ContextMenuOpenLinkItem" Text="Open link" Click="ContextMenuOpenLink_Click" Visibility="Collapsed">
+                                        <MenuFlyoutItem.Icon>
+                                            <SymbolIcon Symbol="World"/>
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem x:Name="ContextMenuCopyLinkAddressItem" Text="Copy link address" Click="ContextMenuCopyLinkAddress_Click" Visibility="Collapsed">
+                                        <MenuFlyoutItem.Icon>
+                                            <SymbolIcon Symbol="Link"/>
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem x:Name="ContextMenuGoToPageItem" Click="ContextMenuGoToPage_Click" Visibility="Collapsed">
+                                        <MenuFlyoutItem.Icon>
+                                            <SymbolIcon Symbol="Forward"/>
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
                                     <MenuFlyoutSeparator x:Name="ContextMenuTextSeparator" Visibility="Collapsed"/>
                                     <MenuFlyoutItem x:Name="ContextMenuCopyItem" Text="Copy" Click="ContextMenuCopy_Click" Visibility="Collapsed">
                                         <MenuFlyoutItem.Icon>

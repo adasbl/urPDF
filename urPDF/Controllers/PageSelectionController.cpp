@@ -635,7 +635,15 @@ namespace winrt::urPDF::implementation
         context.hasTextSelection = HasSelection();
 
         auto items = urpdf::DocumentContextMenuItemsFor(context);
-        ContextMenuTarget target{ session, context.page, {} };
+        ContextMenuTarget target{ session, context.page, {}, {} };
+        if (context.link) { target.link = *context.link; }
+        if (items.goToPage)
+        {
+            if (const auto item = m_host.documentContextMenuParts.goToPage.try_as<controls::MenuFlyoutItem>())
+            {
+                item.Text(L"Go to page " + winrt::to_hstring(context.link->targetPageIndex + 1));
+            }
+        }
         if (items.findSelection)
         {
             // Unloaded pages leave the selection text empty, which hides the item.
@@ -701,6 +709,39 @@ namespace winrt::urPDF::implementation
     void PageSelectionController::HandleContextMenuSelectAllClick()
     {
         if (!IsClosed() && ContextMenuSession()) { SelectAll(); }
+    }
+
+    void PageSelectionController::HandleContextMenuOpenLinkClick()
+    {
+        auto const& link = m_contextMenuTarget.link;
+        if (IsClosed() || !link || link->kind != urpdf::PageLinkKind::external || !ContextMenuSession()) { return; }
+        LaunchExternalUriAsync(link->uri);
+    }
+
+    void PageSelectionController::HandleContextMenuCopyLinkAddressClick()
+    {
+        auto const& link = m_contextMenuTarget.link;
+        if (IsClosed() || !link || link->kind != urpdf::PageLinkKind::external || link->uri.empty() || !ContextMenuSession()) { return; }
+        try
+        {
+            using namespace winrt::Windows::ApplicationModel::DataTransfer;
+            DataPackage data;
+            data.SetText(winrt::to_hstring(link->uri));
+            Clipboard::SetContent(data);
+        }
+        catch (...)
+        {
+            OutputDebugStringW(L"urPDF: could not copy the link address to the clipboard.\n");
+        }
+    }
+
+    void PageSelectionController::HandleContextMenuGoToPageClick()
+    {
+        auto const& link = m_contextMenuTarget.link;
+        if (IsClosed() || !link || link->kind != urpdf::PageLinkKind::internal || !m_host.scrollToPage) { return; }
+        const auto session = ContextMenuSession();
+        if (!session || link->targetPageIndex < 0 || link->targetPageIndex >= session->m_pagecount) { return; }
+        m_host.scrollToPage(link->targetPageIndex + 1);
     }
 
     void PageSelectionController::HandleClearPdfSelectionAccelerator(xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args)
