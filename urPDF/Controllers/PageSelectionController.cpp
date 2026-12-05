@@ -90,6 +90,7 @@ namespace winrt::urPDF::implementation
         m_lastPageTextClick.reset();
         m_pageTextLoadQueue.clear();
         m_pendingSelectionCopy.reset();
+        m_contextMenuTarget = {};
         m_host.overlayController = nullptr;
         m_host.imageExporter = nullptr;
         m_host.searchController = nullptr;
@@ -557,7 +558,6 @@ namespace winrt::urPDF::implementation
         const bool allowImages = m_allowSelectingImages && m_host.imageExporter;
         urpdf::DocumentContextMenuContext context;
         context.pageCount = session->m_pagecount;
-        context.hasTextSelection = HasSelection();
         context.hasFilePath = !session->m_openedFilePath.empty();
 
         std::optional<urpdf::PageImageSelection> targetImage;
@@ -631,9 +631,26 @@ namespace winrt::urPDF::implementation
             context.page = targetImage ? targetImage->page : session->m_currentPageIndex - 1;
         }
         context.hasImage = targetImage.has_value();
+        // Selecting an image above clears the text selection.
+        context.hasTextSelection = HasSelection();
 
-        const auto items = ApplyDocumentContextMenuItems(urpdf::DocumentContextMenuItemsFor(context));
+        auto items = urpdf::DocumentContextMenuItemsFor(context);
+        ContextMenuTarget target{ session, context.page, {} };
+        if (items.findSelection)
+        {
+            // Unloaded pages leave the selection text empty, which hides the item.
+            const auto selectionText = urpdf::SelectionText(session->m_pageText, *session->m_textSelection);
+            const auto label = urpdf::FindSelectionMenuText(selectionText);
+            items.findSelection = !label.empty();
+            if (const auto item = m_host.documentContextMenuParts.findSelection.try_as<controls::MenuFlyoutItem>())
+            {
+                item.Text(label);
+            }
+            target.findQuery = urpdf::FindSelectionQuery(selectionText);
+        }
+        items = ApplyDocumentContextMenuItems(items);
         if (items.IsEmpty()) { return; }
+        m_contextMenuTarget = std::move(target);
 
         if (m_host.imageExporter)
         {
@@ -661,6 +678,29 @@ namespace winrt::urPDF::implementation
             }
         }
         CopySelectedImage();
+    }
+
+    std::shared_ptr<PdfDocumentSession> PageSelectionController::ContextMenuSession() const
+    {
+        auto session = m_contextMenuTarget.session.lock();
+        const auto selected = m_host.selectedSession ? m_host.selectedSession() : nullptr;
+        return session && session == selected ? session : nullptr;
+    }
+
+    void PageSelectionController::HandleContextMenuCopyClick()
+    {
+        if (!IsClosed() && ContextMenuSession()) { CopySelectionText(); }
+    }
+
+    void PageSelectionController::HandleContextMenuFindSelectionClick()
+    {
+        if (IsClosed() || !m_host.searchController || m_contextMenuTarget.findQuery.empty() || !ContextMenuSession()) { return; }
+        m_host.searchController->SearchFor(m_contextMenuTarget.findQuery);
+    }
+
+    void PageSelectionController::HandleContextMenuSelectAllClick()
+    {
+        if (!IsClosed() && ContextMenuSession()) { SelectAll(); }
     }
 
     void PageSelectionController::HandleClearPdfSelectionAccelerator(xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args)

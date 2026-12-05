@@ -1,6 +1,5 @@
 #include "DocumentContextMenu.h"
 
-#include <algorithm>
 #include <cwctype>
 
 namespace urpdf
@@ -99,12 +98,11 @@ namespace urpdf
         return items;
     }
 
-    std::wstring FindSelectionMenuText(std::wstring_view selection)
+    std::wstring FindSelectionQuery(std::wstring_view selection)
     {
         std::wstring collapsed;
-        collapsed.reserve((std::min)(selection.size(), maxFindSelectionLength + 1));
+        collapsed.reserve(selection.size());
         bool pendingSpace = false;
-        bool truncated = false;
         for (wchar_t ch : selection)
         {
             if (IsMenuWhitespace(ch))
@@ -112,24 +110,24 @@ namespace urpdf
                 pendingSpace = !collapsed.empty();
                 continue;
             }
-            const auto needed = pendingSpace ? std::size_t(2) : std::size_t(1);
-            if (collapsed.size() + needed > maxFindSelectionLength)
-            {
-                truncated = true;
-                break;
-            }
             if (pendingSpace) { collapsed.push_back(L' '); }
             pendingSpace = false;
             collapsed.push_back(ch);
         }
+        return collapsed;
+    }
 
-        if (collapsed.empty()) { return {}; }
-        if (truncated)
+    std::wstring FindSelectionMenuText(std::wstring_view selection)
+    {
+        auto label = FindSelectionQuery(selection);
+        if (label.empty()) { return {}; }
+        if (label.size() > maxFindSelectionLength)
         {
-            if (IsHighSurrogate(collapsed.back())) { collapsed.pop_back(); }
-            while (!collapsed.empty() && collapsed.back() == L' ') { collapsed.pop_back(); }
-            collapsed.push_back(L'\u2026');
+            label.resize(maxFindSelectionLength);
+            if (IsHighSurrogate(label.back())) { label.pop_back(); }
+            while (!label.empty() && label.back() == L' ') { label.pop_back(); }
+            label.push_back(L'\u2026');
         }
-        return L"Find \"" + collapsed + L"\" in document";
+        return L"Find \"" + label + L"\" in document";
     }
 }

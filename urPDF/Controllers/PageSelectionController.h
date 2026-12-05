@@ -16,6 +16,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 
 // Windows SDK / WinRT
@@ -128,6 +129,9 @@ namespace winrt::urPDF::implementation
         void HandleScrollViewerTapped(xaml::Input::TappedRoutedEventArgs const& args);
         void HandleScrollViewerContextRequested(xaml::Input::ContextRequestedEventArgs const& args);
         void HandleCopyImageMenuItemClick();
+        void HandleContextMenuCopyClick();
+        void HandleContextMenuFindSelectionClick();
+        void HandleContextMenuSelectAllClick();
         void HandleTextSelectionLayerPointerEntered(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args);
         void HandleTextSelectionLayerPointerPressed(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args);
         void HandleTextSelectionLayerPointerMoved(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args);
@@ -163,8 +167,17 @@ namespace winrt::urPDF::implementation
             DWORD clipboardSequence{ 0 };
         };
 
+        // What the open document context menu acts on, captured when it opened.
+        struct ContextMenuTarget
+        {
+            std::weak_ptr<PdfDocumentSession> session;
+            std::optional<int32_t> page;
+            std::wstring findQuery;
+        };
+
         bool IsClosed() const;
         urpdf::DocumentContextMenuItems ApplyDocumentContextMenuItems(urpdf::DocumentContextMenuItems items) const;
+        std::shared_ptr<PdfDocumentSession> ContextMenuSession() const;
         void StartNextPageTextLoad();
         void CompletePageTextLoad(std::weak_ptr<PdfDocumentSession> const& weakSession, std::uint64_t documentId,
             int32_t pageIndex, std::uint64_t requestId, urpdf::PageText text, bool loaded, std::exception_ptr error);
@@ -191,5 +204,6 @@ namespace winrt::urPDF::implementation
         std::optional<PageTextClick> m_lastPageTextClick;
         dispatching::DispatcherQueueTimer m_pageTextScrollTimer{ nullptr };
         std::optional<PendingSelectionCopy> m_pendingSelectionCopy;
+        ContextMenuTarget m_contextMenuTarget;
     };
 }
