@@ -710,6 +710,21 @@ namespace winrt::urPDF::implementation
 
     void DocumentViewportController::HandleRotateButtonClick()
     {
+        RotateClockwise();
+    }
+
+    void DocumentViewportController::RotateClockwise()
+    {
+        Rotate(90);
+    }
+
+    void DocumentViewportController::RotateCounterclockwise()
+    {
+        Rotate(270);
+    }
+
+    void DocumentViewportController::Rotate(int degrees)
+    {
         auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr;
         const bool isOpening = m_host.isOpeningDocument && m_host.isOpeningDocument();
         if (!session || isOpening) { return; }
@@ -721,11 +736,7 @@ namespace winrt::urPDF::implementation
             m_host.selectionController->ClearPageImageSelection(session);
         }
         const auto operation = DeferViewStateSave(session);
-        session->m_viewState.rotation += 90;
-        if (session->m_viewState.rotation >= 360)
-        {
-            session->m_viewState.rotation = 0;
-        }
+        session->m_viewState.rotation = NormalizeRotation(session->m_viewState.rotation + degrees);
 
         const std::uint64_t generation = session->m_renderGeneration.fetch_add(1, std::memory_order_acq_rel) + 1;
         for (auto& slot : session->m_renderedPages)
@@ -768,6 +779,14 @@ namespace winrt::urPDF::implementation
         if (targetZoom >= currentZoom) { return; }
 
         ZoomAroundViewportCenter(m_host.pdfScrollViewer, targetZoom);
+    }
+
+    void DocumentViewportController::ResetZoom()
+    {
+        auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr;
+        if (!session || m_host.pdfScrollViewer.ZoomFactor() == 1.0f) { return; }
+
+        ZoomAroundViewportCenter(m_host.pdfScrollViewer, 1.0f);
     }
 
     void DocumentViewportController::UpdateFitPageSplitButtonPresentation()
