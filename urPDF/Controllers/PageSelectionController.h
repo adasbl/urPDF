@@ -1,6 +1,7 @@
 #pragma once
 
 // Project
+#include "Core/DocumentContextMenu.h"
 #include "Core/PageImages.h"
 #include "Core/PageText.h"
 #include "Pdf/MuPdfRuntime.h"
@@ -37,6 +38,36 @@ namespace winrt::urPDF::implementation
     class PageOverlayController;
     class WindowFullscreenController;
 
+    // Elements for each entry in urpdf::DocumentContextMenuItems. An entry without an
+    // element is never shown, so separators only count sections the menu can display.
+    struct DocumentContextMenuParts
+    {
+        xaml::UIElement copyImage{ nullptr };
+        xaml::UIElement saveImageAs{ nullptr };
+        xaml::UIElement openLink{ nullptr };
+        xaml::UIElement copyLinkAddress{ nullptr };
+        xaml::UIElement goToPage{ nullptr };
+        xaml::UIElement copy{ nullptr };
+        xaml::UIElement findSelection{ nullptr };
+        xaml::UIElement selectAll{ nullptr };
+        xaml::UIElement copyPageText{ nullptr };
+        xaml::UIElement copyPageAsImage{ nullptr };
+        xaml::UIElement savePageAsImage{ nullptr };
+        xaml::UIElement findInDocument{ nullptr };
+        xaml::UIElement zoom{ nullptr };
+        xaml::UIElement rotate{ nullptr };
+        xaml::UIElement bookView{ nullptr };
+        xaml::UIElement print{ nullptr };
+        xaml::UIElement showInFileExplorer{ nullptr };
+        xaml::UIElement copyFilePath{ nullptr };
+
+        xaml::UIElement linkSeparator{ nullptr };
+        xaml::UIElement textSeparator{ nullptr };
+        xaml::UIElement pageSeparator{ nullptr };
+        xaml::UIElement viewSeparator{ nullptr };
+        xaml::UIElement fileSeparator{ nullptr };
+    };
+
     class PageSelectionController final
     {
     public:
@@ -47,6 +78,7 @@ namespace winrt::urPDF::implementation
             controls::ItemsRepeater pagesRepeater{ nullptr };
             winrt::urPDF::PdfPageLayout pagesLayout{ nullptr };
             controls::MenuFlyout documentContextMenu{ nullptr };
+            DocumentContextMenuParts documentContextMenuParts;
             controls::Grid settingsOverlay{ nullptr };
             controls::Frame rootFrame{ nullptr };
             std::shared_ptr<urpdf::MuPdfRuntime> runtime;
@@ -132,6 +164,7 @@ namespace winrt::urPDF::implementation
         };
 
         bool IsClosed() const;
+        urpdf::DocumentContextMenuItems ApplyDocumentContextMenuItems(urpdf::DocumentContextMenuItems items) const;
         void StartNextPageTextLoad();
         void CompletePageTextLoad(std::weak_ptr<PdfDocumentSession> const& weakSession, std::uint64_t documentId,
             int32_t pageIndex, std::uint64_t requestId, urpdf::PageText text, bool loaded, std::exception_ptr error);
