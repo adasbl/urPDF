@@ -28,6 +28,7 @@
                 <KeyboardAccelerator Key="F3" Modifiers="Shift" Invoked="FindPrevious_Invoked"/>
                 <KeyboardAccelerator Key="Escape" Invoked="ClearPdfSelection_Invoked"/>
                 <KeyboardAccelerator Key="F11" Invoked="ToggleFullscreen_Invoked"/>
+                <KeyboardAccelerator Key="P" Modifiers="Control" Invoked="Print_Invoked"/>
             </Grid.KeyboardAccelerators>
             <Grid.RowDefinitions>
                 <RowDefinition x:Name="TitleBarRow" Height="40"/>
@@ -185,7 +186,7 @@
                             <Button x:Name="PrintButton"
                                     Click="PrintButton_Click"
                                     IsEnabled="False"
-                                    ToolTipService.ToolTip="Print document">
+                                    ToolTipService.ToolTip="Print document (Ctrl+P)">
                                 <Button.Content>
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <FontIcon Glyph="&#xE749;"/>
@@ -393,7 +394,7 @@
 
                             <ScrollViewer.Resources>
                                 <MenuFlyout x:Key="DocumentContextMenu" x:Name="DocumentContextMenu" Opening="DocumentContextMenu_Opening">
-                                    <MenuFlyoutItem x:Name="CopyImageMenuItem" Text="Copy image" Click="CopyImageMenuItem_Click">
+                                    <MenuFlyoutItem x:Name="CopyImageMenuItem" Text="Copy image" Click="CopyImageMenuItem_Click" KeyboardAcceleratorTextOverride="Ctrl+C">
                                         <MenuFlyoutItem.Icon>
                                             <SymbolIcon Symbol="Copy"/>
                                         </MenuFlyoutItem.Icon>
@@ -420,7 +421,7 @@
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
                                     <MenuFlyoutSeparator x:Name="ContextMenuTextSeparator" Visibility="Collapsed"/>
-                                    <MenuFlyoutItem x:Name="ContextMenuCopyItem" Text="Copy" Click="ContextMenuCopy_Click" Visibility="Collapsed">
+                                    <MenuFlyoutItem x:Name="ContextMenuCopyItem" Text="Copy" Click="ContextMenuCopy_Click" KeyboardAcceleratorTextOverride="Ctrl+C" Visibility="Collapsed">
                                         <MenuFlyoutItem.Icon>
                                             <SymbolIcon Symbol="Copy"/>
                                         </MenuFlyoutItem.Icon>
@@ -430,7 +431,7 @@
                                             <SymbolIcon Symbol="Find"/>
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
-                                    <MenuFlyoutItem x:Name="ContextMenuSelectAllItem" Text="Select all" Click="ContextMenuSelectAll_Click" Visibility="Collapsed">
+                                    <MenuFlyoutItem x:Name="ContextMenuSelectAllItem" Text="Select all" Click="ContextMenuSelectAll_Click" KeyboardAcceleratorTextOverride="Ctrl+A" Visibility="Collapsed">
                                         <MenuFlyoutItem.Icon>
                                             <SymbolIcon Symbol="SelectAll"/>
                                         </MenuFlyoutItem.Icon>
@@ -452,7 +453,7 @@
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
                                     <MenuFlyoutSeparator x:Name="ContextMenuViewSeparator" Visibility="Collapsed"/>
-                                    <MenuFlyoutItem x:Name="ContextMenuFindInDocumentItem" Text="Find in document..." Click="ContextMenuFindInDocument_Click" Visibility="Collapsed">
+                                    <MenuFlyoutItem x:Name="ContextMenuFindInDocumentItem" Text="Find in document..." Click="ContextMenuFindInDocument_Click" KeyboardAcceleratorTextOverride="Ctrl+F" Visibility="Collapsed">
                                         <MenuFlyoutItem.Icon>
                                             <FontIcon Glyph="&#xE721;"/>
                                         </MenuFlyoutItem.Icon>
@@ -498,7 +499,7 @@
                                         </ToggleMenuFlyoutItem.Icon>
                                     </ToggleMenuFlyoutItem>
                                     <MenuFlyoutSeparator x:Name="ContextMenuFileSeparator" Visibility="Collapsed"/>
-                                    <MenuFlyoutItem x:Name="ContextMenuPrintItem" Text="Print..." Click="ContextMenuPrint_Click" Visibility="Collapsed">
+                                    <MenuFlyoutItem x:Name="ContextMenuPrintItem" Text="Print..." Click="ContextMenuPrint_Click" KeyboardAcceleratorTextOverride="Ctrl+P" Visibility="Collapsed">
                                         <MenuFlyoutItem.Icon>
                                             <SymbolIcon Symbol="Print"/>
                                         </MenuFlyoutItem.Icon>
@@ -518,6 +519,7 @@
 
                             <ScrollViewer.KeyboardAccelerators>
                                 <KeyboardAccelerator Key="C" Modifiers="Control" Invoked="CopyPdfText_Invoked"/>
+                                <KeyboardAccelerator Key="A" Modifiers="Control" Invoked="SelectAllPdfText_Invoked"/>
                             </ScrollViewer.KeyboardAccelerators>
 
                             <ItemsRepeater x:Name="PagesRepeater"

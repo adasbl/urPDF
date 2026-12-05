@@ -1204,6 +1204,23 @@ namespace winrt::urPDF::implementation
         if (PrintButton().IsEnabled()) { PrintButton_Click(nullptr, nullptr); }
     }
 
+    void MainWindow::Print_Invoked(xaml::Input::KeyboardAccelerator const&, xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args)
+    {
+        if (m_isClosed || !PrintButton().IsEnabled()
+            || SettingsOverlay().Visibility() == xaml::Visibility::Visible
+            || RootFrame().Visibility() == xaml::Visibility::Visible)
+        {
+            return;
+        }
+        args.Handled(true);
+        PrintButton_Click(nullptr, nullptr);
+    }
+
+    void MainWindow::SelectAllPdfText_Invoked(xaml::Input::KeyboardAccelerator const&, xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args)
+    {
+        if (m_pageSelectionController) { m_pageSelectionController->HandleSelectAllPdfTextAccelerator(args); }
+    }
+
     void MainWindow::ContextMenuShowInFileExplorer_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         const auto session = m_pageSelectionController ? m_pageSelectionController->ContextMenuSession() : nullptr;

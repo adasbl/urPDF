@@ -851,20 +851,38 @@ namespace winrt::urPDF::implementation
         }
     }
 
-    void PageSelectionController::HandleCopyPdfTextAccelerator(xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args)
+    bool PageSelectionController::IsTextInputFocused() const
     {
-        if (IsClosed()) { return; }
         const auto root = m_host.pdfScrollViewer.XamlRoot();
-        if (!root) { return; }
+        if (!root) { return true; }
         auto focused = xaml::Input::FocusManager::GetFocusedElement(root).try_as<xaml::DependencyObject>();
         while (focused)
         {
             if (focused.try_as<controls::TextBox>() || focused.try_as<controls::RichEditBox>()
-                || focused.try_as<controls::PasswordBox>() || focused.try_as<controls::NumberBox>()) { return; }
+                || focused.try_as<controls::PasswordBox>() || focused.try_as<controls::NumberBox>()) { return true; }
             focused = media::VisualTreeHelper::GetParent(focused);
         }
+        return false;
+    }
 
+    void PageSelectionController::HandleCopyPdfTextAccelerator(xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args)
+    {
+        if (IsClosed() || IsTextInputFocused()) { return; }
         if (CopySelectionText() || CopySelectedImage()) { args.Handled(true); }
+    }
+
+    void PageSelectionController::HandleSelectAllPdfTextAccelerator(xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args)
+    {
+        if (IsClosed() || IsTextInputFocused()
+            || m_host.settingsOverlay.Visibility() == xaml::Visibility::Visible
+            || m_host.rootFrame.Visibility() == xaml::Visibility::Visible)
+        {
+            return;
+        }
+        const auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr;
+        if (!session || !session->m_layoutLoaded) { return; }
+        SelectAll();
+        args.Handled(true);
     }
 
     void PageSelectionController::ContinueSelectionCopy()
