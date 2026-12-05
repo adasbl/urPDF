@@ -241,4 +241,14 @@ namespace urpdf
         }
         return result;
     }
+
+    std::optional<std::wstring> PageCopyText(PageTextSlot const& page)
+    {
+        switch (page.State())
+        {
+        case PageTextState::ready: return SelectionText(page.Text(), 0, kPageEnd);
+        case PageTextState::failed: return std::wstring{};
+        default: return std::nullopt;
+        }
+    }
 }

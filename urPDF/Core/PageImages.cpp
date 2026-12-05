@@ -30,6 +30,41 @@ namespace urpdf
                 && std::towlower(suffix[2]) == L'd'
                 && std::towlower(suffix[3]) == L'f';
         }
+
+        std::wstring SanitizedDocumentBaseName(std::wstring_view documentName, std::wstring_view fallback)
+        {
+            if (EndsWithPdfExtension(documentName))
+            {
+                documentName.remove_suffix(4);
+            }
+
+            std::wstring base;
+            base.reserve(documentName.size());
+            for (wchar_t ch : documentName)
+            {
+                if (IsInvalidFileNameChar(ch)) { base.push_back(L'_'); }
+                else { base.push_back(ch); }
+            }
+
+            while (!base.empty() && (base.front() == L' ' || base.front() == L'.')) { base.erase(base.begin()); }
+            while (!base.empty() && (base.back() == L' ' || base.back() == L'.')) { base.pop_back(); }
+
+            constexpr std::size_t maxBaseLength = 80;
+            if (base.size() > maxBaseLength)
+            {
+                base.resize(maxBaseLength);
+                while (!base.empty() && (base.back() == L' ' || base.back() == L'.')) { base.pop_back(); }
+            }
+
+            if (base.empty()) { base = fallback; }
+            return base;
+        }
+
+        std::wstring PageFileNameSuffix(int pageIndex)
+        {
+            const auto safePage = pageIndex < 0 ? 0 : pageIndex;
+            return L"-page-" + std::to_wstring(safePage + 1);
+        }
     }
 
     std::optional<PdfPageBounds> TryClipImageRect(PdfPageBounds rect, PdfPageBounds page) noexcept
@@ -67,32 +102,12 @@ namespace urpdf
 
     std::wstring SuggestedImageFileName(std::wstring_view documentName, int pageIndex, std::uint32_t imageIndex)
     {
-        if (EndsWithPdfExtension(documentName))
-        {
-            documentName.remove_suffix(4);
-        }
+        return SanitizedDocumentBaseName(documentName, L"image") + PageFileNameSuffix(pageIndex)
+            + L"-image-" + std::to_wstring(imageIndex + 1);
+    }
 
-        std::wstring base;
-        base.reserve(documentName.size());
-        for (wchar_t ch : documentName)
-        {
-            if (IsInvalidFileNameChar(ch)) { base.push_back(L'_'); }
-            else { base.push_back(ch); }
-        }
-
-        while (!base.empty() && (base.front() == L' ' || base.front() == L'.')) { base.erase(base.begin()); }
-        while (!base.empty() && (base.back() == L' ' || base.back() == L'.')) { base.pop_back(); }
-
-        constexpr std::size_t maxBaseLength = 80;
-        if (base.size() > maxBaseLength)
-        {
-            base.resize(maxBaseLength);
-            while (!base.empty() && (base.back() == L' ' || base.back() == L'.')) { base.pop_back(); }
-        }
-
-        if (base.empty()) { base = L"image"; }
-
-        const auto safePage = pageIndex < 0 ? 0 : pageIndex;
-        return base + L"-page-" + std::to_wstring(safePage + 1) + L"-image-" + std::to_wstring(imageIndex + 1);
+    std::wstring SuggestedPageImageFileName(std::wstring_view documentName, int pageIndex)
+    {
+        return SanitizedDocumentBaseName(documentName, L"document") + PageFileNameSuffix(pageIndex);
     }
 }
