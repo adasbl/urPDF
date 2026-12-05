@@ -10,7 +10,9 @@ extern "C" {
 }
 
 // Standard C++
+#include <cstdint>
 #include <optional>
+#include <vector>
 
 namespace winrt::urPDF::implementation
 {
@@ -39,4 +41,13 @@ namespace winrt::urPDF::implementation
         fz_rect pageBounds,
         int renderScaleBucket,
         int rotation);
+    // Renders an opaque page at up to requestedScale, reduced to fit the bitmap limits.
+    // Returns an empty buffer when the page cannot be rendered.
+    std::vector<std::uint8_t> RenderPagePng(
+        fz_context* ctx,
+        fz_document* doc,
+        int pageIndex,
+        fz_rect pageBounds,
+        int rotation,
+        double requestedScale);
 }

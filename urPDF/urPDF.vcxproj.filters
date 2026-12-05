@@ -59,6 +59,9 @@
     <ClCompile Include="TextSelectionLayer.cpp">
       <Filter>UI\Controls</Filter>
     </ClCompile>
+    <ClCompile Include="Core\DocumentContextMenu.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
     <ClCompile Include="Core\DocumentViewState.cpp">
       <Filter>Core</Filter>
     </ClCompile>
@@ -185,6 +188,9 @@
       <Filter>UI\Controls</Filter>
     </ClInclude>
     <ClInclude Include="Core\BackgroundWork.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\DocumentContextMenu.h">
       <Filter>Core</Filter>
     </ClInclude>
     <ClInclude Include="Core\DocumentViewState.h">

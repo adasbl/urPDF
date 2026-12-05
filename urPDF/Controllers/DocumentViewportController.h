@@ -90,6 +90,9 @@ namespace winrt::urPDF::implementation
         void CancelPendingViewStateSave();
         void ScrollToPage(int32_t page);
         void SyncFitPageSplitButtonVisuals();
+        void RotateClockwise();
+        void RotateCounterclockwise();
+        void ResetZoom();
 
         void HandleScrollViewerViewChanged(controls::ScrollViewer const& scrollViewer,
             controls::ScrollViewerViewChangedEventArgs const& args);
@@ -125,6 +128,7 @@ namespace winrt::urPDF::implementation
             std::vector<PageSlot> const& pages, urpdf::ViewStateGuard::Operation operation);
         void UpdateFitPageSplitButtonPresentation();
         void ApplyPageFit(urpdf::PageFitMode mode);
+        void Rotate(int degrees);
 
         Host m_host;
         std::shared_ptr<bool> m_alive{ std::make_shared<bool>(true) };

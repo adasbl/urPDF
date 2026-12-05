@@ -31,6 +31,7 @@
 
 // Windows SDK / WinRT
 #include <microsoft.ui.xaml.window.h>
+#include <shlobj_core.h>
 #include <winrt/Windows.ApplicationModel.DataTransfer.h>
 #include <winrt/Windows.Storage.h>
 #include <winrt/Microsoft.UI.Composition.SystemBackdrops.h>
@@ -278,6 +279,31 @@ namespace winrt::urPDF::implementation
                 .pagesRepeater = PagesRepeater(),
                 .pagesLayout = PagesLayout(),
                 .documentContextMenu = DocumentContextMenu(),
+                .documentContextMenuParts = {
+                    .copyImage = CopyImageMenuItem(),
+                    .saveImageAs = SaveImageAsMenuItem(),
+                    .openLink = ContextMenuOpenLinkItem(),
+                    .copyLinkAddress = ContextMenuCopyLinkAddressItem(),
+                    .goToPage = ContextMenuGoToPageItem(),
+                    .copy = ContextMenuCopyItem(),
+                    .findSelection = ContextMenuFindSelectionItem(),
+                    .selectAll = ContextMenuSelectAllItem(),
+                    .copyPageText = ContextMenuCopyPageTextItem(),
+                    .copyPageAsImage = ContextMenuCopyPageAsImageItem(),
+                    .savePageAsImage = ContextMenuSavePageAsImageItem(),
+                    .findInDocument = ContextMenuFindInDocumentItem(),
+                    .zoom = ContextMenuZoomItem(),
+                    .rotate = ContextMenuRotateItem(),
+                    .bookView = ContextMenuBookViewItem(),
+                    .print = ContextMenuPrintItem(),
+                    .showInFileExplorer = ContextMenuShowInFileExplorerItem(),
+                    .copyFilePath = ContextMenuCopyFilePathItem(),
+                    .linkSeparator = ContextMenuLinkSeparator(),
+                    .textSeparator = ContextMenuTextSeparator(),
+                    .pageSeparator = ContextMenuPageSeparator(),
+                    .viewSeparator = ContextMenuViewSeparator(),
+                    .fileSeparator = ContextMenuFileSeparator(),
+                },
                 .settingsOverlay = SettingsOverlay(),
                 .rootFrame = RootFrame(),
                 .runtime = m_runtime,
@@ -294,7 +320,11 @@ namespace winrt::urPDF::implementation
                     return OwnsDocument(session, documentId);
                 },
                 .isViewStatePending = [this] { return m_documentViewportController && m_documentViewportController->IsViewStatePending(); },
-                .getRasterizationScale = [this] { return m_pageRenderController ? m_pageRenderController->GetRasterizationScale() : 1.0; }
+                .getRasterizationScale = [this] { return m_pageRenderController ? m_pageRenderController->GetRasterizationScale() : 1.0; },
+                .scrollToPage = [this](int32_t page)
+                {
+                    if (m_documentViewportController) { m_documentViewportController->ScrollToPage(page); }
+                }
             });
 
         m_documentViewportController = std::make_unique<DocumentViewportController>(
@@ -1092,6 +1122,175 @@ namespace winrt::urPDF::implementation
     void MainWindow::CopyImageMenuItem_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         if (m_pageSelectionController) { m_pageSelectionController->HandleCopyImageMenuItemClick(); }
+    }
+
+    void MainWindow::ContextMenuCopy_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_pageSelectionController) { m_pageSelectionController->HandleContextMenuCopyClick(); }
+    }
+
+    void MainWindow::ContextMenuFindSelection_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_pageSelectionController) { m_pageSelectionController->HandleContextMenuFindSelectionClick(); }
+    }
+
+    void MainWindow::ContextMenuSelectAll_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_pageSelectionController) { m_pageSelectionController->HandleContextMenuSelectAllClick(); }
+    }
+
+    void MainWindow::ContextMenuOpenLink_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_pageSelectionController) { m_pageSelectionController->HandleContextMenuOpenLinkClick(); }
+    }
+
+    void MainWindow::ContextMenuCopyLinkAddress_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_pageSelectionController) { m_pageSelectionController->HandleContextMenuCopyLinkAddressClick(); }
+    }
+
+    void MainWindow::ContextMenuGoToPage_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_pageSelectionController) { m_pageSelectionController->HandleContextMenuGoToPageClick(); }
+    }
+
+    void MainWindow::ContextMenuCopyPageText_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_pageSelectionController) { m_pageSelectionController->HandleContextMenuCopyPageTextClick(); }
+    }
+
+    void MainWindow::ContextMenuCopyPageAsImage_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (!m_pageSelectionController || !m_pageImageExporter) { return; }
+        const auto session = m_pageSelectionController->ContextMenuSession();
+        const auto page = m_pageSelectionController->ContextMenuPage();
+        if (session && page) { m_pageImageExporter->QueuePageCopy(session, *page); }
+    }
+
+    winrt::fire_and_forget MainWindow::ContextMenuSavePageAsImage_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        auto strongThis = get_strong();
+        if (!m_pageSelectionController || !m_pageImageExporter) { co_return; }
+        const auto session = m_pageSelectionController->ContextMenuSession();
+        const auto page = m_pageSelectionController->ContextMenuPage();
+        if (!session || !page) { co_return; }
+
+        try
+        {
+            const winrt::hstring suggestedName{ urpdf::SuggestedPageImageFileName(session->m_fileName, *page) };
+            auto file = co_await m_pageImageExporter->PickImageSaveFileAsync(suggestedName);
+            if (!file || m_isClosed || !m_pageImageExporter) { co_return; }
+            m_pageImageExporter->QueuePageSave(session, *page, std::move(file));
+        }
+        catch (...)
+        {
+            OutputDebugStringW(L"urPDF: could not open save dialog for PDF page image.\n");
+        }
+    }
+
+    void MainWindow::DocumentContextMenu_Opening(foundation::IInspectable const&, foundation::IInspectable const&)
+    {
+        const auto session = SelectedPdfDocument();
+        ContextMenuFindInDocumentItem().IsEnabled(SearchButton().IsEnabled());
+        ContextMenuZoomItem().IsEnabled(ZoomInButton().IsEnabled());
+        ContextMenuRotateItem().IsEnabled(RotateButton().IsEnabled());
+        ContextMenuBookViewItem().IsEnabled(BookViewButton().IsEnabled());
+        ContextMenuBookViewItem().IsChecked(session && session->m_viewState.bookView);
+        ContextMenuPrintItem().IsEnabled(PrintButton().IsEnabled());
+    }
+
+    void MainWindow::ContextMenuPrint_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (PrintButton().IsEnabled()) { PrintButton_Click(nullptr, nullptr); }
+    }
+
+    void MainWindow::Print_Invoked(xaml::Input::KeyboardAccelerator const&, xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args)
+    {
+        if (m_isClosed || !PrintButton().IsEnabled()
+            || SettingsOverlay().Visibility() == xaml::Visibility::Visible
+            || RootFrame().Visibility() == xaml::Visibility::Visible)
+        {
+            return;
+        }
+        args.Handled(true);
+        PrintButton_Click(nullptr, nullptr);
+    }
+
+    void MainWindow::SelectAllPdfText_Invoked(xaml::Input::KeyboardAccelerator const&, xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args)
+    {
+        if (m_pageSelectionController) { m_pageSelectionController->HandleSelectAllPdfTextAccelerator(args); }
+    }
+
+    void MainWindow::ContextMenuShowInFileExplorer_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        const auto session = m_pageSelectionController ? m_pageSelectionController->ContextMenuSession() : nullptr;
+        if (!session || session->m_documentPath.empty()) { return; }
+        try
+        {
+            const auto path = winrt::to_hstring(session->m_documentPath);
+            if (PIDLIST_ABSOLUTE item = ILCreateFromPathW(path.c_str()))
+            {
+                const HRESULT result = SHOpenFolderAndSelectItems(item, 0, nullptr, 0);
+                ILFree(item);
+                if (FAILED(result)) { OutputDebugStringW(L"urPDF: could not show the document in File Explorer.\n"); }
+            }
+        }
+        catch (...)
+        {
+            OutputDebugStringW(L"urPDF: could not show the document in File Explorer.\n");
+        }
+    }
+
+    void MainWindow::ContextMenuCopyFilePath_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        const auto session = m_pageSelectionController ? m_pageSelectionController->ContextMenuSession() : nullptr;
+        if (!session || session->m_documentPath.empty()) { return; }
+        try
+        {
+            using namespace winrt::Windows::ApplicationModel::DataTransfer;
+            DataPackage data;
+            data.SetText(winrt::to_hstring(session->m_documentPath));
+            Clipboard::SetContent(data);
+        }
+        catch (...)
+        {
+            OutputDebugStringW(L"urPDF: could not copy the file path to the clipboard.\n");
+        }
+    }
+
+    void MainWindow::ContextMenuFindInDocument_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_documentSearchController) { m_documentSearchController->OpenSearchBar(); }
+    }
+
+    void MainWindow::ContextMenuZoomIn_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_documentViewportController) { m_documentViewportController->HandleZoomInButtonClick(); }
+    }
+
+    void MainWindow::ContextMenuZoomOut_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_documentViewportController) { m_documentViewportController->HandleZoomOutButtonClick(); }
+    }
+
+    void MainWindow::ContextMenuResetZoom_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_documentViewportController) { m_documentViewportController->ResetZoom(); }
+    }
+
+    void MainWindow::ContextMenuRotateClockwise_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_documentViewportController) { m_documentViewportController->RotateClockwise(); }
+    }
+
+    void MainWindow::ContextMenuRotateCounterclockwise_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_documentViewportController) { m_documentViewportController->RotateCounterclockwise(); }
+    }
+
+    void MainWindow::ContextMenuBookView_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_documentViewportController) { m_documentViewportController->HandleBookViewButtonClick(); }
     }
 
     winrt::fire_and_forget MainWindow::SaveImageAsMenuItem_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)

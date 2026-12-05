@@ -6,6 +6,7 @@
 // Project
 #include "Pdf/MuPdfDocument.h"
 #include "Rendering/MuPdfWorkQueue.h"
+#include "Rendering/PdfPageRasterizer.h"
 
 // Standard C++
 #include <cstdint>
@@ -24,6 +25,9 @@ namespace storage = winrt::Windows::Storage;
 
 namespace
 {
+    // 150 DPI for pages copied or saved as images.
+    constexpr double pageExportScale = 150.0 / 72.0;
+
     winrt::fire_and_forget CompleteImageCopyAsync(
         std::weak_ptr<bool> weakAlive,
         std::shared_ptr<std::atomic<bool>> workCancelled,
@@ -261,6 +265,76 @@ namespace winrt::urPDF::implementation
 #ifdef _DEBUG
             OutputDebugStringW(L"urPDF: could not queue PDF image save.\n");
 #endif
+        }
+    }
+
+    bool PageImageExporter::QueuePageCopy(std::shared_ptr<PdfDocumentSession> const& session, int pageIndex)
+    {
+        return QueuePageRender(session, pageIndex, nullptr);
+    }
+
+    void PageImageExporter::QueuePageSave(std::shared_ptr<PdfDocumentSession> const& session, int pageIndex,
+        storage::StorageFile file)
+    {
+        if (file) { QueuePageRender(session, pageIndex, std::move(file)); }
+    }
+
+    bool PageImageExporter::QueuePageRender(std::shared_ptr<PdfDocumentSession> const& session, int pageIndex,
+        storage::StorageFile file)
+    {
+        if (IsClosed() || !session || !m_host.runtime || !m_host.workCancelled
+            || m_host.workCancelled->load(std::memory_order_acquire)
+            || pageIndex < 0 || pageIndex >= session->m_pagecount
+            || static_cast<std::size_t>(pageIndex) >= session->m_pageBounds.size())
+        {
+            return false;
+        }
+        auto registration = m_host.runtime->Work().TryRegister();
+        if (!registration) { return false; }
+        const auto clipboardSequence = GetClipboardSequenceNumber();
+        const auto bounds = session->m_pageBounds[pageIndex];
+        const auto rotation = session->m_viewState.rotation;
+        std::weak_ptr<bool> weakAlive = m_alive;
+        try
+        {
+            auto context = m_host.runtime->CloneContext();
+            auto cancelled = m_host.workCancelled;
+            auto dispatcher = m_host.dispatcher;
+            QueueMuPdfWork(std::move(registration),
+                [session, context = std::move(context), cancelled, pageIndex, bounds, rotation]() mutable
+                {
+                    std::vector<std::uint8_t> png;
+                    if (cancelled->load(std::memory_order_acquire)) { return png; }
+                    std::lock_guard lock(session->m_documentMutex);
+                    if (cancelled->load(std::memory_order_acquire) || !session->m_doc) { return png; }
+                    return RenderPagePng(context.get(), session->m_doc, pageIndex, bounds, rotation, pageExportScale);
+                },
+                [weakAlive, cancelled, dispatcher, clipboardSequence, file = std::move(file)]
+                (std::optional<std::vector<std::uint8_t>> result, std::exception_ptr error) mutable
+                {
+                    if (error || !result || result->empty())
+                    {
+#ifdef _DEBUG
+                        OutputDebugStringW(L"urPDF: could not render PDF page as an image.\n");
+#endif
+                        return;
+                    }
+                    TryPublishResult(dispatcher, cancelled,
+                        [weakAlive, cancelled, clipboardSequence, file = std::move(file), png = std::move(*result)]() mutable
+                        {
+                            if (weakAlive.expired() || cancelled->load(std::memory_order_acquire)) { return; }
+                            if (file) { CompleteImageSaveAsync(weakAlive, cancelled, std::move(file), std::move(png)); }
+                            else { CompleteImageCopyAsync(weakAlive, cancelled, std::move(png), clipboardSequence); }
+                        });
+                });
+            return true;
+        }
+        catch (...)
+        {
+#ifdef _DEBUG
+            OutputDebugStringW(L"urPDF: could not queue PDF page image export.\n");
+#endif
+            return false;
         }
     }
 }
