@@ -436,6 +436,11 @@
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
                                     <MenuFlyoutSeparator x:Name="ContextMenuPageSeparator" Visibility="Collapsed"/>
+                                    <MenuFlyoutItem x:Name="ContextMenuCopyPageTextItem" Text="Copy page text" Click="ContextMenuCopyPageText_Click" Visibility="Collapsed">
+                                        <MenuFlyoutItem.Icon>
+                                            <SymbolIcon Symbol="Page"/>
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
                                     <MenuFlyoutSeparator x:Name="ContextMenuViewSeparator" Visibility="Collapsed"/>
                                     <MenuFlyoutSeparator x:Name="ContextMenuFileSeparator" Visibility="Collapsed"/>
                                 </MenuFlyout>

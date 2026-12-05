@@ -44,6 +44,21 @@ namespace
         urpdf::PageText text;
         bool loaded{ false };
     };
+
+    void SetClipboardText(winrt::hstring const& text, wchar_t const* failureMessage)
+    {
+        try
+        {
+            using namespace winrt::Windows::ApplicationModel::DataTransfer;
+            DataPackage data;
+            data.SetText(text);
+            Clipboard::SetContent(data);
+        }
+        catch (...)
+        {
+            OutputDebugStringW(failureMessage);
+        }
+    }
 }
 
 namespace winrt::urPDF::implementation
@@ -90,6 +105,7 @@ namespace winrt::urPDF::implementation
         m_lastPageTextClick.reset();
         m_pageTextLoadQueue.clear();
         m_pendingSelectionCopy.reset();
+        m_pendingPageTextCopy.reset();
         m_contextMenuTarget = {};
         m_host.overlayController = nullptr;
         m_host.imageExporter = nullptr;
@@ -282,6 +298,7 @@ namespace winrt::urPDF::implementation
 #endif
         }
         try { StartNextPageTextLoad(); } catch (...) {}
+        if (m_pendingPageTextCopy && m_pendingPageTextCopy->page == pageIndex) { ContinuePageTextCopy(); }
         if (m_pendingSelectionCopy && m_host.dispatcher)
         {
             // Starting a load can fail synchronously. Resume on the dispatcher so
@@ -722,17 +739,7 @@ namespace winrt::urPDF::implementation
     {
         auto const& link = m_contextMenuTarget.link;
         if (IsClosed() || !link || link->kind != urpdf::PageLinkKind::external || link->uri.empty() || !ContextMenuSession()) { return; }
-        try
-        {
-            using namespace winrt::Windows::ApplicationModel::DataTransfer;
-            DataPackage data;
-            data.SetText(winrt::to_hstring(link->uri));
-            Clipboard::SetContent(data);
-        }
-        catch (...)
-        {
-            OutputDebugStringW(L"urPDF: could not copy the link address to the clipboard.\n");
-        }
+        SetClipboardText(winrt::to_hstring(link->uri), L"urPDF: could not copy the link address to the clipboard.\n");
     }
 
     void PageSelectionController::HandleContextMenuGoToPageClick()
@@ -742,6 +749,39 @@ namespace winrt::urPDF::implementation
         const auto session = ContextMenuSession();
         if (!session || link->targetPageIndex < 0 || link->targetPageIndex >= session->m_pagecount) { return; }
         m_host.scrollToPage(link->targetPageIndex + 1);
+    }
+
+    void PageSelectionController::HandleContextMenuCopyPageTextClick()
+    {
+        const auto session = IsClosed() ? nullptr : ContextMenuSession();
+        const auto page = m_contextMenuTarget.page;
+        if (!session || !page || *page < 0 || static_cast<std::size_t>(*page) >= session->m_pageText.size()) { return; }
+
+        m_pendingPageTextCopy = PendingPageTextCopy{ session, *page, GetClipboardSequenceNumber() };
+        ContinuePageTextCopy();
+    }
+
+    void PageSelectionController::ContinuePageTextCopy()
+    {
+        if (IsClosed() || !m_pendingPageTextCopy) { return; }
+        const auto pending = *m_pendingPageTextCopy;
+        const auto session = pending.session.lock();
+        if (!session || pending.clipboardSequence != GetClipboardSequenceNumber()
+            || pending.page < 0 || static_cast<std::size_t>(pending.page) >= session->m_pageText.size())
+        {
+            m_pendingPageTextCopy.reset();
+            return;
+        }
+        auto const& slot = session->m_pageText[pending.page];
+        const auto text = urpdf::PageCopyText(slot);
+        if (!text)
+        {
+            // A load discarded by a render generation change leaves the page unloaded.
+            if (slot.State() == urpdf::PageTextState::notLoaded) { EnsurePageText(session, pending.page, true); }
+            return;
+        }
+        m_pendingPageTextCopy.reset();
+        if (!text->empty()) { SetClipboardText(winrt::hstring{ *text }, L"urPDF: could not copy page text to the clipboard.\n"); }
     }
 
     void PageSelectionController::HandleClearPdfSelectionAccelerator(xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args)
