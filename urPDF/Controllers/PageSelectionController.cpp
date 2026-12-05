@@ -712,6 +712,14 @@ namespace winrt::urPDF::implementation
         return session && session == selected ? session : nullptr;
     }
 
+    std::optional<int32_t> PageSelectionController::ContextMenuPage() const
+    {
+        const auto session = ContextMenuSession();
+        const auto page = m_contextMenuTarget.page;
+        if (!session || !page || *page < 0 || *page >= session->m_pagecount) { return std::nullopt; }
+        return page;
+    }
+
     void PageSelectionController::HandleContextMenuCopyClick()
     {
         if (!IsClosed() && ContextMenuSession()) { CopySelectionText(); }

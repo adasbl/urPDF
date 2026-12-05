@@ -288,6 +288,8 @@ namespace winrt::urPDF::implementation
                     .findSelection = ContextMenuFindSelectionItem(),
                     .selectAll = ContextMenuSelectAllItem(),
                     .copyPageText = ContextMenuCopyPageTextItem(),
+                    .copyPageAsImage = ContextMenuCopyPageAsImageItem(),
+                    .savePageAsImage = ContextMenuSavePageAsImageItem(),
                     .linkSeparator = ContextMenuLinkSeparator(),
                     .textSeparator = ContextMenuTextSeparator(),
                     .pageSeparator = ContextMenuPageSeparator(),
@@ -1147,6 +1149,35 @@ namespace winrt::urPDF::implementation
     void MainWindow::ContextMenuCopyPageText_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         if (m_pageSelectionController) { m_pageSelectionController->HandleContextMenuCopyPageTextClick(); }
+    }
+
+    void MainWindow::ContextMenuCopyPageAsImage_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (!m_pageSelectionController || !m_pageImageExporter) { return; }
+        const auto session = m_pageSelectionController->ContextMenuSession();
+        const auto page = m_pageSelectionController->ContextMenuPage();
+        if (session && page) { m_pageImageExporter->QueuePageCopy(session, *page); }
+    }
+
+    winrt::fire_and_forget MainWindow::ContextMenuSavePageAsImage_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        auto strongThis = get_strong();
+        if (!m_pageSelectionController || !m_pageImageExporter) { co_return; }
+        const auto session = m_pageSelectionController->ContextMenuSession();
+        const auto page = m_pageSelectionController->ContextMenuPage();
+        if (!session || !page) { co_return; }
+
+        try
+        {
+            const winrt::hstring suggestedName{ urpdf::SuggestedPageImageFileName(session->m_fileName, *page) };
+            auto file = co_await m_pageImageExporter->PickImageSaveFileAsync(suggestedName);
+            if (!file || m_isClosed || !m_pageImageExporter) { co_return; }
+            m_pageImageExporter->QueuePageSave(session, *page, std::move(file));
+        }
+        catch (...)
+        {
+            OutputDebugStringW(L"urPDF: could not open save dialog for PDF page image.\n");
+        }
     }
 
     winrt::fire_and_forget MainWindow::SaveImageAsMenuItem_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)

@@ -441,6 +441,16 @@
                                             <SymbolIcon Symbol="Page"/>
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
+                                    <MenuFlyoutItem x:Name="ContextMenuCopyPageAsImageItem" Text="Copy page as image" Click="ContextMenuCopyPageAsImage_Click" Visibility="Collapsed">
+                                        <MenuFlyoutItem.Icon>
+                                            <SymbolIcon Symbol="Pictures"/>
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem x:Name="ContextMenuSavePageAsImageItem" Text="Save page as image..." Click="ContextMenuSavePageAsImage_Click" Visibility="Collapsed">
+                                        <MenuFlyoutItem.Icon>
+                                            <SymbolIcon Symbol="SaveLocal"/>
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
                                     <MenuFlyoutSeparator x:Name="ContextMenuViewSeparator" Visibility="Collapsed"/>
                                     <MenuFlyoutSeparator x:Name="ContextMenuFileSeparator" Visibility="Collapsed"/>
                                 </MenuFlyout>

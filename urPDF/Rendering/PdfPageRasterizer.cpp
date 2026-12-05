@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <memory>
 
 // Windows SDK / WinRT
 #include <MemoryBuffer.h>
@@ -156,5 +157,42 @@ namespace winrt::urPDF::implementation
 
         if (!bitmap) { return std::nullopt; }
         return SoftwarePageBitmap{ bitmap, geometry };
+    }
+
+    std::vector<std::uint8_t> RenderPagePng(
+        fz_context* ctx, fz_document* doc, int pageIndex, fz_rect pageBounds, int rotation, double requestedScale)
+    {
+        const int bucket = LimitedPageRenderScaleBucket(pageBounds, rotation, requestedScale);
+        if (bucket <= 0) { return {}; }
+        urpdf::PageRasterGeometry geometry;
+        fz_pixmap* pix = RenderPagePixmap(ctx, doc, pageIndex, pageBounds, bucket, rotation, geometry);
+        if (!pix) { return {}; }
+
+        fz_pixmap* rgb = nullptr;
+        fz_buffer* buffer = nullptr;
+        fz_var(rgb);
+        fz_var(buffer);
+        fz_try(ctx)
+        {
+            rgb = fz_convert_pixmap(ctx, pix, fz_device_rgb(ctx), nullptr, nullptr, fz_default_color_params, 0);
+            buffer = fz_new_buffer_from_pixmap_as_png(ctx, rgb, fz_default_color_params);
+        }
+        fz_always(ctx)
+        {
+            fz_drop_pixmap(ctx, rgb);
+            fz_drop_pixmap(ctx, pix);
+        }
+        fz_catch(ctx)
+        {
+            fz_report_error(ctx);
+            return {};
+        }
+
+        const auto drop = [ctx](fz_buffer* value) { fz_drop_buffer(ctx, value); };
+        std::unique_ptr<fz_buffer, decltype(drop)> owned(buffer, drop);
+        unsigned char* data = nullptr;
+        const std::size_t size = fz_buffer_storage(ctx, owned.get(), &data);
+        if (!data || size == 0) { return {}; }
+        return std::vector<std::uint8_t>(data, data + size);
     }
 }
