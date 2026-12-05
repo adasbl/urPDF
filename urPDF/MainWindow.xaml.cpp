@@ -290,6 +290,10 @@ namespace winrt::urPDF::implementation
                     .copyPageText = ContextMenuCopyPageTextItem(),
                     .copyPageAsImage = ContextMenuCopyPageAsImageItem(),
                     .savePageAsImage = ContextMenuSavePageAsImageItem(),
+                    .findInDocument = ContextMenuFindInDocumentItem(),
+                    .zoom = ContextMenuZoomItem(),
+                    .rotate = ContextMenuRotateItem(),
+                    .bookView = ContextMenuBookViewItem(),
                     .linkSeparator = ContextMenuLinkSeparator(),
                     .textSeparator = ContextMenuTextSeparator(),
                     .pageSeparator = ContextMenuPageSeparator(),
@@ -1178,6 +1182,51 @@ namespace winrt::urPDF::implementation
         {
             OutputDebugStringW(L"urPDF: could not open save dialog for PDF page image.\n");
         }
+    }
+
+    void MainWindow::DocumentContextMenu_Opening(foundation::IInspectable const&, foundation::IInspectable const&)
+    {
+        const auto session = SelectedPdfDocument();
+        ContextMenuFindInDocumentItem().IsEnabled(SearchButton().IsEnabled());
+        ContextMenuZoomItem().IsEnabled(ZoomInButton().IsEnabled());
+        ContextMenuRotateItem().IsEnabled(RotateButton().IsEnabled());
+        ContextMenuBookViewItem().IsEnabled(BookViewButton().IsEnabled());
+        ContextMenuBookViewItem().IsChecked(session && session->m_viewState.bookView);
+    }
+
+    void MainWindow::ContextMenuFindInDocument_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_documentSearchController) { m_documentSearchController->OpenSearchBar(); }
+    }
+
+    void MainWindow::ContextMenuZoomIn_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_documentViewportController) { m_documentViewportController->HandleZoomInButtonClick(); }
+    }
+
+    void MainWindow::ContextMenuZoomOut_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_documentViewportController) { m_documentViewportController->HandleZoomOutButtonClick(); }
+    }
+
+    void MainWindow::ContextMenuResetZoom_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_documentViewportController) { m_documentViewportController->ResetZoom(); }
+    }
+
+    void MainWindow::ContextMenuRotateClockwise_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_documentViewportController) { m_documentViewportController->RotateClockwise(); }
+    }
+
+    void MainWindow::ContextMenuRotateCounterclockwise_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_documentViewportController) { m_documentViewportController->RotateCounterclockwise(); }
+    }
+
+    void MainWindow::ContextMenuBookView_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_documentViewportController) { m_documentViewportController->HandleBookViewButtonClick(); }
     }
 
     winrt::fire_and_forget MainWindow::SaveImageAsMenuItem_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
