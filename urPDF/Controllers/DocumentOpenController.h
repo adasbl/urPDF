@@ -57,9 +57,6 @@ namespace winrt::urPDF::implementation
         {
             dispatching::DispatcherQueue dispatcher{ nullptr };
             controls::Grid mainWindowUI{ nullptr };
-            controls::Button zoomInButton{ nullptr };
-            controls::Button zoomOutButton{ nullptr };
-            controls::Button rotateButton{ nullptr };
             std::shared_ptr<urpdf::MuPdfRuntime> runtime;
             std::shared_ptr<std::atomic<bool>> workCancelled;
             DocumentViewportController* viewportController{ nullptr };
@@ -70,6 +67,7 @@ namespace winrt::urPDF::implementation
             std::function<HWND()> getWindowHandle;
             std::function<std::uint64_t()> allocateDocumentId;
             std::function<void()> updateTitleBarPassthroughRegions;
+            std::function<void()> updateDocumentToolbar;
             std::function<void(PendingDocumentOpen)> beginResolvePathOpen;
             std::function<void(winrt::hstring)> showOpenError;
         };
