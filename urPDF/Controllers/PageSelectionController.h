@@ -137,6 +137,7 @@ namespace winrt::urPDF::implementation
         void HandleContextMenuOpenLinkClick();
         void HandleContextMenuCopyLinkAddressClick();
         void HandleContextMenuGoToPageClick();
+        void HandleContextMenuCopyPageTextClick();
         void HandleTextSelectionLayerPointerEntered(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args);
         void HandleTextSelectionLayerPointerPressed(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args);
         void HandleTextSelectionLayerPointerMoved(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args);
@@ -172,6 +173,13 @@ namespace winrt::urPDF::implementation
             DWORD clipboardSequence{ 0 };
         };
 
+        struct PendingPageTextCopy
+        {
+            std::weak_ptr<PdfDocumentSession> session;
+            int32_t page{ 0 };
+            DWORD clipboardSequence{ 0 };
+        };
+
         // What the open document context menu acts on, captured when it opened.
         struct ContextMenuTarget
         {
@@ -194,6 +202,7 @@ namespace winrt::urPDF::implementation
         void SelectPageWordOrImage(std::shared_ptr<PdfDocumentSession> const& session, urpdf::PendingTextPosition target);
         void ResolvePendingImageClick(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex);
         void ContinueSelectionCopy();
+        void ContinuePageTextCopy();
         bool OwnsPageTextPointer(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args) const;
         std::optional<urpdf::PendingTextPosition> PageTextPositionAtPointer(std::shared_ptr<PdfDocumentSession> const& session,
             foundation::Point viewPosition, bool requireInsidePage = false);
@@ -210,6 +219,7 @@ namespace winrt::urPDF::implementation
         std::optional<PageTextClick> m_lastPageTextClick;
         dispatching::DispatcherQueueTimer m_pageTextScrollTimer{ nullptr };
         std::optional<PendingSelectionCopy> m_pendingSelectionCopy;
+        std::optional<PendingPageTextCopy> m_pendingPageTextCopy;
         ContextMenuTarget m_contextMenuTarget;
     };
 }

@@ -287,6 +287,7 @@ namespace winrt::urPDF::implementation
                     .copy = ContextMenuCopyItem(),
                     .findSelection = ContextMenuFindSelectionItem(),
                     .selectAll = ContextMenuSelectAllItem(),
+                    .copyPageText = ContextMenuCopyPageTextItem(),
                     .linkSeparator = ContextMenuLinkSeparator(),
                     .textSeparator = ContextMenuTextSeparator(),
                     .pageSeparator = ContextMenuPageSeparator(),
@@ -1141,6 +1142,11 @@ namespace winrt::urPDF::implementation
     void MainWindow::ContextMenuGoToPage_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         if (m_pageSelectionController) { m_pageSelectionController->HandleContextMenuGoToPageClick(); }
+    }
+
+    void MainWindow::ContextMenuCopyPageText_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_pageSelectionController) { m_pageSelectionController->HandleContextMenuCopyPageTextClick(); }
     }
 
     winrt::fire_and_forget MainWindow::SaveImageAsMenuItem_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
