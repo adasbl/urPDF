@@ -575,7 +575,7 @@ namespace winrt::urPDF::implementation
         const bool allowImages = m_allowSelectingImages && m_host.imageExporter;
         urpdf::DocumentContextMenuContext context;
         context.pageCount = session->m_pagecount;
-        context.hasFilePath = !session->m_openedFilePath.empty();
+        context.hasFilePath = !session->m_documentPath.empty();
 
         std::optional<urpdf::PageImageSelection> targetImage;
         foundation::Point showPosition{};
