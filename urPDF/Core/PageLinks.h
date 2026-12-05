@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -21,6 +22,10 @@ namespace urpdf
     };
 
     std::optional<PdfPageBounds> TryClipLinkRect(PdfPageBounds rect, PdfPageBounds page) noexcept;
+
+    // Iterates in reverse so the topmost overlapping link wins, matching how the page
+    // overlay stacks link areas.
+    PageLink const* HitTestLink(std::span<PageLink const> links, PdfPagePoint point) noexcept;
 
     enum class PageLinksState { notLoaded, loading, ready, failed };
 
