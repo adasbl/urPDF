@@ -384,6 +384,7 @@
                     <Grid x:Name="DocumentViewHost" Grid.Row="1">
                         <ScrollViewer
                             x:Name="PdfScrollViewer"
+                            IsTabStop="True"
                             KeyboardAcceleratorPlacementMode="Hidden"
                             ZoomMode="Enabled"
                             MinZoomFactor="0.5"
