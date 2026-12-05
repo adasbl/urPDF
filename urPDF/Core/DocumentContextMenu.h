@@ -57,7 +57,10 @@ namespace urpdf
 
     DocumentContextMenuItems DocumentContextMenuItemsFor(DocumentContextMenuContext const& context) noexcept;
 
-    // Label for searching the selection: whitespace collapsed to single spaces and long
-    // selections shortened with an ellipsis. Empty when the selection has no visible text.
+    // Search query for the selection, on one line with whitespace collapsed to single spaces.
+    std::wstring FindSelectionQuery(std::wstring_view selection);
+
+    // Label for searching the selection: the query, shortened with an ellipsis when long.
+    // Empty when the selection has no visible text.
     std::wstring FindSelectionMenuText(std::wstring_view selection);
 }

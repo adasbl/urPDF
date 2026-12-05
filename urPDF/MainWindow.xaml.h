@@ -107,6 +107,9 @@ namespace winrt::urPDF::implementation
         void PdfScrollViewer_ContextRequested(xaml::UIElement const& sender, xaml::Input::ContextRequestedEventArgs const& args);
         void CopyImageMenuItem_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
         winrt::fire_and_forget SaveImageAsMenuItem_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
+        void ContextMenuCopy_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
+        void ContextMenuFindSelection_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
+        void ContextMenuSelectAll_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
         void PagesRepeater_ElementPrepared(foundation::IInspectable const& sender, controls::ItemsRepeaterElementPreparedEventArgs const& args);
         void PagesRepeater_ElementClearing(foundation::IInspectable const& sender, controls::ItemsRepeaterElementClearingEventArgs const& args);
         void TextSelectionLayer_PointerEntered(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args);

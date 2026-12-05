@@ -405,6 +405,21 @@
                                     </MenuFlyoutItem>
                                     <MenuFlyoutSeparator x:Name="ContextMenuLinkSeparator" Visibility="Collapsed"/>
                                     <MenuFlyoutSeparator x:Name="ContextMenuTextSeparator" Visibility="Collapsed"/>
+                                    <MenuFlyoutItem x:Name="ContextMenuCopyItem" Text="Copy" Click="ContextMenuCopy_Click" Visibility="Collapsed">
+                                        <MenuFlyoutItem.Icon>
+                                            <SymbolIcon Symbol="Copy"/>
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem x:Name="ContextMenuFindSelectionItem" Click="ContextMenuFindSelection_Click" Visibility="Collapsed">
+                                        <MenuFlyoutItem.Icon>
+                                            <SymbolIcon Symbol="Find"/>
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem x:Name="ContextMenuSelectAllItem" Text="Select all" Click="ContextMenuSelectAll_Click" Visibility="Collapsed">
+                                        <MenuFlyoutItem.Icon>
+                                            <SymbolIcon Symbol="SelectAll"/>
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
                                     <MenuFlyoutSeparator x:Name="ContextMenuPageSeparator" Visibility="Collapsed"/>
                                     <MenuFlyoutSeparator x:Name="ContextMenuViewSeparator" Visibility="Collapsed"/>
                                     <MenuFlyoutSeparator x:Name="ContextMenuFileSeparator" Visibility="Collapsed"/>

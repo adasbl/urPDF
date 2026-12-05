@@ -75,6 +75,7 @@ namespace winrt::urPDF::implementation
         bool CanUseDocumentSearch();
         void OpenSearchBar();
         void CloseSearchBar();
+        void SearchFor(std::wstring_view query);
 
         void HandleSearchButtonClick();
         void HandleFindInDocumentAccelerator(xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args);

@@ -142,6 +142,14 @@ namespace urPDFTests
             Assert::IsTrue(items.HasSeparatorBefore(Section::file));
         }
 
+        TEST_METHOD(FindSelectionQueryKeepsTheWholeSelectionOnOneLine)
+        {
+            const std::wstring longWord(100, L'a');
+            Assert::AreEqual((L"first line second " + longWord).c_str(),
+                urpdf::FindSelectionQuery(L"\r\n first line\r\n\r\nsecond\t" + longWord + L" ").c_str());
+            Assert::IsTrue(urpdf::FindSelectionQuery(L" \u00A0\r\n").empty());
+        }
+
         TEST_METHOD(FindSelectionTextCollapsesWhitespace)
         {
             Assert::AreEqual(L"Find \"hello world\" in document",

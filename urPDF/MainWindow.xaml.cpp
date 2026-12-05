@@ -281,6 +281,9 @@ namespace winrt::urPDF::implementation
                 .documentContextMenuParts = {
                     .copyImage = CopyImageMenuItem(),
                     .saveImageAs = SaveImageAsMenuItem(),
+                    .copy = ContextMenuCopyItem(),
+                    .findSelection = ContextMenuFindSelectionItem(),
+                    .selectAll = ContextMenuSelectAllItem(),
                     .linkSeparator = ContextMenuLinkSeparator(),
                     .textSeparator = ContextMenuTextSeparator(),
                     .pageSeparator = ContextMenuPageSeparator(),
@@ -1101,6 +1104,21 @@ namespace winrt::urPDF::implementation
     void MainWindow::CopyImageMenuItem_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         if (m_pageSelectionController) { m_pageSelectionController->HandleCopyImageMenuItemClick(); }
+    }
+
+    void MainWindow::ContextMenuCopy_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_pageSelectionController) { m_pageSelectionController->HandleContextMenuCopyClick(); }
+    }
+
+    void MainWindow::ContextMenuFindSelection_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_pageSelectionController) { m_pageSelectionController->HandleContextMenuFindSelectionClick(); }
+    }
+
+    void MainWindow::ContextMenuSelectAll_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_pageSelectionController) { m_pageSelectionController->HandleContextMenuSelectAllClick(); }
     }
 
     winrt::fire_and_forget MainWindow::SaveImageAsMenuItem_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
