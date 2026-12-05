@@ -58,6 +58,11 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="MuPdfDocumentTests.cpp" />
+    <ClCompile Include="PrintRasterizerTests.cpp" />
+    <ClCompile Include="..\urPDF\Core\PrintLayout.cpp" />
+    <ClCompile Include="..\urPDF\Printing\PrintRasterizer.cpp" />
+    <ClInclude Include="..\urPDF\Core\PrintLayout.h" />
+    <ClInclude Include="..\urPDF\Printing\PrintRasterizer.h" />
     <ClCompile Include="MuPdfSearchTests.cpp" />
     <ClCompile Include="PageLinksTests.cpp" />
     <ClCompile Include="PageImagesTests.cpp" />

@@ -1,0 +1,71 @@
+#pragma once
+
+#include <cstddef>
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace urpdf
+{
+    struct PrintPageRange
+    {
+        int first;
+        int last;
+    };
+
+    // Page numbers are one-based. Descending ranges retain their order.
+    std::vector<int> SelectPrintPages(std::span<PrintPageRange const> ranges, int pageCount);
+
+    enum class PrintScale { fit, shrink, actual };
+    enum class PrintOrientation { portrait, landscape };
+
+    struct PrintPageBounds
+    {
+        double left, top, right, bottom;
+    };
+
+    struct PrintDeviceMetrics
+    {
+        int dpiX, dpiY;
+        int paperWidth, paperHeight;
+        int offsetX, offsetY;
+        int printableWidth, printableHeight;
+    };
+
+    // Portrait paper dimensions in tenths of a millimetre, as reported by DeviceCapabilities.
+    struct PrintPaperSize
+    {
+        short id;
+        int width, height;
+    };
+
+    struct PrintPageLayout
+    {
+        int destinationX, destinationY;
+        int destinationWidth, destinationHeight;
+        int rasterWidth, rasterHeight;
+        double rasterScaleX, rasterScaleY;
+        double rasterTranslateX, rasterTranslateY;
+    };
+
+    struct PrintBand
+    {
+        int top;
+        int height;
+    };
+
+    inline constexpr int PrintRasterDpiLimit = 600;
+    inline constexpr std::size_t PrintBandByteLimit = 16 * 1024 * 1024;
+    inline constexpr std::size_t PrintBytesPerPixel = 4;
+
+    inline constexpr int PrintPaperTolerance = 20;
+
+    PrintOrientation NativePrintOrientation(PrintPageBounds const& bounds) noexcept;
+    // Returns the closest paper matching the page in either orientation, within the tolerance.
+    std::optional<short> MatchPrintPaper(PrintPageBounds const& bounds, std::span<PrintPaperSize const> papers,
+        int tolerance = PrintPaperTolerance) noexcept;
+    PrintPageLayout CalculatePrintPageLayout(PrintPageBounds const& bounds,
+        PrintDeviceMetrics const& printer, PrintScale scale, bool center = true);
+    int PrintBandRowLimit(int rasterWidth, std::size_t byteLimit = PrintBandByteLimit);
+    int PrintBandDestinationY(PrintPageLayout const& layout, int rasterY) noexcept;
+}

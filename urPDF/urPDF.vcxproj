@@ -134,7 +134,7 @@
     </ClCompile>
     <Link>
       <!-- The legacy ICU import supports Windows 10 version 1809. -->
-      <AdditionalDependencies>icuuc.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>icuuc.lib;Comctl32.lib;Comdlg32.lib;Gdi32.lib;Winspool.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <ResourceCompile>
       <!-- Consumed by urPDF.version.rc (VERSIONINFO of urPDF.exe). -->
@@ -180,6 +180,7 @@
     <ClInclude Include="Core\PdfRenderScale.h" />
     <ClInclude Include="Core\DocumentViewState.h" />
     <ClInclude Include="Core\PageLayoutGeometry.h" />
+    <ClInclude Include="Core\PrintLayout.h" />
     <ClInclude Include="Core\PageCoordinateGeometry.h" />
     <ClInclude Include="Core\PageCoordinateMapping.h" />
     <ClInclude Include="Core\PageOverlayState.h" />
@@ -220,7 +221,9 @@
     <ClInclude Include="Controllers\TabController.h" />
     <ClInclude Include="Controllers\UiFocusHelpers.h" />
     <ClInclude Include="Controllers\WindowFullscreenController.h" />
+    <ClInclude Include="Printing\GdiPrintJob.h" />
     <ClInclude Include="Printing\PrintController.h" />
+    <ClInclude Include="Printing\PrintRasterizer.h" />
     <ClInclude Include="Rendering\MuPdfWorkQueue.h" />
     <ClInclude Include="Rendering\PageBitmapCache.h" />
     <ClInclude Include="Rendering\PageOverlayController.h" />
@@ -290,6 +293,9 @@
     <ClCompile Include="Core\PageLayoutGeometry.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="Core\PrintLayout.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="Core\PageCoordinateGeometry.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -323,7 +329,11 @@
     <ClCompile Include="Controllers\PageSelectionController.cpp" />
     <ClCompile Include="Controllers\TabController.cpp" />
     <ClCompile Include="Controllers\WindowFullscreenController.cpp" />
+    <ClCompile Include="Printing\GdiPrintJob.cpp" />
     <ClCompile Include="Printing\PrintController.cpp" />
+    <ClCompile Include="Printing\PrintRasterizer.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="Rendering\PageBitmapCache.cpp" />
     <ClCompile Include="Rendering\PageOverlayController.cpp" />
     <ClCompile Include="Rendering\PageOverlayRenderer.cpp" />
@@ -440,6 +450,7 @@
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="urPDF.rc" />
+    <ResourceCompile Include="Printing\PrintOptions.rc" />
     <ResourceCompile Include="urPDF.version.rc" />
   </ItemGroup>
   <PropertyGroup Condition="'$(DisableHasPackageAndPublishMenuAddedByProject)'!='true' and '$(EnableMsixTooling)'=='true'">

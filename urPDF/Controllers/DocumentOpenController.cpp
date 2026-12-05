@@ -43,12 +43,12 @@ namespace winrt::urPDF::implementation
         return fileType == L".pdf";
     }
 
-    winrt::hstring CurrentOpenErrorMessage()
+    winrt::hstring CurrentDocumentErrorMessage(winrt::hstring fallback)
     {
         try { throw; }
         catch (winrt::hresult_error const& error) { return error.message(); }
         catch (std::exception const& error) { return winrt::to_hstring(error.what()); }
-        catch (...) { return L"The document could not be opened."; }
+        catch (...) { return fallback; }
     }
 
     DocumentOpenController::DocumentOpenController(Host host)
@@ -82,9 +82,8 @@ namespace winrt::urPDF::implementation
         m_loadingSession.reset();
         m_loadingTargetTab.reset();
         m_pendingOpens.clear();
-        try { if (m_openErrorDialog) { m_openErrorDialog.Hide(); } } catch (...) {}
-        m_openErrorDialog = nullptr;
-        m_openErrorMessages.clear();
+        try { if (m_documentErrorDialog) { m_documentErrorDialog.Hide(); } } catch (...) {}
+        ClearDocumentErrorQueue();
         m_host.viewportController = nullptr;
         m_host.renderController = nullptr;
         m_host.tabController = nullptr;
@@ -126,37 +125,38 @@ namespace winrt::urPDF::implementation
         return filePicker.PickSingleFileAsync();
     }
 
-    bool DocumentOpenController::QueueOpenError(winrt::hstring message)
+    bool DocumentOpenController::QueueDocumentError(winrt::hstring title, winrt::hstring message)
     {
         if (IsClosed()) { return false; }
-        m_openErrorMessages.push_back(std::move(message));
-        return m_openErrorMessages.size() == 1;
+        m_documentErrors.push_back({ std::move(title), std::move(message) });
+        return m_documentErrors.size() == 1;
     }
 
-    controls::ContentDialog DocumentOpenController::PrepareNextOpenErrorDialog()
+    controls::ContentDialog DocumentOpenController::PrepareNextDocumentErrorDialog()
     {
-        if (IsClosed() || m_openErrorMessages.empty()) { return nullptr; }
-        m_openErrorDialog = controls::ContentDialog();
-        m_openErrorDialog.XamlRoot(m_host.mainWindowUI.XamlRoot());
-        m_openErrorDialog.Title(winrt::box_value(L"Couldn't open document"));
-        m_openErrorDialog.Content(winrt::box_value(m_openErrorMessages.front()));
-        m_openErrorDialog.CloseButtonText(L"OK");
-        return m_openErrorDialog;
+        if (IsClosed() || m_documentErrors.empty()) { return nullptr; }
+        auto const& error = m_documentErrors.front();
+        m_documentErrorDialog = controls::ContentDialog();
+        m_documentErrorDialog.XamlRoot(m_host.mainWindowUI.XamlRoot());
+        m_documentErrorDialog.Title(winrt::box_value(error.title));
+        m_documentErrorDialog.Content(winrt::box_value(error.message));
+        m_documentErrorDialog.CloseButtonText(L"OK");
+        return m_documentErrorDialog;
     }
 
-    void DocumentOpenController::FinishOpenErrorDialog()
+    void DocumentOpenController::FinishDocumentErrorDialog()
     {
-        m_openErrorDialog = nullptr;
-        if (!m_openErrorMessages.empty())
+        m_documentErrorDialog = nullptr;
+        if (!m_documentErrors.empty())
         {
-            m_openErrorMessages.pop_front();
+            m_documentErrors.pop_front();
         }
     }
 
-    void DocumentOpenController::ClearOpenErrorQueue()
+    void DocumentOpenController::ClearDocumentErrorQueue()
     {
-        m_openErrorDialog = nullptr;
-        m_openErrorMessages.clear();
+        m_documentErrorDialog = nullptr;
+        m_documentErrors.clear();
     }
 
     void DocumentOpenController::OpenDocument(urpdf::WindowCreationOptions const& document,
@@ -311,7 +311,7 @@ namespace winrt::urPDF::implementation
         }
         catch (...)
         {
-            errorMessage = CurrentOpenErrorMessage();
+            errorMessage = CurrentDocumentErrorMessage();
             m_loadingSession.reset();
             m_loadingTargetTab.reset();
             EndDocumentOpen();
@@ -360,7 +360,7 @@ namespace winrt::urPDF::implementation
         }
         catch (...)
         {
-            errorMessage = CurrentOpenErrorMessage();
+            errorMessage = CurrentDocumentErrorMessage();
             ++session->m_renderGeneration;
             if (loadingTabItem && m_host.tabController)
             {

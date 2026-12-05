@@ -23,6 +23,7 @@
 #include "AboutPage.xaml.h"
 
 // Standard C++
+#include <algorithm>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -87,10 +88,10 @@ namespace winrt::urPDF::implementation
         if (m_defaultViewerPromptController) { m_defaultViewerPromptController->Shutdown(); }
         if (m_windowFullscreenController) { m_windowFullscreenController->Shutdown(); }
         m_workCancelled->store(true, std::memory_order_release);
+        m_printController.Cancel();
         if (m_documentOpenController) { m_documentOpenController->Shutdown(); }
         if (m_tabController) { m_tabController->Shutdown(); }
         m_runtime.reset();
-        m_printController.Shutdown();
     }
 
     MainWindow::MainWindow()
@@ -335,7 +336,7 @@ namespace winrt::urPDF::implementation
                 .allocateDocumentId = [] { return xaml::Application::Current().as<App>()->AllocateDocumentId(); },
                 .updateTitleBarPassthroughRegions = [this] { UpdateTitleBarPassthroughRegions(); },
                 .beginResolvePathOpen = [this](PendingDocumentOpen request) { OpenPdfPathAsync(std::move(request)); },
-                .showOpenError = [this](winrt::hstring message) { ShowOpenErrorAsync(std::move(message)); }
+                .showOpenError = [this](winrt::hstring message) { ShowDocumentErrorAsync(std::move(message)); }
             });
 
         m_tabController = std::make_unique<TabController>(
@@ -858,26 +859,27 @@ namespace winrt::urPDF::implementation
         }
         catch (...)
         {
-            errorMessage = CurrentOpenErrorMessage();
+            errorMessage = CurrentDocumentErrorMessage();
         }
 
         if (!errorMessage.empty() && !m_isClosed)
         {
-            ShowOpenErrorAsync(errorMessage);
+            ShowDocumentErrorAsync(errorMessage);
         }
     }
 
-    winrt::fire_and_forget MainWindow::ShowOpenErrorAsync(winrt::hstring message)
+    winrt::fire_and_forget MainWindow::ShowDocumentErrorAsync(winrt::hstring message, winrt::hstring title)
     {
         auto strongThis = get_strong();
-        if (m_isClosed || !m_documentOpenController || !m_documentOpenController->QueueOpenError(std::move(message)))
+        if (m_isClosed || !m_documentOpenController
+            || !m_documentOpenController->QueueDocumentError(std::move(title), std::move(message)))
         {
             co_return;
         }
 
         while (!m_isClosed && m_documentOpenController)
         {
-            auto dialog = m_documentOpenController->PrepareNextOpenErrorDialog();
+            auto dialog = m_documentOpenController->PrepareNextDocumentErrorDialog();
             if (!dialog) { break; }
             try
             {
@@ -887,9 +889,9 @@ namespace winrt::urPDF::implementation
             {
                 if (!m_isClosed) { OutputDebugStringW(error.message().c_str()); }
             }
-            if (m_documentOpenController) { m_documentOpenController->FinishOpenErrorDialog(); }
+            if (m_documentOpenController) { m_documentOpenController->FinishDocumentErrorDialog(); }
         }
-        if (m_documentOpenController) { m_documentOpenController->ClearOpenErrorQueue(); }
+        if (m_documentOpenController) { m_documentOpenController->ClearDocumentErrorQueue(); }
     }
 
     void MainWindow::DefaultPdfViewerPromptDismiss_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
@@ -921,7 +923,7 @@ namespace winrt::urPDF::implementation
         }
         catch (...)
         {
-            errorMessage = CurrentOpenErrorMessage();
+            errorMessage = CurrentDocumentErrorMessage();
         }
 
         if (m_isClosed || !m_documentOpenController) { co_return; }
@@ -985,6 +987,7 @@ namespace winrt::urPDF::implementation
         const bool hasDocument = session && session->m_layoutLoaded;
         FitPageSplitButton().IsEnabled(hasDocument);
         FullscreenButton().IsEnabled(hasDocument);
+        PrintButton().IsEnabled(hasDocument && session->m_pagecount > 0 && !m_printController.IsActive());
         if (m_documentSearchController)
         {
             m_documentSearchController->SyncSearchBarToDocument(session);
@@ -1244,35 +1247,78 @@ namespace winrt::urPDF::implementation
     }
 
     // PRINT
-    winrt::fire_and_forget MainWindow::PrintButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    void MainWindow::PrintButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         auto strongThis = get_strong();
+        if (m_isClosed || m_printController.IsActive()) { return; }
         auto session = SelectedPdfDocument();
-        if (!session)
-        {
-            co_return;
-        }
+        if (!session || !session->m_layoutLoaded || session->m_pagecount <= 0) { return; }
 
-        PrintJobInput input;
-        this->try_as<::IWindowNative>()->get_WindowHandle(&input.hwnd);
-        input.documentTitle = session->m_fileName;
-        input.pageBitmaps.reserve(session->m_renderedPages.size());
-        for (auto const& slot : session->m_renderedPages)
-        {
-            input.pageBitmaps.push_back(slot.bitmap && slot.state == PageRenderState::ready ? slot.bitmap->source : nullptr);
-        }
-
-        session.reset();
+        PrintButton().IsEnabled(false);
         try
         {
-            if (auto showPrintUIOp = m_printController.StartPrintUi(std::move(input), m_workCancelled))
+            HWND hwnd = nullptr;
+            const auto nativeWindow = this->try_as<::IWindowNative>();
+            if (!nativeWindow) { throw winrt::hresult_no_interface(); }
+            winrt::check_hresult(nativeWindow->get_WindowHandle(&hwnd));
+            const auto visiblePage = m_documentViewportController
+                ? m_documentViewportController->VisiblePageNumber(session) : std::nullopt;
+            const int currentPage = std::clamp(visiblePage.value_or(session->m_currentPageIndex), 1, session->m_pagecount);
+            urpdf::PrintJobInput input{ hwnd, std::wstring(session->m_fileName), session->m_documentPath,
+                session->m_pagecount, currentPage };
+            session.reset();
+
+            const auto weakThis = get_weak();
+            if (m_printController.Start(std::move(input), m_runtime, DispatcherQueue(), m_workCancelled,
+                [weakThis](int page, int total)
+                {
+                    if (auto self = weakThis.get(); self && !self->m_isClosed && !self->m_printController.IsCancelling())
+                    {
+                        self->PrintStatusText().Text(L"Printing page " + std::to_wstring(page)
+                            + L" of " + std::to_wstring(total) + L"...");
+                    }
+                },
+                [weakThis](std::exception_ptr error)
+                {
+                    if (auto self = weakThis.get()) { self->CompletePrintJob(error); }
+                }))
             {
-                co_await showPrintUIOp;
+                PrintStatusText().Text(L"Preparing to print...");
+                CancelPrintButton().IsEnabled(true);
+                PrintStatus().Visibility(xaml::Visibility::Visible);
+                return;
             }
         }
-        catch (winrt::hresult_error const&)
+        catch (...)
         {
-            // TODO: printing fails
+            CompletePrintJob(std::current_exception());
+            return;
+        }
+        CompletePrintJob(nullptr);
+    }
+
+    void MainWindow::CancelPrintButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        m_printController.Cancel();
+        CancelPrintButton().IsEnabled(false);
+        PrintStatusText().Text(L"Cancelling print...");
+    }
+
+    void MainWindow::CompletePrintJob(std::exception_ptr error)
+    {
+        m_printController.Finish();
+        if (m_isClosed) { return; }
+        PrintStatus().Visibility(xaml::Visibility::Collapsed);
+        const auto session = SelectedPdfDocument();
+        PrintButton().IsEnabled(session && session->m_layoutLoaded && session->m_pagecount > 0);
+        if (!error) { return; }
+        try
+        {
+            std::rethrow_exception(error);
+        }
+        catch (...)
+        {
+            ShowDocumentErrorAsync(CurrentDocumentErrorMessage(L"The document could not be printed."), L"Couldn't print document");
         }
     }
 }

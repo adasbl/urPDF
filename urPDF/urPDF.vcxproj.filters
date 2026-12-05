@@ -77,6 +77,9 @@
     <ClCompile Include="Core\PageLayoutGeometry.cpp">
       <Filter>Core</Filter>
     </ClCompile>
+    <ClCompile Include="Core\PrintLayout.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
     <ClCompile Include="Core\PageLinks.cpp">
       <Filter>Core</Filter>
     </ClCompile>
@@ -125,7 +128,13 @@
     <ClCompile Include="Pdf\MuPdfRuntime.cpp">
       <Filter>Pdf</Filter>
     </ClCompile>
+    <ClCompile Include="Printing\GdiPrintJob.cpp">
+      <Filter>Printing</Filter>
+    </ClCompile>
     <ClCompile Include="Printing\PrintController.cpp">
+      <Filter>Printing</Filter>
+    </ClCompile>
+    <ClCompile Include="Printing\PrintRasterizer.cpp">
       <Filter>Printing</Filter>
     </ClCompile>
     <ClCompile Include="Rendering\PageBitmapCache.cpp">
@@ -199,6 +208,9 @@
     <ClInclude Include="Core\PageLayoutGeometry.h">
       <Filter>Core</Filter>
     </ClInclude>
+    <ClInclude Include="Core\PrintLayout.h">
+      <Filter>Core</Filter>
+    </ClInclude>
     <ClInclude Include="Core\PageLinks.h">
       <Filter>Core</Filter>
     </ClInclude>
@@ -259,7 +271,13 @@
     <ClInclude Include="Pdf\MuPdfRuntime.h">
       <Filter>Pdf</Filter>
     </ClInclude>
+    <ClInclude Include="Printing\GdiPrintJob.h">
+      <Filter>Printing</Filter>
+    </ClInclude>
     <ClInclude Include="Printing\PrintController.h">
+      <Filter>Printing</Filter>
+    </ClInclude>
+    <ClInclude Include="Printing\PrintRasterizer.h">
       <Filter>Printing</Filter>
     </ClInclude>
     <ClInclude Include="Rendering\MuPdfWorkQueue.h">
@@ -522,5 +540,8 @@
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="urPDF.rc" />
+    <ResourceCompile Include="Printing\PrintOptions.rc">
+      <Filter>Printing</Filter>
+    </ResourceCompile>
   </ItemGroup>
 </Project>

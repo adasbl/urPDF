@@ -182,7 +182,9 @@
                                 </Button.Content>
                             </Button>
 
-                            <Button Click="PrintButton_Click"
+                            <Button x:Name="PrintButton"
+                                    Click="PrintButton_Click"
+                                    IsEnabled="False"
                                     ToolTipService.ToolTip="Print document">
                                 <Button.Content>
                                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -781,5 +783,22 @@
             </Border>
         </Grid>
 
+        <Border x:Name="PrintStatus"
+                Grid.Row="1"
+                Canvas.ZIndex="201"
+                Visibility="Collapsed"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Bottom"
+                Margin="12"
+                Padding="12,8"
+                CornerRadius="8"
+                Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock x:Name="PrintStatusText" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+                <Button x:Name="CancelPrintButton" Content="Cancel" Click="CancelPrintButton_Click"/>
+            </StackPanel>
+        </Border>
     </Grid>
 </Window>

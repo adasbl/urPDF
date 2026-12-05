@@ -44,7 +44,7 @@ namespace winrt::urPDF::implementation
     };
 
     bool IsPdfFile(storage::StorageFile const& file);
-    winrt::hstring CurrentOpenErrorMessage();
+    winrt::hstring CurrentDocumentErrorMessage(winrt::hstring fallback = L"The document could not be opened.");
 
     class DocumentViewportController;
     class PageRenderController;
@@ -96,10 +96,10 @@ namespace winrt::urPDF::implementation
 
         foundation::IAsyncOperation<storage::StorageFile> PickPdfFileAsync();
 
-        bool QueueOpenError(winrt::hstring message);
-        controls::ContentDialog PrepareNextOpenErrorDialog();
-        void FinishOpenErrorDialog();
-        void ClearOpenErrorQueue();
+        bool QueueDocumentError(winrt::hstring title, winrt::hstring message);
+        controls::ContentDialog PrepareNextDocumentErrorDialog();
+        void FinishDocumentErrorDialog();
+        void ClearDocumentErrorQueue();
 
     private:
         bool IsClosed() const;
@@ -117,7 +117,12 @@ namespace winrt::urPDF::implementation
         std::deque<PendingDocumentOpen> m_pendingOpens;
         bool m_isResolvingPendingOpen{ false };
         bool m_pendingOpensQueued{ false };
-        controls::ContentDialog m_openErrorDialog{ nullptr };
-        std::list<winrt::hstring> m_openErrorMessages;
+        struct DocumentError
+        {
+            winrt::hstring title;
+            winrt::hstring message;
+        };
+        controls::ContentDialog m_documentErrorDialog{ nullptr };
+        std::list<DocumentError> m_documentErrors;
     };
 }
