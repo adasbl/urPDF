@@ -151,6 +151,7 @@ namespace winrt::urPDF::implementation
         void ShutdownMuPdfWork() noexcept;
         bool OwnsDocument(std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t documentId) const noexcept;
         void SyncSearchBarToDocument(std::shared_ptr<PdfDocumentSession> const& session);
+        void UpdateDocumentToolbar(std::shared_ptr<PdfDocumentSession> const& session);
         void CompletePrintJob(std::exception_ptr error);
         std::shared_ptr<PdfDocumentSession> SelectedPdfDocument();
 

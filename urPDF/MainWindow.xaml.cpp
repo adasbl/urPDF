@@ -323,9 +323,6 @@ namespace winrt::urPDF::implementation
             DocumentOpenController::Host{
                 .dispatcher = DispatcherQueue(),
                 .mainWindowUI = MainWindowUI(),
-                .zoomInButton = ZoomInButton(),
-                .zoomOutButton = ZoomOutButton(),
-                .rotateButton = RotateButton(),
                 .runtime = m_runtime,
                 .workCancelled = m_workCancelled,
                 .viewportController = m_documentViewportController.get(),
@@ -335,6 +332,7 @@ namespace winrt::urPDF::implementation
                 .getWindowHandle = getWindowHandle,
                 .allocateDocumentId = [] { return xaml::Application::Current().as<App>()->AllocateDocumentId(); },
                 .updateTitleBarPassthroughRegions = [this] { UpdateTitleBarPassthroughRegions(); },
+                .updateDocumentToolbar = [this] { UpdateDocumentToolbar(SelectedPdfDocument()); },
                 .beginResolvePathOpen = [this](PendingDocumentOpen request) { OpenPdfPathAsync(std::move(request)); },
                 .showOpenError = [this](winrt::hstring message) { ShowDocumentErrorAsync(std::move(message)); }
             });
@@ -984,14 +982,28 @@ namespace winrt::urPDF::implementation
     void MainWindow::SyncSearchBarToDocument(std::shared_ptr<PdfDocumentSession> const& session)
     {
         if (m_isClosed) { return; }
-        const bool hasDocument = session && session->m_layoutLoaded;
-        FitPageSplitButton().IsEnabled(hasDocument);
-        FullscreenButton().IsEnabled(hasDocument);
-        PrintButton().IsEnabled(hasDocument && session->m_pagecount > 0 && !m_printController.IsActive());
+        UpdateDocumentToolbar(session);
         if (m_documentSearchController)
         {
             m_documentSearchController->SyncSearchBarToDocument(session);
         }
+    }
+
+    void MainWindow::UpdateDocumentToolbar(std::shared_ptr<PdfDocumentSession> const& session)
+    {
+        if (m_isClosed) { return; }
+        const bool hasDocument = session && session->m_layoutLoaded;
+        const bool canZoomOrRotate = hasDocument && !m_documentOpenController->IsOpeningDocument();
+        PreviousPageButton().IsEnabled(hasDocument);
+        NextPageButton().IsEnabled(hasDocument);
+        PageNumberBox().IsEnabled(hasDocument);
+        ZoomInButton().IsEnabled(canZoomOrRotate);
+        ZoomOutButton().IsEnabled(canZoomOrRotate);
+        RotateButton().IsEnabled(canZoomOrRotate);
+        BookViewButton().IsEnabled(hasDocument);
+        FitPageSplitButton().IsEnabled(hasDocument);
+        FullscreenButton().IsEnabled(hasDocument);
+        PrintButton().IsEnabled(hasDocument && session->m_pagecount > 0 && !m_printController.IsActive());
     }
 
     void MainWindow::SearchButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)

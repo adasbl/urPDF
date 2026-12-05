@@ -229,9 +229,7 @@ namespace winrt::urPDF::implementation
         m_isOpeningDocument = true;
         if (m_host.updateTitleBarPassthroughRegions) { m_host.updateTitleBarPassthroughRegions(); }
         if (m_host.viewportController) { m_host.viewportController->SuspendZoomForDocumentOpen(); }
-        if (m_host.zoomInButton) { m_host.zoomInButton.IsEnabled(false); }
-        if (m_host.zoomOutButton) { m_host.zoomOutButton.IsEnabled(false); }
-        if (m_host.rotateButton) { m_host.rotateButton.IsEnabled(false); }
+        if (m_host.updateDocumentToolbar) { m_host.updateDocumentToolbar(); }
         return true;
     }
 
@@ -240,9 +238,7 @@ namespace winrt::urPDF::implementation
         if (m_host.viewportController) { m_host.viewportController->ResumeZoomAfterDocumentOpen(); }
         m_isOpeningDocument = false;
         if (m_host.updateTitleBarPassthroughRegions) { m_host.updateTitleBarPassthroughRegions(); }
-        if (m_host.zoomInButton) { m_host.zoomInButton.IsEnabled(true); }
-        if (m_host.zoomOutButton) { m_host.zoomOutButton.IsEnabled(true); }
-        if (m_host.rotateButton) { m_host.rotateButton.IsEnabled(true); }
+        if (m_host.updateDocumentToolbar) { m_host.updateDocumentToolbar(); }
         if (m_host.renderController) { m_host.renderController->RequestDpiRefreshIfPending(); }
         SchedulePendingOpens();
     }
