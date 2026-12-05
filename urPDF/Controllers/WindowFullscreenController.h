@@ -37,6 +37,7 @@ namespace winrt::urPDF::implementation
             winrt::Microsoft::UI::Xaml::FrameworkElement appTitleBar{ nullptr };
             winrt::Microsoft::UI::Xaml::Controls::TabView mainTabView{ nullptr };
             winrt::Microsoft::UI::Xaml::FrameworkElement newTabSplitButton{ nullptr };
+            winrt::Microsoft::UI::Xaml::FrameworkElement appMenuButton{ nullptr };
             winrt::Microsoft::UI::Xaml::UIElement mainToolbar{ nullptr };
             winrt::Microsoft::UI::Xaml::Controls::Border mainContentBorder{ nullptr };
             winrt::Microsoft::UI::Xaml::FrameworkElement mainWindowUI{ nullptr };

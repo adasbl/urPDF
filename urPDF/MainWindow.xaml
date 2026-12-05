@@ -35,22 +35,25 @@
             </Grid.RowDefinitions>
 
             <Border x:Name="AppTitleBar" Grid.Row="0" Background="Transparent">
-                <Border.ContextFlyout>
-                    <MenuFlyout>
-                        <MenuFlyoutItem Text="About urPDF" Click="AboutButton_Click"/>
-                        <MenuFlyoutItem Text="Preferences" Click="SettingsButton_Click"/>
-                        <MenuFlyoutSeparator />
-                        <MenuFlyoutItem Text="Exit" Click="ExitMenuItem_Click"/>
-                    </MenuFlyout>
-                </Border.ContextFlyout>
-
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <TextBlock Grid.Column="0" Text="UrPDF" VerticalAlignment="Center" Margin="16,0,8,0" FontWeight="SemiBold"/>
+                    <Button x:Name="AppMenuButton" Grid.Column="0" Content="UrPDF" VerticalAlignment="Center"
+                            Margin="8,0,0,0" Padding="8,4" FontWeight="SemiBold"
+                            Background="Transparent" BorderThickness="0"
+                            AutomationProperties.Name="urPDF menu">
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                <MenuFlyoutItem Text="About urPDF" Click="AboutButton_Click"/>
+                                <MenuFlyoutItem Text="Preferences" Click="SettingsButton_Click"/>
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutItem Text="Exit" Click="ExitMenuItem_Click"/>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
                     <TabView x:Name="MainTabView" Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent"
                              IsAddTabButtonVisible="False"
                              CanReorderTabs="True"
@@ -381,6 +384,7 @@
                     <Grid x:Name="DocumentViewHost" Grid.Row="1">
                         <ScrollViewer
                             x:Name="PdfScrollViewer"
+                            IsTabStop="True"
                             KeyboardAcceleratorPlacementMode="Hidden"
                             ZoomMode="Enabled"
                             MinZoomFactor="0.5"
