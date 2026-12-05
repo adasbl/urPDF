@@ -281,6 +281,9 @@ namespace winrt::urPDF::implementation
                 .documentContextMenuParts = {
                     .copyImage = CopyImageMenuItem(),
                     .saveImageAs = SaveImageAsMenuItem(),
+                    .openLink = ContextMenuOpenLinkItem(),
+                    .copyLinkAddress = ContextMenuCopyLinkAddressItem(),
+                    .goToPage = ContextMenuGoToPageItem(),
                     .copy = ContextMenuCopyItem(),
                     .findSelection = ContextMenuFindSelectionItem(),
                     .selectAll = ContextMenuSelectAllItem(),
@@ -306,7 +309,11 @@ namespace winrt::urPDF::implementation
                     return OwnsDocument(session, documentId);
                 },
                 .isViewStatePending = [this] { return m_documentViewportController && m_documentViewportController->IsViewStatePending(); },
-                .getRasterizationScale = [this] { return m_pageRenderController ? m_pageRenderController->GetRasterizationScale() : 1.0; }
+                .getRasterizationScale = [this] { return m_pageRenderController ? m_pageRenderController->GetRasterizationScale() : 1.0; },
+                .scrollToPage = [this](int32_t page)
+                {
+                    if (m_documentViewportController) { m_documentViewportController->ScrollToPage(page); }
+                }
             });
 
         m_documentViewportController = std::make_unique<DocumentViewportController>(
@@ -1119,6 +1126,21 @@ namespace winrt::urPDF::implementation
     void MainWindow::ContextMenuSelectAll_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         if (m_pageSelectionController) { m_pageSelectionController->HandleContextMenuSelectAllClick(); }
+    }
+
+    void MainWindow::ContextMenuOpenLink_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_pageSelectionController) { m_pageSelectionController->HandleContextMenuOpenLinkClick(); }
+    }
+
+    void MainWindow::ContextMenuCopyLinkAddress_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_pageSelectionController) { m_pageSelectionController->HandleContextMenuCopyLinkAddressClick(); }
+    }
+
+    void MainWindow::ContextMenuGoToPage_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        if (m_pageSelectionController) { m_pageSelectionController->HandleContextMenuGoToPageClick(); }
     }
 
     winrt::fire_and_forget MainWindow::SaveImageAsMenuItem_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)

@@ -3,6 +3,7 @@
 // Project
 #include "Core/DocumentContextMenu.h"
 #include "Core/PageImages.h"
+#include "Core/PageLinks.h"
 #include "Core/PageText.h"
 #include "Pdf/MuPdfRuntime.h"
 #include "PdfPageLayout.h"
@@ -95,6 +96,7 @@ namespace winrt::urPDF::implementation
             std::function<bool(std::shared_ptr<PdfDocumentSession> const&, std::uint64_t)> ownsDocument;
             std::function<bool()> isViewStatePending;
             std::function<double()> getRasterizationScale;
+            std::function<void(int32_t)> scrollToPage;
         };
 
         explicit PageSelectionController(Host host);
@@ -132,6 +134,9 @@ namespace winrt::urPDF::implementation
         void HandleContextMenuCopyClick();
         void HandleContextMenuFindSelectionClick();
         void HandleContextMenuSelectAllClick();
+        void HandleContextMenuOpenLinkClick();
+        void HandleContextMenuCopyLinkAddressClick();
+        void HandleContextMenuGoToPageClick();
         void HandleTextSelectionLayerPointerEntered(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args);
         void HandleTextSelectionLayerPointerPressed(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args);
         void HandleTextSelectionLayerPointerMoved(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args);
@@ -172,6 +177,7 @@ namespace winrt::urPDF::implementation
         {
             std::weak_ptr<PdfDocumentSession> session;
             std::optional<int32_t> page;
+            std::optional<urpdf::PageLink> link;
             std::wstring findQuery;
         };
 

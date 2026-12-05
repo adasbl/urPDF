@@ -110,6 +110,9 @@ namespace winrt::urPDF::implementation
         void ContextMenuCopy_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
         void ContextMenuFindSelection_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
         void ContextMenuSelectAll_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
+        void ContextMenuOpenLink_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
+        void ContextMenuCopyLinkAddress_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
+        void ContextMenuGoToPage_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
         void PagesRepeater_ElementPrepared(foundation::IInspectable const& sender, controls::ItemsRepeaterElementPreparedEventArgs const& args);
         void PagesRepeater_ElementClearing(foundation::IInspectable const& sender, controls::ItemsRepeaterElementClearingEventArgs const& args);
         void TextSelectionLayer_PointerEntered(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args);
