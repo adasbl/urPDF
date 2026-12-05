@@ -4,8 +4,6 @@
 //
 #define IDI_ICON1                       101
 #define IDD_PRINT_OPTIONS                102
-#define IDC_PRINT_RANGE                 1001
-#define IDC_PRINT_RANGE_ERROR           1002
 #define IDC_PRINT_SCALE                 1003
 #define IDC_PRINT_CENTER                1004
 #define IDC_PRINT_AUTO_ORIENT           1005
