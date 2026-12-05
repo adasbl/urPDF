@@ -73,11 +73,14 @@
     <ClCompile Include="PageImagesStateTests.cpp" />
     <ClCompile Include="PageSearchTests.cpp" />
     <ClCompile Include="PageTextStateTests.cpp" />
+    <ClCompile Include="DocumentContextMenuTests.cpp" />
+    <ClCompile Include="..\urPDF\Core\DocumentContextMenu.cpp" />
     <ClCompile Include="..\urPDF\Core\ExternalUriPolicy.cpp" />
     <ClCompile Include="..\urPDF\Core\PageLinks.cpp" />
     <ClCompile Include="..\urPDF\Core\PageImages.cpp" />
     <ClCompile Include="..\urPDF\Core\PageSearch.cpp" />
     <ClCompile Include="..\urPDF\Core\PageText.cpp" />
+    <ClInclude Include="..\urPDF\Core\DocumentContextMenu.h" />
     <ClInclude Include="..\urPDF\Core\ExternalUriPolicy.h" />
     <ClInclude Include="..\urPDF\Core\PageLinks.h" />
     <ClInclude Include="..\urPDF\Core\PageImages.h" />
