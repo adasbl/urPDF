@@ -59,9 +59,13 @@ namespace winrt::urPDF::implementation
         foundation::IAsyncOperation<storage::StorageFile> PickImageSaveFileAsync(winrt::hstring const& suggestedFileName);
         void QueueImageSave(std::shared_ptr<PdfDocumentSession> const& session, urpdf::PageImageSelection selection,
             storage::StorageFile file);
+        bool QueuePageCopy(std::shared_ptr<PdfDocumentSession> const& session, int pageIndex);
+        void QueuePageSave(std::shared_ptr<PdfDocumentSession> const& session, int pageIndex, storage::StorageFile file);
 
     private:
         bool IsClosed() const;
+        // Copies the rendered page to the clipboard, or saves it when a file is given.
+        bool QueuePageRender(std::shared_ptr<PdfDocumentSession> const& session, int pageIndex, storage::StorageFile file);
 
         Host m_host;
         std::shared_ptr<bool> m_alive{ std::make_shared<bool>(true) };

@@ -1,7 +1,9 @@
 #pragma once
 
 // Project
+#include "Core/DocumentContextMenu.h"
 #include "Core/PageImages.h"
+#include "Core/PageLinks.h"
 #include "Core/PageText.h"
 #include "Pdf/MuPdfRuntime.h"
 #include "PdfPageLayout.h"
@@ -15,6 +17,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 
 // Windows SDK / WinRT
@@ -37,6 +40,36 @@ namespace winrt::urPDF::implementation
     class PageOverlayController;
     class WindowFullscreenController;
 
+    // Elements for each entry in urpdf::DocumentContextMenuItems. An entry without an
+    // element is never shown, so separators only count sections the menu can display.
+    struct DocumentContextMenuParts
+    {
+        xaml::UIElement copyImage{ nullptr };
+        xaml::UIElement saveImageAs{ nullptr };
+        xaml::UIElement openLink{ nullptr };
+        xaml::UIElement copyLinkAddress{ nullptr };
+        xaml::UIElement goToPage{ nullptr };
+        xaml::UIElement copy{ nullptr };
+        xaml::UIElement findSelection{ nullptr };
+        xaml::UIElement selectAll{ nullptr };
+        xaml::UIElement copyPageText{ nullptr };
+        xaml::UIElement copyPageAsImage{ nullptr };
+        xaml::UIElement savePageAsImage{ nullptr };
+        xaml::UIElement findInDocument{ nullptr };
+        xaml::UIElement zoom{ nullptr };
+        xaml::UIElement rotate{ nullptr };
+        xaml::UIElement bookView{ nullptr };
+        xaml::UIElement print{ nullptr };
+        xaml::UIElement showInFileExplorer{ nullptr };
+        xaml::UIElement copyFilePath{ nullptr };
+
+        xaml::UIElement linkSeparator{ nullptr };
+        xaml::UIElement textSeparator{ nullptr };
+        xaml::UIElement pageSeparator{ nullptr };
+        xaml::UIElement viewSeparator{ nullptr };
+        xaml::UIElement fileSeparator{ nullptr };
+    };
+
     class PageSelectionController final
     {
     public:
@@ -47,6 +80,7 @@ namespace winrt::urPDF::implementation
             controls::ItemsRepeater pagesRepeater{ nullptr };
             winrt::urPDF::PdfPageLayout pagesLayout{ nullptr };
             controls::MenuFlyout documentContextMenu{ nullptr };
+            DocumentContextMenuParts documentContextMenuParts;
             controls::Grid settingsOverlay{ nullptr };
             controls::Frame rootFrame{ nullptr };
             std::shared_ptr<urpdf::MuPdfRuntime> runtime;
@@ -62,6 +96,7 @@ namespace winrt::urPDF::implementation
             std::function<bool(std::shared_ptr<PdfDocumentSession> const&, std::uint64_t)> ownsDocument;
             std::function<bool()> isViewStatePending;
             std::function<double()> getRasterizationScale;
+            std::function<void(int32_t)> scrollToPage;
         };
 
         explicit PageSelectionController(Host host);
@@ -92,10 +127,21 @@ namespace winrt::urPDF::implementation
         bool IsDragging() const noexcept;
 
         void HandleCopyPdfTextAccelerator(xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args);
+        void HandleSelectAllPdfTextAccelerator(xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args);
         void HandleClearPdfSelectionAccelerator(xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args);
         void HandleScrollViewerTapped(xaml::Input::TappedRoutedEventArgs const& args);
         void HandleScrollViewerContextRequested(xaml::Input::ContextRequestedEventArgs const& args);
+        // The selected document the open context menu was opened on, or null after a tab switch.
+        std::shared_ptr<PdfDocumentSession> ContextMenuSession() const;
+        std::optional<int32_t> ContextMenuPage() const;
         void HandleCopyImageMenuItemClick();
+        void HandleContextMenuCopyClick();
+        void HandleContextMenuFindSelectionClick();
+        void HandleContextMenuSelectAllClick();
+        void HandleContextMenuOpenLinkClick();
+        void HandleContextMenuCopyLinkAddressClick();
+        void HandleContextMenuGoToPageClick();
+        void HandleContextMenuCopyPageTextClick();
         void HandleTextSelectionLayerPointerEntered(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args);
         void HandleTextSelectionLayerPointerPressed(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args);
         void HandleTextSelectionLayerPointerMoved(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args);
@@ -131,7 +177,25 @@ namespace winrt::urPDF::implementation
             DWORD clipboardSequence{ 0 };
         };
 
+        struct PendingPageTextCopy
+        {
+            std::weak_ptr<PdfDocumentSession> session;
+            int32_t page{ 0 };
+            DWORD clipboardSequence{ 0 };
+        };
+
+        // What the open document context menu acts on, captured when it opened.
+        struct ContextMenuTarget
+        {
+            std::weak_ptr<PdfDocumentSession> session;
+            std::optional<int32_t> page;
+            std::optional<urpdf::PageLink> link;
+            std::wstring findQuery;
+        };
+
         bool IsClosed() const;
+        bool IsTextInputFocused() const;
+        urpdf::DocumentContextMenuItems ApplyDocumentContextMenuItems(urpdf::DocumentContextMenuItems items) const;
         void StartNextPageTextLoad();
         void CompletePageTextLoad(std::weak_ptr<PdfDocumentSession> const& weakSession, std::uint64_t documentId,
             int32_t pageIndex, std::uint64_t requestId, urpdf::PageText text, bool loaded, std::exception_ptr error);
@@ -142,6 +206,7 @@ namespace winrt::urPDF::implementation
         void SelectPageWordOrImage(std::shared_ptr<PdfDocumentSession> const& session, urpdf::PendingTextPosition target);
         void ResolvePendingImageClick(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex);
         void ContinueSelectionCopy();
+        void ContinuePageTextCopy();
         bool OwnsPageTextPointer(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args) const;
         std::optional<urpdf::PendingTextPosition> PageTextPositionAtPointer(std::shared_ptr<PdfDocumentSession> const& session,
             foundation::Point viewPosition, bool requireInsidePage = false);
@@ -158,5 +223,7 @@ namespace winrt::urPDF::implementation
         std::optional<PageTextClick> m_lastPageTextClick;
         dispatching::DispatcherQueueTimer m_pageTextScrollTimer{ nullptr };
         std::optional<PendingSelectionCopy> m_pendingSelectionCopy;
+        std::optional<PendingPageTextCopy> m_pendingPageTextCopy;
+        ContextMenuTarget m_contextMenuTarget;
     };
 }

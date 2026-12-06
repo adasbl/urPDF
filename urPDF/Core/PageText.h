@@ -137,4 +137,8 @@ namespace urpdf
 
     // Only complete selections can be copied. Failed and empty pages are skipped.
     std::wstring SelectionText(std::span<PageTextSlot const> pages, TextSelection const& selection);
+
+    // Text of one whole page, formatted like a selection. nullopt until the text is loaded;
+    // a page whose text failed to load has nothing to copy.
+    std::optional<std::wstring> PageCopyText(PageTextSlot const& page);
 }

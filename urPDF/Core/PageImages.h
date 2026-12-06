@@ -41,4 +41,5 @@ namespace urpdf
 
     // Builds a sanitized base filename (without extension) for FileSavePicker.
     std::wstring SuggestedImageFileName(std::wstring_view documentName, int pageIndex, std::uint32_t imageIndex);
+    std::wstring SuggestedPageImageFileName(std::wstring_view documentName, int pageIndex);
 }

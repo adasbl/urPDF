@@ -4,6 +4,7 @@
 
 #include <future>
 #include <limits>
+#include <vector>
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -38,6 +39,38 @@ namespace urPDFTests
                 Assert::IsFalse(urpdf::TryClipLinkRect(rect, page).has_value());
                 Assert::IsFalse(urpdf::TryClipLinkRect(page, rect).has_value());
             }
+        }
+
+        TEST_METHOD(HitTestPicksTopmostOverlappingLinkAndEdges)
+        {
+            const std::vector<urpdf::PageLink> links{
+                { { 10, 10, 150, 150 }, urpdf::PageLinkKind::external, "https://example.com/a" },
+                { { 40, 40, 90, 90 }, urpdf::PageLinkKind::internal, "#page=3", 2 },
+                { { 160, 20, 190, 60 }, urpdf::PageLinkKind::external, "https://example.com/b" }
+            };
+
+            const auto* overlap = urpdf::HitTestLink(links, { 60, 60 });
+            Assert::IsTrue(overlap == &links[1]);
+            Assert::IsTrue(urpdf::HitTestLink(links, { 20, 20 }) == &links[0]);
+            Assert::IsTrue(urpdf::HitTestLink(links, { 190, 60 }) == &links[2]);
+            Assert::IsTrue(urpdf::HitTestLink(links, { 160, 20 }) == &links[2]);
+
+            Assert::IsNull(urpdf::HitTestLink(links, { 155, 50 }));
+            Assert::IsNull(urpdf::HitTestLink({}, { 20, 20 }));
+        }
+
+        TEST_METHOD(HitTestSkipsInvalidLinkRectsAndNonfinitePoints)
+        {
+            const auto nan = std::numeric_limits<double>::quiet_NaN();
+            const std::vector<urpdf::PageLink> links{
+                { { 0, 0, 100, 100 }, urpdf::PageLinkKind::external, "https://example.com" },
+                { { 60, 60, 20, 20 }, urpdf::PageLinkKind::internal, "#page=2", 1 },
+                { { nan, 0, 100, 100 }, urpdf::PageLinkKind::internal, "#page=3", 2 }
+            };
+
+            Assert::IsTrue(urpdf::HitTestLink(links, { 40, 40 }) == &links[0]);
+            Assert::IsNull(urpdf::HitTestLink(links, { nan, 40 }));
+            Assert::IsNull(urpdf::HitTestLink(links, { 40, std::numeric_limits<double>::infinity() }));
         }
 
         TEST_METHOD(EmptyAndPopulatedReadyCachesAreNotLoadedAgain)

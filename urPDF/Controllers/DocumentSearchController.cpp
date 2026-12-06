@@ -663,6 +663,17 @@ namespace winrt::urPDF::implementation
         m_host.pdfScrollViewer.Focus(xaml::FocusState::Programmatic);
     }
 
+    void DocumentSearchController::SearchFor(std::wstring_view query)
+    {
+        if (!CanUseDocumentSearch() || urpdf::IsBlankSearchQuery(query)) { return; }
+        auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr;
+        if (!session) { return; }
+
+        session->m_searchDraftQuery.assign(query);
+        OpenSearchBar();
+        TriggerImmediateDocumentSearch(session, query);
+    }
+
     void DocumentSearchController::HandleSearchButtonClick()
     {
         OpenSearchBar();
