@@ -42,7 +42,7 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <Button x:Name="AppMenuButton" Grid.Column="0" Content="UrPDF" VerticalAlignment="Center"
+                    <Button x:Name="AppMenuButton" Grid.Column="0" Content="urPDF" VerticalAlignment="Center"
                             Margin="8,0,0,0" Padding="8,4" FontWeight="SemiBold"
                             Background="Transparent" BorderThickness="0"
                             AutomationProperties.Name="urPDF menu">
