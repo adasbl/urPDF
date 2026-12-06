@@ -127,6 +127,7 @@ namespace winrt::urPDF::implementation
         bool IsDragging() const noexcept;
 
         void HandleCopyPdfTextAccelerator(xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args);
+        void HandleSelectAllPdfTextAccelerator(xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args);
         void HandleClearPdfSelectionAccelerator(xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args);
         void HandleScrollViewerTapped(xaml::Input::TappedRoutedEventArgs const& args);
         void HandleScrollViewerContextRequested(xaml::Input::ContextRequestedEventArgs const& args);
@@ -193,6 +194,7 @@ namespace winrt::urPDF::implementation
         };
 
         bool IsClosed() const;
+        bool IsTextInputFocused() const;
         urpdf::DocumentContextMenuItems ApplyDocumentContextMenuItems(urpdf::DocumentContextMenuItems items) const;
         void StartNextPageTextLoad();
         void CompletePageTextLoad(std::weak_ptr<PdfDocumentSession> const& weakSession, std::uint64_t documentId,

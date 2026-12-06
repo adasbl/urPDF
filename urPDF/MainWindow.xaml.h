@@ -125,6 +125,8 @@ namespace winrt::urPDF::implementation
         void ContextMenuRotateCounterclockwise_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
         void ContextMenuBookView_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
         void ContextMenuPrint_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
+        void Print_Invoked(xaml::Input::KeyboardAccelerator const& sender, xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args);
+        void SelectAllPdfText_Invoked(xaml::Input::KeyboardAccelerator const& sender, xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args);
         void ContextMenuShowInFileExplorer_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
         void ContextMenuCopyFilePath_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
         void PagesRepeater_ElementPrepared(foundation::IInspectable const& sender, controls::ItemsRepeaterElementPreparedEventArgs const& args);
