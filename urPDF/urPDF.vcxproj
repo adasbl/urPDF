@@ -169,6 +169,7 @@
       <SubType>Code</SubType>
     </ClInclude>
     <ClInclude Include="Startup\ActivationArguments.h" />
+    <ClInclude Include="Startup\ActivationChannel.h" />
     <ClInclude Include="Settings\AppSettings.h" />
     <ClInclude Include="Settings\DefaultPdfViewer.h" />
     <ClInclude Include="Settings\WindowPlacement.h" />
@@ -253,6 +254,9 @@
       <SubType>Code</SubType>
     </ClCompile>
     <ClCompile Include="Startup\ActivationArguments.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="Startup\ActivationChannel.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="Settings\AppSettings.cpp">
