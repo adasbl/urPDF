@@ -1,22 +1,23 @@
 #include "pch.h"
 #include "App.xaml.h"
 #include "MainWindow.xaml.h"
-#include "Startup/ActivationArguments.h"
+#include "Startup/ActivationChannel.h"
 #include "Settings/AppSettings.h"
 #include "Startup/CommandLine.h"
 #include "Pdf/MuPdfRuntime.h"
 
 #include <cstdlib>
 #include <algorithm>
+#include <chrono>
 #include <deque>
 #include <exception>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <string>
-#include <thread>
 #include <utility>
 
 #include <winrt/Windows.ApplicationModel.Activation.h>
@@ -32,7 +33,7 @@ namespace
     namespace lifecycle = winrt::Microsoft::Windows::AppLifecycle;
     namespace dispatching = winrt::Microsoft::UI::Dispatching;
 
-    constexpr wchar_t MainInstanceKey[] = L"main";
+    constexpr auto ActivationForwardTimeout = std::chrono::milliseconds{ 3000 };
     constexpr int StartupFailedExitCode = 1;
     constexpr int UnhandledErrorExitCode = 2;
 
@@ -63,15 +64,15 @@ namespace
     class RedirectedActivations
     {
     public:
-        using Handler = std::function<void(lifecycle::AppActivationArguments const&)>;
+        using Handler = std::function<void(urpdf::ActivationPayload const&)>;
 
         // Any thread.
-        void Post(lifecycle::AppActivationArguments const& args)
+        void Post(urpdf::ActivationPayload payload)
         {
             dispatching::DispatcherQueue dispatcher{ nullptr };
             {
                 std::scoped_lock lock{ m_mutex };
-                m_pending.push_back(args);
+                m_pending.push_back(std::move(payload));
                 dispatcher = m_dispatcher;
             }
             if (dispatcher) { dispatcher.TryEnqueue([this] { Drain(); }); }
@@ -99,7 +100,7 @@ namespace
         }
 
         // Any thread.
-        std::deque<lifecycle::AppActivationArguments> TakePending()
+        std::deque<urpdf::ActivationPayload> TakePending()
         {
             std::scoped_lock lock{ m_mutex };
             return std::exchange(m_pending, {});
@@ -110,21 +111,21 @@ namespace
         {
             while (m_handler)
             {
-                lifecycle::AppActivationArguments args{ nullptr };
+                urpdf::ActivationPayload payload;
                 {
                     std::scoped_lock lock{ m_mutex };
                     if (m_pending.empty()) { return; }
-                    args = std::move(m_pending.front());
+                    payload = std::move(m_pending.front());
                     m_pending.pop_front();
                 }
                 auto handler = m_handler;
-                try { handler(args); }
+                try { handler(payload); }
                 catch (...) { OutputDebugStringW(L"urPDF: failed to handle a redirected activation.\n"); }
             }
         }
 
         std::mutex m_mutex;
-        std::deque<lifecycle::AppActivationArguments> m_pending;
+        std::deque<urpdf::ActivationPayload> m_pending;
         dispatching::DispatcherQueue m_dispatcher{ nullptr };
         Handler m_handler;
     };
@@ -133,6 +134,12 @@ namespace
     {
         static RedirectedActivations activations;
         return activations;
+    }
+
+    urpdf::ActivationServer& PrimaryActivationServer()
+    {
+        static urpdf::ActivationServer server;
+        return server;
     }
 
     std::optional<std::wstring> CurrentExecutablePath()
@@ -162,90 +169,96 @@ namespace
         ::CloseHandle(processInfo.hProcess);
     }
 
-    bool RedirectActivationToMainInstance(int argc, wchar_t const* const* argv)
+    urpdf::ActivationPayload CollectInitialActivationPayload(int argc, wchar_t const* const* argv)
     {
-        auto mainInstance = lifecycle::AppInstance::FindOrRegisterForKey(MainInstanceKey);
-        if (mainInstance.IsCurrent()) { return false; }
-        if (urpdf::HasRelativeDocumentPathArgument(argc, argv))
+        urpdf::ActivationPayload payload;
+        try
         {
-            auto path = urpdf::DocumentPathArgument(argc, argv);
-            auto executable = CurrentExecutablePath();
-            if (!path || !executable) { return false; }
-            ::AllowSetForegroundWindow(mainInstance.ProcessId());
-            StartUrPdfProcess(*executable, *path);
-            return true;
-        }
-
-        auto activationArgs = lifecycle::AppInstance::GetCurrent().GetActivatedEventArgs();
-        ::AllowSetForegroundWindow(mainInstance.ProcessId());
-
-        winrt::handle redirected{ ::CreateEventW(nullptr, TRUE, FALSE, nullptr) };
-        winrt::check_bool(static_cast<bool>(redirected));
-        bool succeeded = false;
-        std::thread worker([&]
-        {
-            try
+            auto args = lifecycle::AppInstance::GetCurrent().GetActivatedEventArgs();
+            if (args && args.Kind() == lifecycle::ExtendedActivationKind::File)
             {
-                mainInstance.RedirectActivationToAsync(activationArgs).get();
-                succeeded = true;
-            }
-            catch (...)
-            {
-            }
-            ::SetEvent(redirected.get());
-        });
-        HANDLE handle = redirected.get();
-        DWORD index = 0;
-        ::CoWaitForMultipleObjects(CWMO_DEFAULT, INFINITE, 1, &handle, &index);
-        worker.join();
-        return succeeded;
-    }
-
-    void UnregisterMainInstance() noexcept
-    {
-        try { lifecycle::AppInstance::GetCurrent().UnregisterKey(); } catch (...) {}
-        Activations().Detach();
-    }
-
-    void StopReceivingActivations(winrt::event_token& token) noexcept
-    {
-        UnregisterMainInstance();
-        if (!token) { return; }
-        try { lifecycle::AppInstance::GetCurrent().Activated(token); } catch (...) {}
-        token = {};
-    }
-
-    std::vector<urpdf::WindowCreationOptions> DocumentsFromActivation(lifecycle::AppActivationArguments const& args, bool isInitialLaunch)
-    {
-        std::vector<urpdf::WindowCreationOptions> documents;
-        if (args.Kind() == lifecycle::ExtendedActivationKind::File)
-        {
-            if (auto fileArgs = args.Data().try_as<winrt::Windows::ApplicationModel::Activation::IFileActivatedEventArgs>())
-            {
-                for (auto const& item : fileArgs.Files())
+                if (auto fileArgs = args.Data().try_as<winrt::Windows::ApplicationModel::Activation::IFileActivatedEventArgs>())
                 {
-                    if (auto file = item.try_as<winrt::Windows::Storage::StorageFile>())
+                    for (auto const& item : fileArgs.Files())
                     {
-                        documents.emplace_back().file = file;
+                        if (auto file = item.try_as<winrt::Windows::Storage::StorageFile>())
+                        {
+                            const std::wstring path{ file.Path() };
+                            if (!path.empty())
+                            {
+                                payload.filePaths.push_back(std::filesystem::path{ path }.lexically_normal().wstring());
+                            }
+                        }
                     }
                 }
+                if (!payload.filePaths.empty()) { return payload; }
             }
-            return documents;
+        }
+        catch (...)
+        {
+            OutputDebugStringW(L"urPDF: failed to read Windows App Lifecycle activation arguments; falling back to command line.\n");
         }
 
-        std::optional<std::wstring> path;
-        if (isInitialLaunch)
+        if (auto path = urpdf::DocumentPathArgument(argc, argv))
         {
-            path = urpdf::DocumentPathArgument(__argc, __wargv);
+            payload.filePaths.push_back(std::move(*path));
         }
-        else if (args.Kind() == lifecycle::ExtendedActivationKind::Launch)
+        return payload;
+    }
+
+    bool ClaimPrimaryOrForwardActivation(urpdf::ActivationPayload const& payload)
+    {
+        const std::wstring pipeName = urpdf::BuildActivationPipeName(urpdf::CurrentActivationScopeKey());
+        const auto deadline = std::chrono::steady_clock::now() + ActivationForwardTimeout;
+
+        while (true)
         {
-            if (auto launchArgs = args.Data().try_as<winrt::Windows::ApplicationModel::Activation::ILaunchActivatedEventArgs>())
+            if (PrimaryActivationServer().TryStart(pipeName,
+                [](urpdf::ActivationPayload incoming) { Activations().Post(std::move(incoming)); }))
             {
-                path = urpdf::DocumentPathFromLaunchArguments(launchArgs.Arguments());
+                return false;
+            }
+
+            const auto now = std::chrono::steady_clock::now();
+            if (now >= deadline)
+            {
+                OutputDebugStringW(L"urPDF: timed out forwarding activation to the primary instance; continuing standalone.\n");
+                return false;
+            }
+            const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now);
+            const auto result = urpdf::TryForwardActivation(pipeName, payload, remaining);
+            if (result == urpdf::ForwardActivationResult::Forwarded)
+            {
+                return true;
+            }
+            if (result == urpdf::ForwardActivationResult::NotFound)
+            {
+                // The previous primary instance closed its pipe; retry claiming ownership.
+                continue;
+            }
+
+            OutputDebugStringW(L"urPDF: failed to forward activation to the primary instance; continuing standalone.\n");
+            return false;
+        }
+    }
+
+    void StopReceivingActivations() noexcept
+    {
+        Activations().Detach();
+        PrimaryActivationServer().Stop();
+    }
+
+    std::vector<urpdf::WindowCreationOptions> DocumentsFromPayload(urpdf::ActivationPayload const& payload)
+    {
+        std::vector<urpdf::WindowCreationOptions> documents;
+        documents.reserve(payload.filePaths.size());
+        for (auto const& path : payload.filePaths)
+        {
+            if (!path.empty())
+            {
+                documents.emplace_back().filePath = winrt::hstring{ path };
             }
         }
-        if (path) { documents.emplace_back().filePath = winrt::hstring{ *path }; }
         return documents;
     }
 
@@ -259,19 +272,18 @@ namespace
             auto executable = CurrentExecutablePath();
             if (!executable) { return; }
 
-            for (auto const& args : pending)
+            for (auto const& payload : pending)
             {
                 try
                 {
-                    auto documents = DocumentsFromActivation(args, false);
-                    if (documents.empty())
+                    if (payload.filePaths.empty())
                     {
                         StartUrPdfProcess(*executable, {});
                         continue;
                     }
-                    for (auto const& document : documents)
+                    for (auto const& path : payload.filePaths)
                     {
-                        StartUrPdfProcess(*executable, document.file ? document.file.Path() : document.filePath);
+                        StartUrPdfProcess(*executable, path);
                     }
                 }
                 catch (...)
@@ -294,8 +306,9 @@ namespace winrt::urPDF::implementation
     {
     }
 
-    App::App(std::shared_ptr<::urpdf::MuPdfRuntime> runtime)
-        : m_muPdfRuntime(std::move(runtime))
+    App::App(std::shared_ptr<::urpdf::MuPdfRuntime> runtime, ::urpdf::ActivationPayload initialActivation)
+        : m_muPdfRuntime(std::move(runtime)),
+          m_initialActivation(std::move(initialActivation))
     {
 
 #if defined _DEBUG && !defined DISABLE_XAML_GENERATED_BREAK_ON_UNHANDLED_EXCEPTION
@@ -324,15 +337,15 @@ namespace winrt::urPDF::implementation
     {
         DispatcherShutdownMode(Microsoft::UI::Xaml::DispatcherShutdownMode::OnLastWindowClose);
 
-        auto activationArgs = lifecycle::AppInstance::GetCurrent().GetActivatedEventArgs();
-        OpenActivationDocuments(DocumentsFromActivation(activationArgs, true));
+        OpenActivationDocuments(DocumentsFromPayload(m_initialActivation));
+        m_initialActivation.filePaths.clear();
 
         Activations().Attach(Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread(),
-            [weakThis = get_weak()](lifecycle::AppActivationArguments const& args)
+            [weakThis = get_weak()](::urpdf::ActivationPayload const& payload)
             {
                 if (auto self = weakThis.get())
                 {
-                    self->OpenActivationDocuments(DocumentsFromActivation(args, false));
+                    self->OpenActivationDocuments(DocumentsFromPayload(payload));
                 }
             });
     }
@@ -412,7 +425,7 @@ namespace winrt::urPDF::implementation
                 self->SchedulePendingWindowCloses();
                 if (self->m_windows.empty() && self->m_muPdfRuntime)
                 {
-                    UnregisterMainInstance();
+                    StopReceivingActivations();
                     auto runtime = std::move(self->m_muPdfRuntime);
                     runtime->Work().Stop();
                 }
@@ -541,42 +554,30 @@ int __stdcall wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         return StartupFailedExitCode;
     }
 
-    bool redirected = false;
-    try { redirected = RedirectActivationToMainInstance(__argc, __wargv); }
-    catch (...) { OutputDebugStringW(L"urPDF: failed to redirect activation to the main instance.\n"); }
-    if (redirected) { return 0; }
+    auto initialPayload = CollectInitialActivationPayload(__argc, __wargv);
 
-    winrt::event_token activatedToken{};
-    try
-    {
-        if (lifecycle::AppInstance::FindOrRegisterForKey(MainInstanceKey).IsCurrent())
-        {
-            activatedToken = lifecycle::AppInstance::GetCurrent().Activated(
-                [](auto const&, lifecycle::AppActivationArguments const& args) { Activations().Post(args); });
-        }
-    }
-    catch (...)
-    {
-        OutputDebugStringW(L"urPDF: failed to register as the main instance.\n");
-    }
+    bool redirected = false;
+    try { redirected = ClaimPrimaryOrForwardActivation(initialPayload); }
+    catch (...) { OutputDebugStringW(L"urPDF: failed to coordinate single-instance activation.\n"); }
+    if (redirected) { return 0; }
 
     try
     {
         Application::Start(
-            [&runtime](auto&&)
+            [&runtime, &initialPayload](auto&&)
             {
-                ::winrt::make<::winrt::urPDF::implementation::App>(runtime);
+                ::winrt::make<::winrt::urPDF::implementation::App>(runtime, std::move(initialPayload));
             });
     }
     catch (...)
     {
         OutputDebugStringW(L"urPDF: the application stopped after an unhandled error.\n");
-        StopReceivingActivations(activatedToken);
+        StopReceivingActivations();
         runtime->Work().Stop();
         runtime->Work().Wait();
         return UnhandledErrorExitCode;
     }
-    StopReceivingActivations(activatedToken);
+    StopReceivingActivations();
     RelaunchUnhandledActivations();
     runtime->Work().Stop();
     runtime->Work().Wait();
