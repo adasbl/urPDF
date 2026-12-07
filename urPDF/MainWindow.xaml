@@ -908,7 +908,7 @@
                                     <AdaptiveTrigger MinWindowWidth="640" MinWindowHeight="480"/>
                                 </VisualState.StateTriggers>
                                 <VisualState.Setters>
-                                    <Setter Target="SettingsCard.Margin" Value="48"/>
+                                    <Setter Target="SettingsCard.Margin" Value="64"/>
                                 </VisualState.Setters>
                             </VisualState>
                         </VisualStateGroup>
