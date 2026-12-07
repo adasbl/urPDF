@@ -885,28 +885,60 @@
             Visibility="Collapsed"
             Background="#80000000"
             Canvas.ZIndex="200">
-            <Border Width="800"
-                Height="600"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                Padding="24"
-                CornerRadius="12"
-                Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1">
+            <!-- WinUI activates adaptive states on the content of a control. -->
+            <UserControl HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
                 <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-                    <Frame x:Name="SettingsFrame"
-                         Grid.Row="0"/>
-                    <Button Grid.Row="1"
-                        Content="Close"
-                        HorizontalAlignment="Right"
-                        Click="CloseSettings_Click"/>
+                    <VisualStateManager.VisualStateGroups>
+                        <VisualStateGroup>
+                            <VisualState x:Name="SettingsMinimumSizeFits">
+                                <VisualState.StateTriggers>
+                                    <!-- Leave room for the 12 DIP margin on both sides. -->
+                                    <AdaptiveTrigger MinWindowWidth="384" MinWindowHeight="264"/>
+                                </VisualState.StateTriggers>
+                                <VisualState.Setters>
+                                    <Setter Target="SettingsCard.MinWidth" Value="360"/>
+                                    <Setter Target="SettingsCard.MinHeight" Value="240"/>
+                                    <Setter Target="SettingsCard.Padding" Value="24"/>
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                        <VisualStateGroup>
+                            <VisualState x:Name="SettingsWideMarginFits">
+                                <VisualState.StateTriggers>
+                                    <AdaptiveTrigger MinWindowWidth="640" MinWindowHeight="480"/>
+                                </VisualState.StateTriggers>
+                                <VisualState.Setters>
+                                    <Setter Target="SettingsCard.Margin" Value="48"/>
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateManager.VisualStateGroups>
+
+                    <Border x:Name="SettingsCard"
+                        HorizontalAlignment="Stretch"
+                        VerticalAlignment="Stretch"
+                        MaxWidth="1200"
+                        MaxHeight="900"
+                        Margin="12"
+                        Padding="12"
+                        CornerRadius="12"
+                        Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <Frame x:Name="SettingsFrame" Grid.Row="0"/>
+                            <Button Grid.Row="1"
+                                Content="Close"
+                                HorizontalAlignment="Right"
+                                Click="CloseSettings_Click"/>
+                        </Grid>
+                    </Border>
                 </Grid>
-            </Border>
+            </UserControl>
         </Grid>
 
         <Border x:Name="PrintStatus"
