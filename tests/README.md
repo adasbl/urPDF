@@ -45,6 +45,11 @@ relative-path detection (`Startup/ActivationArguments`), including unpackaged
 and packaged command lines, Unicode paths, UNC paths, normalization, and
 rejection of relative paths or missing arguments.
 
+`ActivationChannelTests.cpp` checks the single-instance Named Pipe activation
+channel (`Startup/ActivationChannel`): wire payload serialization and bounds
+validation, per-scope pipe naming, primary ownership exclusion, repeated
+sequential and concurrent client forwarding, and clean server restart.
+
 The separate `urPDF.RuntimeTests` project loads the same MuPDF installation as
 the application. It checks shared resources and locks, runtime lifetime, and
 concurrent context cloning, transferring prepared contexts to workers, and
