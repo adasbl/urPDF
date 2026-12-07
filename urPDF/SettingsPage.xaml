@@ -9,18 +9,42 @@
     
     Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
 
-    <Grid Margin="24">
+    <Grid x:Name="SettingsContent">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="SettingsPageRegularSpacing">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="384" MinWindowHeight="264"/>
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="SettingsContent.Margin" Value="24"/>
+                        <Setter Target="SettingsHeader.Margin" Value="0,0,0,24"/>
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+            <VisualStateGroup>
+                <VisualState x:Name="SettingsPageFitsHorizontally">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="560"/>
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="SettingsScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="16" Margin="0,0,0,24">
+        <StackPanel x:Name="SettingsHeader" Grid.Row="0" Orientation="Horizontal" Spacing="16" Margin="0,0,0,8">
             <Button x:Name="BackButton" Click="BackButton_Click" Style="{StaticResource NavigationBackButtonNormalStyle}"/>
             <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" VerticalAlignment="Center"/>
         </StackPanel>
 
-        <ScrollViewer Grid.Row="1">
+        <ScrollViewer x:Name="SettingsScrollViewer" Grid.Row="1" HorizontalScrollBarVisibility="Auto">
             <StackPanel Spacing="24" MaxWidth="800" HorizontalAlignment="Left">
 
                 <StackPanel Spacing="12">
