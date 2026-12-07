@@ -87,6 +87,16 @@ try {
     Start-Main @(Quote $pdfC)
     Record 'On: no existing window creates one with the file' (Wait-Until { (Get-AllTabNames) -contains 'Gamma.pdf' }) ((Get-AllTabNames) -join ', ')
     $exited = Stop-Main
+
+    # Empty launch followed by repeated redirected file activations.
+    Start-Main @()
+    Wait-Until { (Get-AllTabNames) -contains 'New tab' } | Out-Null
+    $exit1 = Start-Secondary @(Quote $pdfA)
+    $ok1 = Wait-Until { (Get-AllTabNames) -contains 'Alpha.pdf' }
+    $exit2 = Start-Secondary @(Quote $pdfB)
+    $ok2 = Wait-Until { (Get-AllTabNames) -contains (Split-Path $pdfB -Leaf) }
+    Record 'On: empty launch handles repeated file activations' ($exit1 -eq 0 -and $exit2 -eq 0 -and $ok1 -and $ok2 -and (Get-AppWindows).Count -eq 1) "windows=$((Get-AppWindows).Count); tabs=$((Get-AllTabNames) -join ', ')"
+    $exited = Stop-Main
 }
 finally {
     if ($script:main -and !$script:main.HasExited) { $script:main.Kill() }

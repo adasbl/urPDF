@@ -15,7 +15,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cwctype>
+#include <filesystem>
 #include <string>
+#include <string_view>
 #include <utility>
 
 // Windows SDK / WinRT
@@ -35,6 +37,14 @@ namespace
 
 namespace winrt::urPDF::implementation
 {
+    bool IsPdfPath(std::wstring_view path)
+    {
+        std::wstring extension = std::filesystem::path{ path }.extension().wstring();
+        std::transform(extension.begin(), extension.end(), extension.begin(),
+            [](wchar_t character) { return static_cast<wchar_t>(std::towlower(character)); });
+        return extension == L".pdf";
+    }
+
     bool IsPdfFile(storage::StorageFile const& file)
     {
         std::wstring fileType{ file.FileType() };
@@ -170,37 +180,12 @@ namespace winrt::urPDF::implementation
     void DocumentOpenController::ProcessPendingOpens()
     {
         while (!IsClosed() && m_host.tabController && m_host.tabController->IsTabViewLoaded()
-            && !m_isOpeningDocument && !m_loadingSession && !m_isResolvingPendingOpen && !m_pendingOpens.empty())
+            && !m_isOpeningDocument && !m_loadingSession && !m_pendingOpens.empty())
         {
             auto request = std::move(m_pendingOpens.front());
             m_pendingOpens.pop_front();
-            if (request.document.file)
-            {
-                OpenPdfFileAsync(std::move(request));
-            }
-            else if (m_host.beginResolvePathOpen)
-            {
-                m_isResolvingPendingOpen = true;
-                m_host.beginResolvePathOpen(std::move(request));
-            }
+            OpenPdfFileAsync(std::move(request));
         }
-    }
-
-    void DocumentOpenController::CompletePathResolution(PendingDocumentOpen request,
-        storage::StorageFile file, winrt::hstring errorMessage)
-    {
-        m_isResolvingPendingOpen = false;
-        if (IsClosed()) { return; }
-        if (!errorMessage.empty())
-        {
-            if (m_host.showOpenError) { m_host.showOpenError(std::move(errorMessage)); }
-        }
-        else
-        {
-            request.document.file = std::move(file);
-            m_pendingOpens.push_front(std::move(request));
-        }
-        ProcessPendingOpens();
     }
 
     void DocumentOpenController::SchedulePendingOpens()
@@ -245,7 +230,30 @@ namespace winrt::urPDF::implementation
 
     void DocumentOpenController::OpenPdfFileAsync(PendingDocumentOpen request)
     {
-        auto const& file = request.document.file;
+        winrt::hstring filePath;
+        winrt::hstring fileName;
+        bool validPdf = false;
+        if (auto const& file = request.document.file)
+        {
+            filePath = file.Path();
+            fileName = file.Name();
+            validPdf = IsPdfFile(file);
+        }
+        else
+        {
+            filePath = request.document.filePath;
+            const std::filesystem::path parsedPath{ std::wstring_view{ filePath } };
+            const std::wstring leaf = parsedPath.filename().wstring();
+            fileName = leaf.empty() ? filePath : winrt::hstring{ leaf };
+            validPdf = IsPdfPath(std::wstring_view{ filePath });
+        }
+
+        if (filePath.empty()) { return; }
+        if (!validPdf)
+        {
+            if (m_host.showOpenError) { m_host.showOpenError(L"Please select a PDF document."); }
+            return;
+        }
         if (!TryBeginDocumentOpen()) { return; }
         winrt::hstring errorMessage;
         try
@@ -262,13 +270,13 @@ namespace winrt::urPDF::implementation
                 return;
             }
             const auto openStartedAt = std::chrono::steady_clock::now();
-            auto session = std::make_shared<PdfDocumentSession>(m_host.runtime, winrt::to_string(file.Path()));
+            auto session = std::make_shared<PdfDocumentSession>(m_host.runtime, winrt::to_string(filePath));
             m_loadingSession = session;
             m_loadingTargetTab = std::move(request.targetTab);
             session->m_renderMetrics.openStartedAt = openStartedAt;
             session->m_documentId = m_host.allocateDocumentId ? m_host.allocateDocumentId() : 0;
-            session->m_fileName = file.Name();
-            session->m_openedFilePath = file.Path();
+            session->m_fileName = std::move(fileName);
+            session->m_openedFilePath = std::move(filePath);
             const auto generation = session->m_renderGeneration.fetch_add(1, std::memory_order_acq_rel) + 1;
             auto context = session->m_runtime->CloneContext();
             auto weakSession = std::weak_ptr<PdfDocumentSession>(session);

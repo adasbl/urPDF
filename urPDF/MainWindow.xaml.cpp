@@ -364,7 +364,6 @@ namespace winrt::urPDF::implementation
                 .allocateDocumentId = [] { return xaml::Application::Current().as<App>()->AllocateDocumentId(); },
                 .updateTitleBarPassthroughRegions = [this] { UpdateTitleBarPassthroughRegions(); },
                 .updateDocumentToolbar = [this] { UpdateDocumentToolbar(SelectedPdfDocument()); },
-                .beginResolvePathOpen = [this](PendingDocumentOpen request) { OpenPdfPathAsync(std::move(request)); },
                 .showOpenError = [this](winrt::hstring message) { ShowDocumentErrorAsync(std::move(message)); }
             });
 
@@ -935,28 +934,6 @@ namespace winrt::urPDF::implementation
         {
             co_await m_defaultViewerPromptController->OpenDefaultAppsSettingsAsync();
         }
-    }
-
-    winrt::fire_and_forget MainWindow::OpenPdfPathAsync(PendingDocumentOpen request)
-    {
-        auto strongThis = get_strong();
-        storage::StorageFile file{ nullptr };
-        winrt::hstring errorMessage;
-        try
-        {
-            file = co_await storage::StorageFile::GetFileFromPathAsync(request.document.filePath);
-            if (!IsPdfFile(file))
-            {
-                throw winrt::hresult_error(E_INVALIDARG, L"Please select a PDF document.");
-            }
-        }
-        catch (...)
-        {
-            errorMessage = CurrentDocumentErrorMessage();
-        }
-
-        if (m_isClosed || !m_documentOpenController) { co_return; }
-        m_documentOpenController->CompletePathResolution(std::move(request), std::move(file), std::move(errorMessage));
     }
 
     void MainWindow::OpenDocument(urpdf::WindowCreationOptions const& document,

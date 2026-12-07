@@ -161,6 +161,9 @@
     <ClCompile Include="Startup\ActivationArguments.cpp">
       <Filter>Startup</Filter>
     </ClCompile>
+    <ClCompile Include="Startup\ActivationChannel.cpp">
+      <Filter>Startup</Filter>
+    </ClCompile>
     <ClCompile Include="Startup\CommandLine.cpp">
       <Filter>Startup</Filter>
     </ClCompile>
@@ -311,6 +314,9 @@
       <Filter>Rendering</Filter>
     </ClInclude>
     <ClInclude Include="Startup\ActivationArguments.h">
+      <Filter>Startup</Filter>
+    </ClInclude>
+    <ClInclude Include="Startup\ActivationChannel.h">
       <Filter>Startup</Filter>
     </ClInclude>
     <ClInclude Include="Startup\CommandLine.h">
