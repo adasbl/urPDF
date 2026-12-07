@@ -165,7 +165,6 @@ namespace winrt::urPDF::implementation
         void PropertyChanged(winrt::event_token const& token) noexcept;
 
     private:
-        winrt::fire_and_forget OpenPdfPathAsync(PendingDocumentOpen request);
         winrt::fire_and_forget ShowDocumentErrorAsync(winrt::hstring message, winrt::hstring title = L"Couldn't open document");
         winrt::fire_and_forget CompleteDeferredPresentation();
 

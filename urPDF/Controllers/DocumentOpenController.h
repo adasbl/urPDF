@@ -44,6 +44,7 @@ namespace winrt::urPDF::implementation
     };
 
     bool IsPdfFile(storage::StorageFile const& file);
+    bool IsPdfPath(std::wstring_view path);
     winrt::hstring CurrentDocumentErrorMessage(winrt::hstring fallback = L"The document could not be opened.");
 
     class DocumentViewportController;
@@ -68,7 +69,6 @@ namespace winrt::urPDF::implementation
             std::function<std::uint64_t()> allocateDocumentId;
             std::function<void()> updateTitleBarPassthroughRegions;
             std::function<void()> updateDocumentToolbar;
-            std::function<void(PendingDocumentOpen)> beginResolvePathOpen;
             std::function<void(winrt::hstring)> showOpenError;
         };
 
@@ -90,7 +90,6 @@ namespace winrt::urPDF::implementation
             std::optional<winrt::weak_ref<controls::TabViewItem>> targetTab = std::nullopt);
         void ProcessPendingOpens();
         void SchedulePendingOpens();
-        void CompletePathResolution(PendingDocumentOpen request, storage::StorageFile file, winrt::hstring errorMessage);
 
         foundation::IAsyncOperation<storage::StorageFile> PickPdfFileAsync();
 
@@ -113,7 +112,6 @@ namespace winrt::urPDF::implementation
         std::shared_ptr<PdfDocumentSession> m_loadingSession;
         std::optional<winrt::weak_ref<controls::TabViewItem>> m_loadingTargetTab;
         std::deque<PendingDocumentOpen> m_pendingOpens;
-        bool m_isResolvingPendingOpen{ false };
         bool m_pendingOpensQueued{ false };
         struct DocumentError
         {
