@@ -122,6 +122,9 @@
     <ClCompile Include="Settings\DefaultPdfViewer.cpp">
       <Filter>Settings</Filter>
     </ClCompile>
+    <ClCompile Include="Settings\SettingsNavigation.cpp">
+      <Filter>Settings</Filter>
+    </ClCompile>
     <ClCompile Include="Settings\SettingsStore.cpp">
       <Filter>Settings</Filter>
     </ClCompile>
@@ -266,6 +269,9 @@
       <Filter>Settings</Filter>
     </ClInclude>
     <ClInclude Include="Settings\DefaultPdfViewer.h">
+      <Filter>Settings</Filter>
+    </ClInclude>
+    <ClInclude Include="Settings\SettingsNavigation.h">
       <Filter>Settings</Filter>
     </ClInclude>
     <ClInclude Include="Settings\SettingsStore.h">

@@ -172,6 +172,7 @@
     <ClInclude Include="Startup\ActivationChannel.h" />
     <ClInclude Include="Settings\AppSettings.h" />
     <ClInclude Include="Settings\DefaultPdfViewer.h" />
+    <ClInclude Include="Settings\SettingsNavigation.h" />
     <ClInclude Include="Settings\WindowPlacement.h" />
     <ClInclude Include="Pdf\MuPdfDocument.h" />
     <ClInclude Include="Pdf\MuPdfRuntime.h" />
@@ -263,6 +264,9 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="Settings\DefaultPdfViewer.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="Settings\SettingsNavigation.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="Pdf\MuPdfDocument.cpp">
