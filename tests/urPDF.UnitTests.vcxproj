@@ -63,6 +63,7 @@
     <ClCompile Include="ActivationChannelTests.cpp" />
     <ClCompile Include="AppSettingsTests.cpp" />
     <ClCompile Include="DefaultPdfViewerTests.cpp" />
+    <ClCompile Include="SettingsNavigationTests.cpp" />
     <ClCompile Include="WindowPlacementTests.cpp" />
     <ClCompile Include="DocumentViewStateTests.cpp" />
     <ClCompile Include="PageLayoutGeometryTests.cpp" />
@@ -91,6 +92,7 @@
     <ClCompile Include="BackgroundWorkTests.cpp" />
     <ClCompile Include="..\urPDF\Settings\AppSettings.cpp" />
     <ClCompile Include="..\urPDF\Settings\DefaultPdfViewer.cpp" />
+    <ClCompile Include="..\urPDF\Settings\SettingsNavigation.cpp" />
     <ClCompile Include="..\urPDF\Startup\ActivationArguments.cpp" />
     <ClCompile Include="..\urPDF\Startup\ActivationChannel.cpp" />
     <ClCompile Include="..\urPDF\Core\DocumentViewState.cpp" />
@@ -107,6 +109,7 @@
     <ClInclude Include="..\urPDF\Core\BackgroundWork.h" />
     <ClInclude Include="..\urPDF\Settings\AppSettings.h" />
     <ClInclude Include="..\urPDF\Settings\DefaultPdfViewer.h" />
+    <ClInclude Include="..\urPDF\Settings\SettingsNavigation.h" />
     <ClInclude Include="..\urPDF\Settings\WindowPlacement.h" />
     <ClInclude Include="..\urPDF\Settings\SettingsStore.h" />
     <ClInclude Include="..\urPDF\Startup\ActivationArguments.h" />
