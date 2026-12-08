@@ -209,6 +209,10 @@
     <ClInclude Include="PdfPageLayout.h">
       <DependentUpon>PdfPageLayout.idl</DependentUpon>
     </ClInclude>
+    <ClInclude Include="SettingsCard.xaml.h">
+      <DependentUpon>SettingsCard.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </ClInclude>
     <ClInclude Include="SettingsPage.xaml.h">
       <DependentUpon>SettingsPage.xaml</DependentUpon>
       <SubType>Code</SubType>
@@ -242,7 +246,13 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Include="MainWindow.xaml" />
+    <Page Include="SettingsCard.xaml">
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="SettingsPage.xaml">
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Styles\SettingsStyles.xaml">
       <SubType>Designer</SubType>
     </Page>
     <Page Include="Styles\ViewerStyles.xaml">
@@ -327,6 +337,10 @@
       <DependentUpon>PdfPageLayout.idl</DependentUpon>
     </ClCompile>
     <ClCompile Include="$(GeneratedFilesDir)module.g.cpp" />
+    <ClCompile Include="SettingsCard.xaml.cpp">
+      <DependentUpon>SettingsCard.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </ClCompile>
     <ClCompile Include="SettingsPage.xaml.cpp">
       <DependentUpon>SettingsPage.xaml</DependentUpon>
       <SubType>Code</SubType>
@@ -369,6 +383,10 @@
       <SubType>Code</SubType>
     </Midl>
     <Midl Include="TextSelectionLayer.idl">
+      <SubType>Code</SubType>
+    </Midl>
+    <Midl Include="SettingsCard.idl">
+      <DependentUpon>SettingsCard.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Midl>
     <Midl Include="SettingsPage.idl">

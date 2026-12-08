@@ -1,0 +1,17 @@
+namespace urPDF
+{
+    [default_interface]
+    [contentproperty("ActionContent")]
+    runtimeclass SettingsCard : Microsoft.UI.Xaml.Controls.UserControl
+    {
+        SettingsCard();
+
+        String Header;
+        String Description;
+        String IconGlyph;
+        Boolean IsClickEnabled;
+        Object ActionContent;
+
+        event Microsoft.UI.Xaml.RoutedEventHandler Click;
+    }
+}

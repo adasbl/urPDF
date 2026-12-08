@@ -1,0 +1,82 @@
+<UserControl
+    x:Class="urPDF.SettingsCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    HorizontalAlignment="Stretch"
+    HorizontalContentAlignment="Stretch"
+    SizeChanged="SettingsCard_SizeChanged">
+
+    <Grid>
+        <Button
+            x:Name="CardRootButton"
+            Style="{StaticResource SettingsCardButtonStyle}"
+            Visibility="Collapsed"
+            Click="CardRootButton_Click"/>
+
+        <Border
+            x:Name="CardRootBorder"
+            Style="{StaticResource SettingsCardBorderStyle}">
+            <Grid x:Name="CardLayoutGrid" ColumnSpacing="16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <FontIcon
+                    x:Name="IconElement"
+                    Grid.Row="0"
+                    Grid.Column="0"
+                    Width="20"
+                    FontSize="20"
+                    VerticalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                    Visibility="Collapsed"/>
+
+                <StackPanel
+                    x:Name="TextPanel"
+                    Grid.Row="0"
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Spacing="2">
+                    <TextBlock
+                        x:Name="HeaderTextBlock"
+                        Style="{StaticResource BodyTextBlockStyle}"
+                        TextWrapping="Wrap"/>
+                    <TextBlock
+                        x:Name="DescriptionTextBlock"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="Wrap"
+                        Visibility="Collapsed"/>
+                </StackPanel>
+
+                <ContentPresenter
+                    x:Name="ActionContentPresenter"
+                    Grid.Row="0"
+                    Grid.Column="2"
+                    VerticalAlignment="Center"
+                    HorizontalAlignment="Right"
+                    Visibility="Collapsed"/>
+
+                <FontIcon
+                    x:Name="ChevronIcon"
+                    Grid.Row="0"
+                    Grid.Column="3"
+                    Glyph="&#xE76C;"
+                    FontSize="12"
+                    VerticalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Visibility="Collapsed"/>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

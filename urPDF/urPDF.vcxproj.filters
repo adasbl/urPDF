@@ -7,11 +7,17 @@
     <Page Include="MainWindow.xaml">
       <Filter>UI\Windows</Filter>
     </Page>
+    <Page Include="SettingsCard.xaml">
+      <Filter>UI\Controls</Filter>
+    </Page>
     <Page Include="SettingsPage.xaml">
       <Filter>UI\Pages</Filter>
     </Page>
     <Page Include="AboutPage.xaml">
       <Filter>UI\Pages</Filter>
+    </Page>
+    <Page Include="Styles\SettingsStyles.xaml">
+      <Filter>Styles</Filter>
     </Page>
     <Page Include="Styles\ViewerStyles.xaml">
       <Filter>Styles</Filter>
@@ -23,6 +29,9 @@
     </Midl>
     <Midl Include="AboutPage.idl">
       <Filter>UI\Pages</Filter>
+    </Midl>
+    <Midl Include="SettingsCard.idl">
+      <Filter>UI\Controls</Filter>
     </Midl>
     <Midl Include="SettingsPage.idl">
       <Filter>UI\Pages</Filter>
@@ -46,6 +55,9 @@
     </ClCompile>
     <ClCompile Include="AboutPage.xaml.cpp">
       <Filter>UI\Pages</Filter>
+    </ClCompile>
+    <ClCompile Include="SettingsCard.xaml.cpp">
+      <Filter>UI\Controls</Filter>
     </ClCompile>
     <ClCompile Include="SettingsPage.xaml.cpp">
       <Filter>UI\Pages</Filter>
@@ -180,6 +192,9 @@
     </ClInclude>
     <ClInclude Include="AboutPage.xaml.h">
       <Filter>UI\Pages</Filter>
+    </ClInclude>
+    <ClInclude Include="SettingsCard.xaml.h">
+      <Filter>UI\Controls</Filter>
     </ClInclude>
     <ClInclude Include="SettingsPage.xaml.h">
       <Filter>UI\Pages</Filter>
