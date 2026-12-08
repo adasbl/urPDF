@@ -172,6 +172,7 @@
     <ClInclude Include="Startup\ActivationChannel.h" />
     <ClInclude Include="Settings\AppSettings.h" />
     <ClInclude Include="Settings\DefaultPdfViewer.h" />
+    <ClInclude Include="Settings\SettingsHostContext.h" />
     <ClInclude Include="Settings\SettingsNavigation.h" />
     <ClInclude Include="Settings\WindowPlacement.h" />
     <ClInclude Include="Pdf\MuPdfDocument.h" />
@@ -209,12 +210,32 @@
     <ClInclude Include="PdfPageLayout.h">
       <DependentUpon>PdfPageLayout.idl</DependentUpon>
     </ClInclude>
+    <ClInclude Include="AppearanceSettingsPage.xaml.h">
+      <DependentUpon>AppearanceSettingsPage.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </ClInclude>
+    <ClInclude Include="DefaultPdfViewerSettingsPage.xaml.h">
+      <DependentUpon>DefaultPdfViewerSettingsPage.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </ClInclude>
+    <ClInclude Include="GeneralSettingsPage.xaml.h">
+      <DependentUpon>GeneralSettingsPage.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </ClInclude>
     <ClInclude Include="SettingsCard.xaml.h">
       <DependentUpon>SettingsCard.xaml</DependentUpon>
       <SubType>Code</SubType>
     </ClInclude>
+    <ClInclude Include="SettingsHomePage.xaml.h">
+      <DependentUpon>SettingsHomePage.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </ClInclude>
     <ClInclude Include="SettingsPage.xaml.h">
       <DependentUpon>SettingsPage.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </ClInclude>
+    <ClInclude Include="UpdatesSettingsPage.xaml.h">
+      <DependentUpon>UpdatesSettingsPage.xaml</DependentUpon>
       <SubType>Code</SubType>
     </ClInclude>
     <ClInclude Include="Startup\CommandLine.h" />
@@ -246,10 +267,25 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Include="MainWindow.xaml" />
+    <Page Include="AppearanceSettingsPage.xaml">
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="DefaultPdfViewerSettingsPage.xaml">
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="GeneralSettingsPage.xaml">
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="SettingsCard.xaml">
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="SettingsHomePage.xaml">
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="SettingsPage.xaml">
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="UpdatesSettingsPage.xaml">
       <SubType>Designer</SubType>
     </Page>
     <Page Include="Styles\SettingsStyles.xaml">
@@ -337,12 +373,32 @@
       <DependentUpon>PdfPageLayout.idl</DependentUpon>
     </ClCompile>
     <ClCompile Include="$(GeneratedFilesDir)module.g.cpp" />
+    <ClCompile Include="AppearanceSettingsPage.xaml.cpp">
+      <DependentUpon>AppearanceSettingsPage.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </ClCompile>
+    <ClCompile Include="DefaultPdfViewerSettingsPage.xaml.cpp">
+      <DependentUpon>DefaultPdfViewerSettingsPage.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </ClCompile>
+    <ClCompile Include="GeneralSettingsPage.xaml.cpp">
+      <DependentUpon>GeneralSettingsPage.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </ClCompile>
     <ClCompile Include="SettingsCard.xaml.cpp">
       <DependentUpon>SettingsCard.xaml</DependentUpon>
       <SubType>Code</SubType>
     </ClCompile>
+    <ClCompile Include="SettingsHomePage.xaml.cpp">
+      <DependentUpon>SettingsHomePage.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </ClCompile>
     <ClCompile Include="SettingsPage.xaml.cpp">
       <DependentUpon>SettingsPage.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </ClCompile>
+    <ClCompile Include="UpdatesSettingsPage.xaml.cpp">
+      <DependentUpon>UpdatesSettingsPage.xaml</DependentUpon>
       <SubType>Code</SubType>
     </ClCompile>
     <ClCompile Include="Startup\CommandLine.cpp" />
@@ -385,12 +441,32 @@
     <Midl Include="TextSelectionLayer.idl">
       <SubType>Code</SubType>
     </Midl>
+    <Midl Include="AppearanceSettingsPage.idl">
+      <DependentUpon>AppearanceSettingsPage.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Midl>
+    <Midl Include="DefaultPdfViewerSettingsPage.idl">
+      <DependentUpon>DefaultPdfViewerSettingsPage.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Midl>
+    <Midl Include="GeneralSettingsPage.idl">
+      <DependentUpon>GeneralSettingsPage.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Midl>
     <Midl Include="SettingsCard.idl">
       <DependentUpon>SettingsCard.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Midl>
+    <Midl Include="SettingsHomePage.idl">
+      <DependentUpon>SettingsHomePage.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Midl>
     <Midl Include="SettingsPage.idl">
       <DependentUpon>SettingsPage.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Midl>
+    <Midl Include="UpdatesSettingsPage.idl">
+      <DependentUpon>UpdatesSettingsPage.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Midl>
   </ItemGroup>

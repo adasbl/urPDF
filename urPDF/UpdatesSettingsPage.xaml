@@ -1,0 +1,33 @@
+<Page
+    x:Class="urPDF.UpdatesSettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:urPDF"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Background="Transparent">
+
+    <ScrollViewer
+        VerticalScrollBarVisibility="Auto"
+        HorizontalScrollBarVisibility="Disabled"
+        HorizontalContentAlignment="Stretch">
+        <StackPanel
+            Spacing="4"
+            MaxWidth="1000"
+            HorizontalAlignment="Stretch"
+            Padding="0,0,0,12"
+            XYFocusKeyboardNavigation="Enabled">
+
+            <local:SettingsCard
+                Header="Check for updates"
+                Description="urPDF - Version 0.4.0"
+                IconGlyph="&#xE895;">
+                <Button
+                    Content="Check for updates"
+                    Style="{StaticResource AccentButtonStyle}"/>
+            </local:SettingsCard>
+
+        </StackPanel>
+    </ScrollViewer>
+</Page>
