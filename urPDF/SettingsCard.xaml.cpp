@@ -154,7 +154,7 @@ namespace winrt::urPDF::implementation
         {
             controls::Grid::SetRow(presenter, 0);
             controls::Grid::SetColumn(presenter, 2);
-            controls::Grid::SetColumnSpan(presenter, 1);
+            controls::Grid::SetColumnSpan(presenter, m_isClickEnabled ? 1 : 2);
             presenter.HorizontalAlignment(xaml::HorizontalAlignment::Right);
             presenter.Margin(xaml::Thickness{ 0, 0, 0, 0 });
         }

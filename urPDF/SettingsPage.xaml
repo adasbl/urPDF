@@ -10,6 +10,8 @@
 
     <Grid
         x:Name="SettingsContent"
+        MaxWidth="1000"
+        HorizontalAlignment="Stretch"
         KeyboardAcceleratorPlacementMode="Hidden"
         Loaded="SettingsContent_Loaded">
         <Grid.KeyboardAccelerators>
@@ -41,7 +43,6 @@
         <Grid
             x:Name="SettingsHeader"
             Grid.Row="0"
-            MaxWidth="1000"
             HorizontalAlignment="Stretch"
             Margin="0,0,0,8">
             <Grid.ColumnDefinitions>

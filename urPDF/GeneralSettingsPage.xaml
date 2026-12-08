@@ -14,7 +14,6 @@
         HorizontalContentAlignment="Stretch">
         <StackPanel
             Spacing="4"
-            MaxWidth="1000"
             HorizontalAlignment="Stretch"
             Padding="0,0,0,12"
             XYFocusKeyboardNavigation="Enabled">
