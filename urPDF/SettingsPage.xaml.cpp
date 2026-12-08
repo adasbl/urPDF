@@ -192,9 +192,7 @@ namespace winrt::urPDF::implementation
     {
         if (urpdf::SettingsBackActionFor(InnerSettingsFrame().CanGoBack()) == urpdf::SettingsBackAction::NavigateToHome)
         {
-            animation::SlideNavigationTransitionInfo transition;
-            transition.Effect(animation::SlideNavigationTransitionEffect::FromLeft);
-            InnerSettingsFrame().GoBack(transition);
+            InnerSettingsFrame().GoBack();
             return;
         }
 
