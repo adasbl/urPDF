@@ -3,11 +3,19 @@
 // Generated
 #include "SettingsPage.g.h"
 
+// Project
+#include "Settings/SettingsNavigation.h"
+
+// Standard C++
+#include <optional>
+
 // Windows SDK / WinRT
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Microsoft.UI.Xaml.h>
 #include <winrt/Microsoft.UI.Xaml.Controls.h>
+#include <winrt/Microsoft.UI.Xaml.Input.h>
+#include <winrt/Microsoft.UI.Xaml.Navigation.h>
 
 namespace winrt::urPDF::implementation
 {
@@ -19,19 +27,15 @@ namespace winrt::urPDF::implementation
     {
         SettingsPage();
 
-        bool m_isInitializing{ true };
-
-        void ThemeSelection_SelectionChanged(foundation::IInspectable const& sender, controls::SelectionChangedEventArgs const& /* e */);
-        void TransparencySelection_SelectionChanged(foundation::IInspectable const& sender, controls::SelectionChangedEventArgs const& /* e */);
-        void WindowStartupModeSelection_SelectionChanged(foundation::IInspectable const& sender, controls::SelectionChangedEventArgs const&);
-        void OpenFilesInExistingWindowToggle_Toggled(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& /* args */);
-        void UseWindowsAccentColorForTextSelectionToggle_Toggled(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& /* args */);
-        void AllowSelectingImagesToggle_Toggled(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& /* args */);
-        void AskToSetDefaultPdfViewerToggle_Toggled(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& /* args */);
-        winrt::fire_and_forget OpenDefaultAppsButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& /* args */);
         void RefreshDefaultPdfViewerStatus();
         void LoadSavedSettings();
+
         void BackButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
+        void BackAccelerator_Invoked(xaml::Input::KeyboardAccelerator const& sender, xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args);
+        void SettingsContent_Loaded(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
+        void SettingsContent_PointerPressed(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args);
+        void SettingsBreadcrumbBar_ItemClicked(controls::BreadcrumbBar const& sender, controls::BreadcrumbBarItemClickedEventArgs const& args);
+        void InnerSettingsFrame_Navigated(foundation::IInspectable const& sender, xaml::Navigation::NavigationEventArgs const& args);
 
         winrt::event_token ThemeChanged(foundation::EventHandler<winrt::hstring> const& handler);
         void ThemeChanged(winrt::event_token const& token) noexcept;
@@ -48,6 +52,13 @@ namespace winrt::urPDF::implementation
         void BackRequested(winrt::event_token const& token) noexcept;
 
     private:
+        void NavigateToCategory(urpdf::SettingsCategory category);
+        void NavigateBackOrClose();
+        void UpdateBreadcrumbBar();
+
+        foundation::IInspectable m_hostContext{ nullptr };
+        std::optional<urpdf::SettingsCategory> m_currentCategory;
+
         winrt::event<foundation::EventHandler<winrt::hstring>> m_themeChangedEvent;
         winrt::event<foundation::EventHandler<winrt::hstring>> m_backdropChangedEvent;
         winrt::event<foundation::EventHandler<bool>> m_textSelectionColorChangedEvent;

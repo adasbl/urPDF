@@ -9,152 +9,226 @@
 #endif
 
 // Project
-#include "Settings/AppSettings.h"
-#include "Settings/DefaultPdfViewer.h"
-
-// Standard C++
-#include <cstdint>
+#include "AppearanceSettingsPage.xaml.h"
+#include "DefaultPdfViewerSettingsPage.xaml.h"
+#include "GeneralSettingsPage.xaml.h"
+#include "SettingsHomePage.xaml.h"
+#include "UpdatesSettingsPage.xaml.h"
+#include "Settings/SettingsHostContext.h"
 
 // Windows SDK / WinRT
-#include <wil/resource.h>
-#include <winrt/base.h>
-#include <winrt/Windows.Foundation.h>
-#include <winrt/Microsoft.UI.Xaml.h>
-#include <winrt/Microsoft.UI.Xaml.Controls.h>
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.UI.Xaml.Interop.h>
+#include <winrt/Microsoft.UI.Input.h>
+#include <winrt/Microsoft.UI.Xaml.Media.Animation.h>
 
 namespace xaml       = winrt::Microsoft::UI::Xaml;
 namespace controls   = xaml::Controls;
 namespace foundation = winrt::Windows::Foundation;
+namespace animation  = xaml::Media::Animation;
+namespace interop    = winrt::Windows::UI::Xaml::Interop;
 
 namespace winrt::urPDF::implementation
 {
+    namespace
+    {
+        interop::TypeName PageTypeForCategory(urpdf::SettingsCategory category)
+        {
+            switch (category)
+            {
+            case urpdf::SettingsCategory::Appearance:
+                return winrt::xaml_typename<winrt::urPDF::AppearanceSettingsPage>();
+            case urpdf::SettingsCategory::General:
+                return winrt::xaml_typename<winrt::urPDF::GeneralSettingsPage>();
+            case urpdf::SettingsCategory::DefaultPdfViewer:
+                return winrt::xaml_typename<winrt::urPDF::DefaultPdfViewerSettingsPage>();
+            case urpdf::SettingsCategory::Updates:
+                return winrt::xaml_typename<winrt::urPDF::UpdatesSettingsPage>();
+            default:
+                return winrt::xaml_typename<winrt::urPDF::SettingsHomePage>();
+            }
+        }
+
+        std::optional<urpdf::SettingsCategory> CategoryForPageType(interop::TypeName const& typeName)
+        {
+            if (typeName.Name == winrt::xaml_typename<winrt::urPDF::AppearanceSettingsPage>().Name)
+            {
+                return urpdf::SettingsCategory::Appearance;
+            }
+            if (typeName.Name == winrt::xaml_typename<winrt::urPDF::GeneralSettingsPage>().Name)
+            {
+                return urpdf::SettingsCategory::General;
+            }
+            if (typeName.Name == winrt::xaml_typename<winrt::urPDF::DefaultPdfViewerSettingsPage>().Name)
+            {
+                return urpdf::SettingsCategory::DefaultPdfViewer;
+            }
+            if (typeName.Name == winrt::xaml_typename<winrt::urPDF::UpdatesSettingsPage>().Name)
+            {
+                return urpdf::SettingsCategory::Updates;
+            }
+            return std::nullopt;
+        }
+    }
+
     SettingsPage::SettingsPage()
     {
         InitializeComponent();
-        LoadSavedSettings();
-        m_isInitializing = false;
+
+        urpdf::SettingsHostCallbacks callbacks;
+        callbacks.navigateToCategory = [weakThis = get_weak()](urpdf::SettingsCategory category)
+        {
+            if (auto self = weakThis.get())
+            {
+                self->NavigateToCategory(category);
+            }
+        };
+        callbacks.themeChanged = [weakThis = get_weak()](winrt::hstring const& themeTag)
+        {
+            if (auto self = weakThis.get())
+            {
+                self->m_themeChangedEvent(*self, themeTag);
+            }
+        };
+        callbacks.backdropChanged = [weakThis = get_weak()](winrt::hstring const& backdropTag)
+        {
+            if (auto self = weakThis.get())
+            {
+                self->m_backdropChangedEvent(*self, backdropTag);
+            }
+        };
+        callbacks.textSelectionColorChanged = [weakThis = get_weak()](bool enabled)
+        {
+            if (auto self = weakThis.get())
+            {
+                self->m_textSelectionColorChangedEvent(*self, enabled);
+            }
+        };
+        callbacks.imageSelectionChanged = [weakThis = get_weak()](bool enabled)
+        {
+            if (auto self = weakThis.get())
+            {
+                self->m_imageSelectionChangedEvent(*self, enabled);
+            }
+        };
+
+        m_hostContext = winrt::make<urpdf::SettingsHostContext>(std::move(callbacks));
+
+        AddHandler(
+            xaml::UIElement::PointerPressedEvent(),
+            winrt::box_value(xaml::Input::PointerEventHandler{ get_weak(), &SettingsPage::SettingsContent_PointerPressed }),
+            true);
+
+        InnerSettingsFrame().Navigate(
+            winrt::xaml_typename<winrt::urPDF::SettingsHomePage>(),
+            m_hostContext,
+            animation::SuppressNavigationTransitionInfo{});
     }
 
-    void SettingsPage::BackButton_Click(foundation::IInspectable const& /* sender */, xaml::RoutedEventArgs const& /* e */)
+    void SettingsPage::SettingsContent_Loaded(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
+        BackButton().Focus(xaml::FocusState::Programmatic);
+    }
+
+    void SettingsPage::BackButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        NavigateBackOrClose();
+    }
+
+    void SettingsPage::BackAccelerator_Invoked(
+        xaml::Input::KeyboardAccelerator const&,
+        xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args)
+    {
+        args.Handled(true);
+        NavigateBackOrClose();
+    }
+
+    void SettingsPage::SettingsContent_PointerPressed(
+        foundation::IInspectable const&,
+        xaml::Input::PointerRoutedEventArgs const& args)
+    {
+        if (args.GetCurrentPoint(*this).Properties().IsXButton1Pressed())
+        {
+            args.Handled(true);
+            NavigateBackOrClose();
+        }
+    }
+
+    void SettingsPage::SettingsBreadcrumbBar_ItemClicked(
+        controls::BreadcrumbBar const&,
+        controls::BreadcrumbBarItemClickedEventArgs const& args)
+    {
+        if (args.Index() >= 0 &&
+            urpdf::ShouldNavigateHomeOnBreadcrumbClick(static_cast<std::size_t>(args.Index()), m_currentCategory))
+        {
+            NavigateBackOrClose();
+        }
+    }
+
+    void SettingsPage::InnerSettingsFrame_Navigated(
+        foundation::IInspectable const&,
+        xaml::Navigation::NavigationEventArgs const& args)
+    {
+        m_currentCategory = CategoryForPageType(args.SourcePageType());
+        UpdateBreadcrumbBar();
+    }
+
+    void SettingsPage::NavigateToCategory(urpdf::SettingsCategory category)
+    {
+        if (m_currentCategory == category)
+        {
+            return;
+        }
+
+        InnerSettingsFrame().Navigate(
+            PageTypeForCategory(category),
+            m_hostContext,
+            animation::DrillInNavigationTransitionInfo{});
+    }
+
+    void SettingsPage::NavigateBackOrClose()
+    {
+        if (urpdf::SettingsBackActionFor(InnerSettingsFrame().CanGoBack()) == urpdf::SettingsBackAction::NavigateToHome)
+        {
+            InnerSettingsFrame().GoBack();
+            return;
+        }
+
         m_backRequestedEvent(*this, nullptr);
     }
 
-    void SettingsPage::OpenFilesInExistingWindowToggle_Toggled(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& /* args */)
+    void SettingsPage::UpdateBreadcrumbBar()
     {
-        if (m_isInitializing == true) { return; }
-
-        auto toggleSwitch = sender.as<controls::ToggleSwitch>();
-        urpdf::AppSettings::Instance().SetOpenFilesInExistingWindow(toggleSwitch.IsOn());
-    }
-
-    void SettingsPage::UseWindowsAccentColorForTextSelectionToggle_Toggled(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& /* args */)
-    {
-        if (m_isInitializing) { return; }
-
-        auto toggleSwitch = sender.as<controls::ToggleSwitch>();
-        const bool enabled = toggleSwitch.IsOn();
-        urpdf::AppSettings::Instance().SetUseWindowsAccentColorForTextSelection(enabled);
-        m_textSelectionColorChangedEvent(*this, enabled);
-    }
-
-    void SettingsPage::AllowSelectingImagesToggle_Toggled(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& /* args */)
-    {
-        if (m_isInitializing) { return; }
-
-        auto toggleSwitch = sender.as<controls::ToggleSwitch>();
-        const bool enabled = toggleSwitch.IsOn();
-        urpdf::AppSettings::Instance().SetAllowSelectingImages(enabled);
-        m_imageSelectionChangedEvent(*this, enabled);
-    }
-
-    void SettingsPage::AskToSetDefaultPdfViewerToggle_Toggled(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& /* args */)
-    {
-        if (m_isInitializing) { return; }
-
-        auto toggleSwitch = sender.as<controls::ToggleSwitch>();
-        urpdf::AppSettings::Instance().SetAskToSetAsDefaultPdfViewer(toggleSwitch.IsOn());
-    }
-
-    winrt::fire_and_forget SettingsPage::OpenDefaultAppsButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
-    {
-        auto strongThis = get_strong();
-        auto button = OpenDefaultAppsButton();
-        button.IsEnabled(false);
-        auto restoreButton = wil::scope_exit([button]
+        auto items = winrt::single_threaded_vector<foundation::IInspectable>();
+        for (auto const& entry : urpdf::SettingsBreadcrumbTrailFor(m_currentCategory))
         {
-            try { button.IsEnabled(true); }
-            catch (...) {}
-        });
-
-        const bool opened = co_await urpdf::OpenDefaultAppsSettingsAsync();
-        if (!opened)
-        {
-            DefaultPdfViewerStatusText().Text(L"Couldn't open Windows Settings. Open Settings > Apps > Default apps to set urPDF as your default PDF viewer.");
+            items.Append(winrt::box_value(winrt::hstring{ entry.title }));
         }
+        SettingsBreadcrumbBar().ItemsSource(items);
     }
 
     void SettingsPage::RefreshDefaultPdfViewerStatus()
     {
-        switch (urpdf::QueryDefaultPdfViewerStatus())
+        if (auto page = InnerSettingsFrame().Content().try_as<winrt::urPDF::DefaultPdfViewerSettingsPage>())
         {
-        case urpdf::DefaultPdfViewerStatus::Default:
-            DefaultPdfViewerStatusText().Text(L"urPDF is currently set as your default PDF viewer.");
-            break;
-        case urpdf::DefaultPdfViewerStatus::NotDefault:
-            DefaultPdfViewerStatusText().Text(L"urPDF is not currently set as your default PDF viewer.");
-            break;
-        case urpdf::DefaultPdfViewerStatus::Unknown:
-        default:
-            DefaultPdfViewerStatusText().Text(L"Manage which app opens .pdf files in Windows Settings.");
-            break;
+            winrt::get_self<DefaultPdfViewerSettingsPage>(page)->RefreshDefaultPdfViewerStatus();
         }
     }
 
-    void SettingsPage::ThemeSelection_SelectionChanged(foundation::IInspectable const& sender, controls::SelectionChangedEventArgs const& e)
+    void SettingsPage::LoadSavedSettings()
     {
-        if (m_isInitializing == true) { return; }
-
-        auto comboBox = sender.as<controls::ComboBox>();
-        if (auto selectedItem = comboBox.SelectedItem().try_as<controls::ComboBoxItem>())
+        auto content = InnerSettingsFrame().Content();
+        if (auto appearancePage = content.try_as<winrt::urPDF::AppearanceSettingsPage>())
         {
-            winrt::hstring themeTag = winrt::unbox_value<winrt::hstring>(selectedItem.Tag());
-            auto theme = urpdf::ParseAppTheme(themeTag);
-            if (!theme) { return; }
-
-            urpdf::AppSettings::Instance().SetTheme(*theme);
-            m_themeChangedEvent(*this, themeTag);
+            winrt::get_self<AppearanceSettingsPage>(appearancePage)->LoadSavedSettings();
         }
-    }
-
-    void SettingsPage::TransparencySelection_SelectionChanged(foundation::IInspectable const& sender, controls::SelectionChangedEventArgs const& e)
-    {
-        if (m_isInitializing == true) { return; }
-
-        auto comboBox = sender.as<controls::ComboBox>();
-        if (auto selectedItem = comboBox.SelectedItem().try_as<controls::ComboBoxItem>())
+        else if (auto generalPage = content.try_as<winrt::urPDF::GeneralSettingsPage>())
         {
-            winrt::hstring transparencyTag = winrt::unbox_value<winrt::hstring>(selectedItem.Tag());
-            auto backdrop = urpdf::ParseBackdrop(transparencyTag);
-            if (!backdrop) { return; }
-
-            urpdf::AppSettings::Instance().SetBackdrop(*backdrop);
-            m_backdropChangedEvent(*this, transparencyTag);
+            winrt::get_self<GeneralSettingsPage>(generalPage)->LoadSavedSettings();
         }
-    }
-
-    void SettingsPage::WindowStartupModeSelection_SelectionChanged(foundation::IInspectable const& sender, controls::SelectionChangedEventArgs const&)
-    {
-        if (m_isInitializing) { return; }
-
-        auto comboBox = sender.as<controls::ComboBox>();
-        if (auto selectedItem = comboBox.SelectedItem().try_as<controls::ComboBoxItem>())
+        else if (auto defaultViewerPage = content.try_as<winrt::urPDF::DefaultPdfViewerSettingsPage>())
         {
-            auto modeTag = winrt::unbox_value<winrt::hstring>(selectedItem.Tag());
-            auto mode = urpdf::ParseWindowStartupMode(modeTag);
-            if (!mode) { return; }
-
-            urpdf::AppSettings::Instance().SetWindowStartupMode(*mode);
+            winrt::get_self<DefaultPdfViewerSettingsPage>(defaultViewerPage)->LoadSavedSettings();
         }
     }
 
@@ -162,6 +236,7 @@ namespace winrt::urPDF::implementation
     {
         return m_themeChangedEvent.add(handler);
     }
+
     void SettingsPage::ThemeChanged(winrt::event_token const& token) noexcept
     {
         m_themeChangedEvent.remove(token);
@@ -205,26 +280,5 @@ namespace winrt::urPDF::implementation
     void SettingsPage::BackRequested(winrt::event_token const& token) noexcept
     {
         m_backRequestedEvent.remove(token);
-    }
-
-    void SettingsPage::LoadSavedSettings()
-    {
-        const bool wasInitializing = m_isInitializing;
-        m_isInitializing = true;
-        auto restoreInitializing = wil::scope_exit([this, wasInitializing]
-        {
-            m_isInitializing = wasInitializing;
-        });
-
-        auto settings = urpdf::AppSettings::Instance().Get();
-
-        ThemeComboBox().SelectedIndex(static_cast<int32_t>(settings.theme));
-        TransparencyComboBox().SelectedIndex(static_cast<int32_t>(settings.backdrop));
-        WindowStartupModeComboBox().SelectedIndex(static_cast<int32_t>(settings.windowStartupMode));
-        OpenFilesInExistingWindowToggle().IsOn(settings.openFilesInExistingWindow);
-        UseWindowsAccentColorForTextSelectionToggle().IsOn(settings.useWindowsAccentColorForTextSelection);
-        AllowSelectingImagesToggle().IsOn(settings.allowSelectingImages);
-        AskToSetDefaultPdfViewerToggle().IsOn(settings.askToSetAsDefaultPdfViewer);
-        RefreshDefaultPdfViewerStatus();
     }
 }

@@ -20,8 +20,8 @@ $script:VersionSources = @(
         Suffix       = ''
     }
     [pscustomobject]@{
-        RelativePath = 'urPDF/SettingsPage.xaml'
-        Pattern      = '(?<prefix><TextBlock\b[^>]*?\bText="urPDF - Version )(?<version>[0-9]+(?:\.[0-9]+){1,3})(?<suffix>")'
+        RelativePath = 'urPDF/UpdatesSettingsPage.xaml'
+        Pattern      = '(?s)(?<prefix><local:SettingsCard\b[^>]*?\bDescription="urPDF - Version )(?<version>[0-9]+(?:\.[0-9]+){1,3})(?<suffix>")'
         Suffix       = ''
     }
 )

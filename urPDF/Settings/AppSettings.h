@@ -14,7 +14,7 @@ namespace urpdf
 {
     inline constexpr int SettingsSchemaVersion = 1;
 
-    // Enumerator order matches the ComboBox items in SettingsPage.xaml.
+    // Enumerator order matches the ComboBox items in AppearanceSettingsPage.xaml and GeneralSettingsPage.xaml.
     enum class AppTheme { Default, Light, Dark };
     enum class Backdrop { None, Mica, MicaAlt };
     enum class WindowStartupMode { RememberLastState, Maximized, Normal };
