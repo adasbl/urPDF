@@ -180,17 +180,21 @@ namespace winrt::urPDF::implementation
             return;
         }
 
+        animation::SlideNavigationTransitionInfo transition;
+        transition.Effect(animation::SlideNavigationTransitionEffect::FromRight);
         InnerSettingsFrame().Navigate(
             PageTypeForCategory(category),
             m_hostContext,
-            animation::DrillInNavigationTransitionInfo{});
+            transition);
     }
 
     void SettingsPage::NavigateBackOrClose()
     {
         if (urpdf::SettingsBackActionFor(InnerSettingsFrame().CanGoBack()) == urpdf::SettingsBackAction::NavigateToHome)
         {
-            InnerSettingsFrame().GoBack();
+            animation::SlideNavigationTransitionInfo transition;
+            transition.Effect(animation::SlideNavigationTransitionEffect::FromLeft);
+            InnerSettingsFrame().GoBack(transition);
             return;
         }
 
