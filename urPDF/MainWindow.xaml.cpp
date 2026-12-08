@@ -588,15 +588,6 @@ namespace winrt::urPDF::implementation
         MainWindowUI().IsHitTestVisible(false);
     }
 
-    void MainWindow::CloseSettings_Click(
-        foundation::IInspectable const&,
-        xaml::RoutedEventArgs const&)
-    {
-        SettingsFrame().Content(nullptr);
-        SettingsOverlay().Visibility(xaml::Visibility::Collapsed);
-        MainWindowUI().IsHitTestVisible(true);
-    }
-
     void MainWindow::LoadSettings()
     {
         if (m_isClosed) { return; }

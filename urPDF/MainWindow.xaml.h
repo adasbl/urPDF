@@ -148,7 +148,6 @@ namespace winrt::urPDF::implementation
         void ExitMenuItem_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
         void PrintButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
         void CancelPrintButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
-        void CloseSettings_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&);
         void DefaultPdfViewerPromptDismiss_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
         winrt::fire_and_forget DefaultPdfViewerPromptOpenSettings_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
         winrt::fire_and_forget ZoomInButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
