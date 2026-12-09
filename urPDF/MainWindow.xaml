@@ -173,220 +173,250 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
-                    <Grid x:Name="MainToolbar" Grid.Row="0" Margin="10,8,10,8" ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
+                    <!-- WinUI activates adaptive states on the content of a control. -->
+                    <UserControl Grid.Row="0" HorizontalContentAlignment="Stretch">
+                        <Grid x:Name="MainToolbar" Margin="10,8,10,8" ColumnSpacing="8">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup>
+                                    <VisualState x:Name="ToolbarCompact">
+                                        <VisualState.StateTriggers>
+                                            <AdaptiveTrigger MinWindowWidth="0"/>
+                                        </VisualState.StateTriggers>
+                                        <VisualState.Setters>
+                                            <Setter Target="OpenFileButtonLabel.Visibility" Value="Collapsed"/>
+                                            <Setter Target="PrintButtonLabel.Visibility" Value="Collapsed"/>
+                                            <Setter Target="SettingsButtonLabel.Visibility" Value="Collapsed"/>
+                                            <Setter Target="AboutButtonLabel.Visibility" Value="Collapsed"/>
+                                            <Setter Target="PageNumberLabel.Visibility" Value="Collapsed"/>
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="ToolbarWide">
+                                        <VisualState.StateTriggers>
+                                            <AdaptiveTrigger MinWindowWidth="1085"/>
+                                        </VisualState.StateTriggers>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
 
-                        <StackPanel x:Name="ToolbarFileGroup" Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Spacing="4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
 
-                            <Button Click="OpenPdfFileAsync"
-                                    ToolTipService.ToolTip="Open document">
-                                <Button.Content>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon Glyph="&#xE8A5;"/>
-                                        <TextBlock Text="Open file" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button.Content>
-                            </Button>
+                            <StackPanel x:Name="ToolbarFileGroup" Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Spacing="4">
 
-                            <Button x:Name="PrintButton"
-                                    Click="PrintButton_Click"
-                                    IsEnabled="False"
-                                    ToolTipService.ToolTip="Print document (Ctrl+P)">
-                                <Button.Content>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon Glyph="&#xE749;"/>
-                                        <TextBlock Text="Print" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button.Content>
-                            </Button>
+                                <Button Click="OpenPdfFileAsync"
+                                        AutomationProperties.Name="Open file"
+                                        ToolTipService.ToolTip="Open document">
+                                    <Button.Content>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon Glyph="&#xE8A5;"/>
+                                            <TextBlock x:Name="OpenFileButtonLabel" Text="Open file" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button.Content>
+                                </Button>
 
-                            <Button Click="SettingsButton_Click"
-                                    ToolTipService.ToolTip="Open settings">
-                                <Button.Content>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon Glyph="&#xE713;"/>
-                                        <TextBlock Text="Settings"/>
-                                    </StackPanel>
-                                </Button.Content>
-                            </Button>
-
-                            <Button Click="AboutButton_Click"
-                                    ToolTipService.ToolTip="Go to about page">
-                                <Button.Content>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon Glyph="&#xE946;"/>
-                                        <TextBlock Text="About"/>
-                                    </StackPanel>
-                                </Button.Content>
-                            </Button>
-
-                        </StackPanel>
-
-                        <StackPanel x:Name="ToolbarNavigationGroup" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="Page: " VerticalAlignment="Center"/>
-                                <NumberBox x:Name="PageNumberBox"
-                                        Value="{x:Bind DisplayPageNumber, Mode=OneWay}"
+                                <Button x:Name="PrintButton"
+                                        Click="PrintButton_Click"
                                         IsEnabled="False"
-                                        Minimum="0"
-                                        Maximum="{x:Bind DisplayPageCount, Mode=OneWay}"
-                                        SpinButtonPlacementMode="Hidden"
-                                        ValueChanged="PageNumberBox_ValueChanged"
-                                        SmallChange="1"
-                                        Width="48"
-                                        MinWidth="0"
-                                        HorizontalContentAlignment="Center"
-                                        VerticalAlignment="Center">
-                                    <NumberBox.Resources>
-                                        <x:Double x:Key="TextControlThemeMinWidth">0</x:Double>
-                                    </NumberBox.Resources>
-                                </NumberBox>
-                                <TextBlock VerticalAlignment="Center" Width="48" IsTextSelectionEnabled="False">
-                                        <Run Text="of "/>
-                                        <Run Text="{x:Bind DisplayPageCount, Mode=OneWay}"/>
-                                </TextBlock>
+                                        AutomationProperties.Name="Print"
+                                        ToolTipService.ToolTip="Print document (Ctrl+P)">
+                                    <Button.Content>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon Glyph="&#xE749;"/>
+                                            <TextBlock x:Name="PrintButtonLabel" Text="Print" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button.Content>
+                                </Button>
+
+                                <Button Click="SettingsButton_Click"
+                                        AutomationProperties.Name="Settings"
+                                        ToolTipService.ToolTip="Open settings">
+                                    <Button.Content>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon Glyph="&#xE713;"/>
+                                            <TextBlock x:Name="SettingsButtonLabel" Text="Settings"/>
+                                        </StackPanel>
+                                    </Button.Content>
+                                </Button>
+
+                                <Button Click="AboutButton_Click"
+                                        AutomationProperties.Name="About"
+                                        ToolTipService.ToolTip="Go to about page">
+                                    <Button.Content>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon Glyph="&#xE946;"/>
+                                            <TextBlock x:Name="AboutButtonLabel" Text="About"/>
+                                        </StackPanel>
+                                    </Button.Content>
+                                </Button>
+
                             </StackPanel>
-                            <Button x:Name="PreviousPageButton"
-                                    Click="PreviousPageButton_Click"
-                                    IsEnabled="False"
-                                    ToolTipService.ToolTip="Previous page">
-                                <Button.Content>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon Glyph="&#xE760;"/>
-                                    </StackPanel>
-                                </Button.Content>
-                            </Button>
-                            <Button x:Name="NextPageButton"
-                                    Click="NextPageButton_Click"
-                                    IsEnabled="False"
-                                    ToolTipService.ToolTip="Next page">
-                                <Button.Content>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon Glyph="&#xE761;"/>
-                                    </StackPanel>
-                                </Button.Content>
-                            </Button>
-                        </StackPanel>
 
-                        <StackPanel x:Name="ToolbarViewGroup" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="4">
+                            <StackPanel x:Name="ToolbarNavigationGroup" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock x:Name="PageNumberLabel" Text="Page: " VerticalAlignment="Center"/>
+                                    <NumberBox x:Name="PageNumberBox"
+                                            AutomationProperties.Name="Page number"
+                                            Value="{x:Bind DisplayPageNumber, Mode=OneWay}"
+                                            IsEnabled="False"
+                                            Minimum="0"
+                                            Maximum="{x:Bind DisplayPageCount, Mode=OneWay}"
+                                            SpinButtonPlacementMode="Hidden"
+                                            ValueChanged="PageNumberBox_ValueChanged"
+                                            SmallChange="1"
+                                            Width="48"
+                                            MinWidth="0"
+                                            HorizontalContentAlignment="Center"
+                                            VerticalAlignment="Center">
+                                        <NumberBox.Resources>
+                                            <x:Double x:Key="TextControlThemeMinWidth">0</x:Double>
+                                        </NumberBox.Resources>
+                                    </NumberBox>
+                                    <TextBlock VerticalAlignment="Center" Width="48" IsTextSelectionEnabled="False">
+                                            <Run Text="of "/>
+                                            <Run Text="{x:Bind DisplayPageCount, Mode=OneWay}"/>
+                                    </TextBlock>
+                                </StackPanel>
+                                <Button x:Name="PreviousPageButton"
+                                        Click="PreviousPageButton_Click"
+                                        IsEnabled="False"
+                                        ToolTipService.ToolTip="Previous page">
+                                    <Button.Content>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon Glyph="&#xE760;"/>
+                                        </StackPanel>
+                                    </Button.Content>
+                                </Button>
+                                <Button x:Name="NextPageButton"
+                                        Click="NextPageButton_Click"
+                                        IsEnabled="False"
+                                        ToolTipService.ToolTip="Next page">
+                                    <Button.Content>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon Glyph="&#xE761;"/>
+                                        </StackPanel>
+                                    </Button.Content>
+                                </Button>
+                            </StackPanel>
 
-                            <Button x:Name="SearchButton"
-                                    Click="SearchButton_Click"
-                                    IsEnabled="False"
-                                    AutomationProperties.Name="Find in document"
-                                    ToolTipService.ToolTip="Find in document (Ctrl+F)">
-                                <Button.Content>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon Glyph="&#xE721;"/>
-                                    </StackPanel>
-                                </Button.Content>
-                            </Button>
+                            <StackPanel x:Name="ToolbarViewGroup" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="4">
 
-                            <Button x:Name="ZoomInButton"
-                                    Click="ZoomInButton_Click"
-                                    IsEnabled="False"
-                                    ToolTipService.ToolTip="Zoom in">
-                                <Button.Content>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon Glyph="&#xE8A3;"/>
-                                    </StackPanel>
-                                </Button.Content>
-                            </Button>
+                                <Button x:Name="SearchButton"
+                                        Click="SearchButton_Click"
+                                        IsEnabled="False"
+                                        AutomationProperties.Name="Find in document"
+                                        ToolTipService.ToolTip="Find in document (Ctrl+F)">
+                                    <Button.Content>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon Glyph="&#xE721;"/>
+                                        </StackPanel>
+                                    </Button.Content>
+                                </Button>
 
-                            <Button x:Name="ZoomOutButton"
-                                    Click="ZoomOutButton_Click"
-                                    IsEnabled="False"
-                                    ToolTipService.ToolTip="Zoom out">
-                                <Button.Content>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon Glyph="&#xE71F;"/>
-                                    </StackPanel>
-                                </Button.Content>
-                            </Button>
+                                <Button x:Name="ZoomInButton"
+                                        Click="ZoomInButton_Click"
+                                        IsEnabled="False"
+                                        ToolTipService.ToolTip="Zoom in">
+                                    <Button.Content>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon Glyph="&#xE8A3;"/>
+                                        </StackPanel>
+                                    </Button.Content>
+                                </Button>
 
-                            <Button x:Name="RotateButton"
-                                    Click="RotateButton_Click"
-                                    IsEnabled="False"
-                                    ToolTipService.ToolTip="Rotate pages">
-                                <Button.Content>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon Glyph="&#xE7AD;"/>
-                                    </StackPanel>
-                                </Button.Content>
-                            </Button>
+                                <Button x:Name="ZoomOutButton"
+                                        Click="ZoomOutButton_Click"
+                                        IsEnabled="False"
+                                        ToolTipService.ToolTip="Zoom out">
+                                    <Button.Content>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon Glyph="&#xE71F;"/>
+                                        </StackPanel>
+                                    </Button.Content>
+                                </Button>
 
-                            <SplitButton x:Name="FitPageSplitButton"
-                                         IsEnabled="False"
-                                         VerticalAlignment="Stretch"
-                                         Padding="{StaticResource ButtonPadding}"
-                                         Click="FitPageSplitButton_Click"
-                                         AutomationProperties.Name="Fit vertically"
-                                         ToolTipService.ToolTip="Fit vertically">
-                                <SplitButton.Content>
-                                    <Grid Width="20" Height="20">
-                                        <PathIcon x:Name="FitVerticallyIcon"
-                                                  Width="20"
-                                                  Height="20"
-                                                  HorizontalAlignment="Center"
-                                                  VerticalAlignment="Center"
-                                                  Data="F1 M 1.5,1 H 18.5 V 2.6 H 1.5 Z M 1.5,17.4 H 18.5 V 19 H 1.5 Z M 10,3.6 L 14.2,7.8 L 13.07,8.93 L 10.8,6.66 V 13.34 L 13.07,11.07 L 14.2,12.2 L 10,16.4 L 5.8,12.2 L 6.93,11.07 L 9.2,13.34 V 6.66 L 6.93,8.93 L 5.8,7.8 Z"/>
-                                        <PathIcon x:Name="FitHorizontallyIcon"
-                                                  Width="20"
-                                                  Height="20"
-                                                  HorizontalAlignment="Center"
-                                                  VerticalAlignment="Center"
-                                                  Visibility="Collapsed"
-                                                  Data="F1 M 1,1.5 V 18.5 H 2.6 V 1.5 Z M 17.4,1.5 V 18.5 H 19 V 1.5 Z M 3.6,10 L 7.8,14.2 L 8.93,13.07 L 6.66,10.8 H 13.34 L 11.07,13.07 L 12.2,14.2 L 16.4,10 L 12.2,5.8 L 11.07,6.93 L 13.34,9.2 H 6.66 L 8.93,6.93 L 7.8,5.8 Z"/>
-                                    </Grid>
-                                </SplitButton.Content>
-                                <SplitButton.Flyout>
-                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                        <MenuFlyoutItem x:Name="FitVerticallyMenuItem"
-                                                        Text="Fit vertically"
-                                                        Click="FitVerticallyMenuItem_Click">
-                                            <MenuFlyoutItem.Icon>
-                                                <PathIcon Data="F1 M 1.2,0.8 H 14.8 V 2.1 H 1.2 Z M 1.2,13.9 H 14.8 V 15.2 H 1.2 Z M 8,2.9 L 11.4,6.3 L 10.48,7.22 L 8.65,5.39 V 10.61 L 10.48,8.78 L 11.4,9.7 L 8,13.1 L 4.6,9.7 L 5.52,8.78 L 7.35,10.61 V 5.39 L 5.52,7.22 L 4.6,6.3 Z"/>
-                                            </MenuFlyoutItem.Icon>
-                                        </MenuFlyoutItem>
-                                        <MenuFlyoutItem x:Name="FitHorizontallyMenuItem"
-                                                        Text="Fit horizontally"
-                                                        Click="FitHorizontallyMenuItem_Click">
-                                            <MenuFlyoutItem.Icon>
-                                                <PathIcon Data="F1 M 0.8,1.2 V 14.8 H 2.1 V 1.2 Z M 13.9,1.2 V 14.8 H 15.2 V 1.2 Z M 2.9,8 L 6.3,11.4 L 7.22,10.48 L 5.39,8.65 H 10.61 L 8.78,10.48 L 9.7,11.4 L 13.1,8 L 9.7,4.6 L 8.78,5.52 L 10.61,7.35 H 5.39 L 7.22,5.52 L 6.3,4.6 Z"/>
-                                            </MenuFlyoutItem.Icon>
-                                        </MenuFlyoutItem>
-                                    </MenuFlyout>
-                                </SplitButton.Flyout>
-                            </SplitButton>
+                                <Button x:Name="RotateButton"
+                                        Click="RotateButton_Click"
+                                        IsEnabled="False"
+                                        ToolTipService.ToolTip="Rotate pages">
+                                    <Button.Content>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon Glyph="&#xE7AD;"/>
+                                        </StackPanel>
+                                    </Button.Content>
+                                </Button>
 
-                            <Button x:Name="FullscreenButton"
-                                    Click="FullscreenButton_Click"
-                                    IsEnabled="False"
-                                    AutomationProperties.Name="Fullscreen"
-                                    ToolTipService.ToolTip="Fullscreen (F11)">
-                                <Button.Content>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon Glyph="&#xE9A6;"/>
-                                    </StackPanel>
-                                </Button.Content>
-                            </Button>
+                                <SplitButton x:Name="FitPageSplitButton"
+                                             IsEnabled="False"
+                                             VerticalAlignment="Stretch"
+                                             Padding="{StaticResource ButtonPadding}"
+                                             Click="FitPageSplitButton_Click"
+                                             AutomationProperties.Name="Fit vertically"
+                                             ToolTipService.ToolTip="Fit vertically">
+                                    <SplitButton.Content>
+                                        <Grid Width="20" Height="20">
+                                            <PathIcon x:Name="FitVerticallyIcon"
+                                                      Width="20"
+                                                      Height="20"
+                                                      HorizontalAlignment="Center"
+                                                      VerticalAlignment="Center"
+                                                      Data="F1 M 1.5,1 H 18.5 V 2.6 H 1.5 Z M 1.5,17.4 H 18.5 V 19 H 1.5 Z M 10,3.6 L 14.2,7.8 L 13.07,8.93 L 10.8,6.66 V 13.34 L 13.07,11.07 L 14.2,12.2 L 10,16.4 L 5.8,12.2 L 6.93,11.07 L 9.2,13.34 V 6.66 L 6.93,8.93 L 5.8,7.8 Z"/>
+                                            <PathIcon x:Name="FitHorizontallyIcon"
+                                                      Width="20"
+                                                      Height="20"
+                                                      HorizontalAlignment="Center"
+                                                      VerticalAlignment="Center"
+                                                      Visibility="Collapsed"
+                                                      Data="F1 M 1,1.5 V 18.5 H 2.6 V 1.5 Z M 17.4,1.5 V 18.5 H 19 V 1.5 Z M 3.6,10 L 7.8,14.2 L 8.93,13.07 L 6.66,10.8 H 13.34 L 11.07,13.07 L 12.2,14.2 L 16.4,10 L 12.2,5.8 L 11.07,6.93 L 13.34,9.2 H 6.66 L 8.93,6.93 L 7.8,5.8 Z"/>
+                                        </Grid>
+                                    </SplitButton.Content>
+                                    <SplitButton.Flyout>
+                                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                            <MenuFlyoutItem x:Name="FitVerticallyMenuItem"
+                                                            Text="Fit vertically"
+                                                            Click="FitVerticallyMenuItem_Click">
+                                                <MenuFlyoutItem.Icon>
+                                                    <PathIcon Data="F1 M 1.2,0.8 H 14.8 V 2.1 H 1.2 Z M 1.2,13.9 H 14.8 V 15.2 H 1.2 Z M 8,2.9 L 11.4,6.3 L 10.48,7.22 L 8.65,5.39 V 10.61 L 10.48,8.78 L 11.4,9.7 L 8,13.1 L 4.6,9.7 L 5.52,8.78 L 7.35,10.61 V 5.39 L 5.52,7.22 L 4.6,6.3 Z"/>
+                                                </MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                            <MenuFlyoutItem x:Name="FitHorizontallyMenuItem"
+                                                            Text="Fit horizontally"
+                                                            Click="FitHorizontallyMenuItem_Click">
+                                                <MenuFlyoutItem.Icon>
+                                                    <PathIcon Data="F1 M 0.8,1.2 V 14.8 H 2.1 V 1.2 Z M 13.9,1.2 V 14.8 H 15.2 V 1.2 Z M 2.9,8 L 6.3,11.4 L 7.22,10.48 L 5.39,8.65 H 10.61 L 8.78,10.48 L 9.7,11.4 L 13.1,8 L 9.7,4.6 L 8.78,5.52 L 10.61,7.35 H 5.39 L 7.22,5.52 L 6.3,4.6 Z"/>
+                                                </MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                        </MenuFlyout>
+                                    </SplitButton.Flyout>
+                                </SplitButton>
 
-                            <Button x:Name="BookViewButton"
-                                    Click="BookViewButton_Click"
-                                    IsEnabled="False"
-                                    ToolTipService.ToolTip="Change to book view">
-                                <Button.Content>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon Glyph="&#xE89A;"/>
-                                    </StackPanel>
-                                </Button.Content>
-                            </Button>
-                        </StackPanel>
-                    </Grid>
+                                <Button x:Name="FullscreenButton"
+                                        Click="FullscreenButton_Click"
+                                        IsEnabled="False"
+                                        AutomationProperties.Name="Fullscreen"
+                                        ToolTipService.ToolTip="Fullscreen (F11)">
+                                    <Button.Content>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon Glyph="&#xE9A6;"/>
+                                        </StackPanel>
+                                    </Button.Content>
+                                </Button>
+
+                                <Button x:Name="BookViewButton"
+                                        Click="BookViewButton_Click"
+                                        IsEnabled="False"
+                                        ToolTipService.ToolTip="Change to book view">
+                                    <Button.Content>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon Glyph="&#xE89A;"/>
+                                        </StackPanel>
+                                    </Button.Content>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </UserControl>
 
                     <Grid x:Name="DocumentViewHost" Grid.Row="1">
                         <ScrollViewer
