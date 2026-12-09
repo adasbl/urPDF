@@ -3,9 +3,6 @@
 // Generated
 #include "GeneralSettingsPage.g.h"
 
-// Project
-#include "Settings/SettingsHostContext.h"
-
 // Windows SDK / WinRT
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
@@ -32,7 +29,6 @@ namespace winrt::urPDF::implementation
 
     private:
         bool m_isInitializing{ true };
-        winrt::com_ptr<urpdf::ISettingsHostContext> m_host;
     };
 }
 

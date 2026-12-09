@@ -27,6 +27,8 @@ namespace winrt::urPDF::implementation
     {
         SettingsPage();
 
+        static void NavigateToCategory(controls::Frame const& frame, urpdf::SettingsCategory category);
+
         void RefreshDefaultPdfViewerStatus();
         void LoadSavedSettings();
 
@@ -37,32 +39,15 @@ namespace winrt::urPDF::implementation
         void SettingsBreadcrumbBar_ItemClicked(controls::BreadcrumbBar const& sender, controls::BreadcrumbBarItemClickedEventArgs const& args);
         void InnerSettingsFrame_Navigated(foundation::IInspectable const& sender, xaml::Navigation::NavigationEventArgs const& args);
 
-        winrt::event_token ThemeChanged(foundation::EventHandler<winrt::hstring> const& handler);
-        void ThemeChanged(winrt::event_token const& token) noexcept;
-
-        winrt::event_token BackdropChanged(foundation::EventHandler<winrt::hstring> const& handler);
-        void BackdropChanged(winrt::event_token const& token) noexcept;
-
-        winrt::event_token TextSelectionColorChanged(foundation::EventHandler<bool> const& handler);
-        winrt::event_token ImageSelectionChanged(foundation::EventHandler<bool> const& handler);
-        void TextSelectionColorChanged(winrt::event_token const& token) noexcept;
-        void ImageSelectionChanged(winrt::event_token const& token) noexcept;
-
         winrt::event_token BackRequested(foundation::EventHandler<foundation::IInspectable> const& handler);
         void BackRequested(winrt::event_token const& token) noexcept;
 
     private:
-        void NavigateToCategory(urpdf::SettingsCategory category);
         void NavigateBackOrClose();
         void UpdateBreadcrumbBar();
 
-        foundation::IInspectable m_hostContext{ nullptr };
         std::optional<urpdf::SettingsCategory> m_currentCategory;
 
-        winrt::event<foundation::EventHandler<winrt::hstring>> m_themeChangedEvent;
-        winrt::event<foundation::EventHandler<winrt::hstring>> m_backdropChangedEvent;
-        winrt::event<foundation::EventHandler<bool>> m_textSelectionColorChangedEvent;
-        winrt::event<foundation::EventHandler<bool>> m_imageSelectionChangedEvent;
         winrt::event<foundation::EventHandler<foundation::IInspectable>> m_backRequestedEvent;
     };
 }

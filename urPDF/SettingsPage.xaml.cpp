@@ -14,7 +14,6 @@
 #include "GeneralSettingsPage.xaml.h"
 #include "SettingsHomePage.xaml.h"
 #include "UpdatesSettingsPage.xaml.h"
-#include "Settings/SettingsHostContext.h"
 
 // Windows SDK / WinRT
 #include <winrt/Windows.Foundation.Collections.h>
@@ -75,45 +74,6 @@ namespace winrt::urPDF::implementation
     {
         InitializeComponent();
 
-        urpdf::SettingsHostCallbacks callbacks;
-        callbacks.navigateToCategory = [weakThis = get_weak()](urpdf::SettingsCategory category)
-        {
-            if (auto self = weakThis.get())
-            {
-                self->NavigateToCategory(category);
-            }
-        };
-        callbacks.themeChanged = [weakThis = get_weak()](winrt::hstring const& themeTag)
-        {
-            if (auto self = weakThis.get())
-            {
-                self->m_themeChangedEvent(*self, themeTag);
-            }
-        };
-        callbacks.backdropChanged = [weakThis = get_weak()](winrt::hstring const& backdropTag)
-        {
-            if (auto self = weakThis.get())
-            {
-                self->m_backdropChangedEvent(*self, backdropTag);
-            }
-        };
-        callbacks.textSelectionColorChanged = [weakThis = get_weak()](bool enabled)
-        {
-            if (auto self = weakThis.get())
-            {
-                self->m_textSelectionColorChangedEvent(*self, enabled);
-            }
-        };
-        callbacks.imageSelectionChanged = [weakThis = get_weak()](bool enabled)
-        {
-            if (auto self = weakThis.get())
-            {
-                self->m_imageSelectionChangedEvent(*self, enabled);
-            }
-        };
-
-        m_hostContext = winrt::make<urpdf::SettingsHostContext>(std::move(callbacks));
-
         AddHandler(
             xaml::UIElement::PointerPressedEvent(),
             winrt::box_value(xaml::Input::PointerEventHandler{ get_weak(), &SettingsPage::SettingsContent_PointerPressed }),
@@ -121,8 +81,26 @@ namespace winrt::urPDF::implementation
 
         InnerSettingsFrame().Navigate(
             winrt::xaml_typename<winrt::urPDF::SettingsHomePage>(),
-            m_hostContext,
+            nullptr,
             animation::SuppressNavigationTransitionInfo{});
+    }
+
+    void SettingsPage::NavigateToCategory(controls::Frame const& frame, urpdf::SettingsCategory category)
+    {
+        if (!frame)
+        {
+            return;
+        }
+
+        const auto pageType = PageTypeForCategory(category);
+        if (frame.SourcePageType().Name == pageType.Name)
+        {
+            return;
+        }
+
+        animation::SlideNavigationTransitionInfo transition;
+        transition.Effect(animation::SlideNavigationTransitionEffect::FromRight);
+        frame.Navigate(pageType, nullptr, transition);
     }
 
     void SettingsPage::SettingsContent_Loaded(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
@@ -173,21 +151,6 @@ namespace winrt::urPDF::implementation
         UpdateBreadcrumbBar();
     }
 
-    void SettingsPage::NavigateToCategory(urpdf::SettingsCategory category)
-    {
-        if (m_currentCategory == category)
-        {
-            return;
-        }
-
-        animation::SlideNavigationTransitionInfo transition;
-        transition.Effect(animation::SlideNavigationTransitionEffect::FromRight);
-        InnerSettingsFrame().Navigate(
-            PageTypeForCategory(category),
-            m_hostContext,
-            transition);
-    }
-
     void SettingsPage::NavigateBackOrClose()
     {
         if (urpdf::SettingsBackActionFor(InnerSettingsFrame().CanGoBack()) == urpdf::SettingsBackAction::NavigateToHome)
@@ -232,46 +195,6 @@ namespace winrt::urPDF::implementation
         {
             winrt::get_self<DefaultPdfViewerSettingsPage>(defaultViewerPage)->LoadSavedSettings();
         }
-    }
-
-    winrt::event_token SettingsPage::ThemeChanged(foundation::EventHandler<winrt::hstring> const& handler)
-    {
-        return m_themeChangedEvent.add(handler);
-    }
-
-    void SettingsPage::ThemeChanged(winrt::event_token const& token) noexcept
-    {
-        m_themeChangedEvent.remove(token);
-    }
-
-    winrt::event_token SettingsPage::BackdropChanged(foundation::EventHandler<winrt::hstring> const& handler)
-    {
-        return m_backdropChangedEvent.add(handler);
-    }
-
-    void SettingsPage::BackdropChanged(winrt::event_token const& token) noexcept
-    {
-        m_backdropChangedEvent.remove(token);
-    }
-
-    winrt::event_token SettingsPage::TextSelectionColorChanged(foundation::EventHandler<bool> const& handler)
-    {
-        return m_textSelectionColorChangedEvent.add(handler);
-    }
-
-    void SettingsPage::TextSelectionColorChanged(winrt::event_token const& token) noexcept
-    {
-        m_textSelectionColorChangedEvent.remove(token);
-    }
-
-    winrt::event_token SettingsPage::ImageSelectionChanged(foundation::EventHandler<bool> const& handler)
-    {
-        return m_imageSelectionChangedEvent.add(handler);
-    }
-
-    void SettingsPage::ImageSelectionChanged(winrt::event_token const& token) noexcept
-    {
-        m_imageSelectionChangedEvent.remove(token);
     }
 
     winrt::event_token SettingsPage::BackRequested(foundation::EventHandler<foundation::IInspectable> const& handler)

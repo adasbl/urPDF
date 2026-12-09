@@ -10,9 +10,8 @@
 
 // Project
 #include "SettingsCard.xaml.h"
+#include "SettingsPage.xaml.h"
 #include "Settings/SettingsNavigation.h"
-
-namespace xaml = winrt::Microsoft::UI::Xaml;
 
 namespace winrt::urPDF::implementation
 {
@@ -20,14 +19,6 @@ namespace winrt::urPDF::implementation
     {
         InitializeComponent();
         PopulateCategories();
-    }
-
-    void SettingsHomePage::OnNavigatedTo(xaml::Navigation::NavigationEventArgs const& args)
-    {
-        if (auto host = args.Parameter().try_as<urpdf::ISettingsHostContext>())
-        {
-            m_host = host;
-        }
     }
 
     void SettingsHomePage::PopulateCategories()
@@ -46,9 +37,9 @@ namespace winrt::urPDF::implementation
             const auto category = info.category;
             card.Click([weakThis = get_weak(), category](auto const&, auto const&)
             {
-                if (auto self = weakThis.get(); self && self->m_host)
+                if (auto self = weakThis.get())
                 {
-                    self->m_host->NavigateToCategory(category);
+                    SettingsPage::NavigateToCategory(self->Frame(), category);
                 }
             });
 

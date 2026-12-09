@@ -346,9 +346,6 @@
     <ClInclude Include="Settings\DefaultPdfViewer.h">
       <Filter>Settings</Filter>
     </ClInclude>
-    <ClInclude Include="Settings\SettingsHostContext.h">
-      <Filter>Settings</Filter>
-    </ClInclude>
     <ClInclude Include="Settings\SettingsNavigation.h">
       <Filter>Settings</Filter>
     </ClInclude>

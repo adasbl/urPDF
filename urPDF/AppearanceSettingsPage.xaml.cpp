@@ -9,6 +9,7 @@
 #endif
 
 // Project
+#include "App.xaml.h"
 #include "Settings/AppSettings.h"
 
 // Standard C++
@@ -30,12 +31,8 @@ namespace winrt::urPDF::implementation
         m_isInitializing = false;
     }
 
-    void AppearanceSettingsPage::OnNavigatedTo(xaml::Navigation::NavigationEventArgs const& args)
+    void AppearanceSettingsPage::OnNavigatedTo(xaml::Navigation::NavigationEventArgs const&)
     {
-        if (auto host = args.Parameter().try_as<urpdf::ISettingsHostContext>())
-        {
-            m_host = host;
-        }
         LoadSavedSettings();
     }
 
@@ -66,10 +63,7 @@ namespace winrt::urPDF::implementation
             if (!theme) { return; }
 
             urpdf::AppSettings::Instance().SetTheme(*theme);
-            if (m_host)
-            {
-                m_host->NotifyThemeChanged(themeTag);
-            }
+            xaml::Application::Current().as<App>()->ApplySettingsToWindows();
         }
     }
 
@@ -85,10 +79,7 @@ namespace winrt::urPDF::implementation
             if (!backdrop) { return; }
 
             urpdf::AppSettings::Instance().SetBackdrop(*backdrop);
-            if (m_host)
-            {
-                m_host->NotifyBackdropChanged(transparencyTag);
-            }
+            xaml::Application::Current().as<App>()->ApplySettingsToWindows();
         }
     }
 
@@ -97,11 +88,7 @@ namespace winrt::urPDF::implementation
         if (m_isInitializing) { return; }
 
         auto toggleSwitch = sender.as<controls::ToggleSwitch>();
-        const bool enabled = toggleSwitch.IsOn();
-        urpdf::AppSettings::Instance().SetUseWindowsAccentColorForTextSelection(enabled);
-        if (m_host)
-        {
-            m_host->NotifyTextSelectionColorChanged(enabled);
-        }
+        urpdf::AppSettings::Instance().SetUseWindowsAccentColorForTextSelection(toggleSwitch.IsOn());
+        xaml::Application::Current().as<App>()->ApplySettingsToWindows();
     }
 }

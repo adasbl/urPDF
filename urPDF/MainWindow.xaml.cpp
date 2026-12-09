@@ -574,15 +574,6 @@ namespace winrt::urPDF::implementation
             }
         });
 
-        auto applySettings = [](auto const&, auto const&)
-        {
-            xaml::Application::Current().as<App>()->ApplySettingsToWindows();
-        };
-        settingsPage.ThemeChanged(applySettings);
-        settingsPage.BackdropChanged(applySettings);
-        settingsPage.TextSelectionColorChanged(applySettings);
-        settingsPage.ImageSelectionChanged(applySettings);
-
         SettingsFrame().Content(settingsPage);
         SettingsOverlay().Visibility(xaml::Visibility::Visible);
         MainWindowUI().IsHitTestVisible(false);
