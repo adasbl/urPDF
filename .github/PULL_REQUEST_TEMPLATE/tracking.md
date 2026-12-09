@@ -1,3 +1,5 @@
+<!-- Title convention: `Feat/<issue>: <short lowercase summary>` (or `Fix/`, `Refactor/`, `Chore/`, `CI/`; omit `/<issue>` if there is no issue). -->
+
 ## Summary
 
 <!-- 1–2 sentences describing what the combined feature delivers at a high level. -->
@@ -11,8 +13,13 @@ Format: - **Area or feature** (#PR, #issue): brief summary of what it adds. -->
 
 ## Testing
 
-<!-- Summarize end-to-end verification, builds, automated test suites with pass counts
-(e.g., `urPDF.UnitTests`, `urPDF.RuntimeTests`), CI status, and any checks still pending. -->
+<!-- One short sentence per bullet; omit detailed checklists or extra parenthetical notes.
+Use `code` for build configs, test suites, and scripts. Example:
+- Unpackaged `Debug|x64` build succeeded.
+- `urPDF.UnitTests`: X/X passed (`Debug|x64`).
+- `urPDF.RuntimeTests`: X/X passed (`Debug|x64`).
+- Manual end-to-end UI verification passed.
+- CI checks on this PR. -->
 
 -
 
