@@ -9,6 +9,7 @@
 #endif
 
 // Project
+#include "App.xaml.h"
 #include "Settings/AppSettings.h"
 #include "Settings/DefaultPdfViewer.h"
 
@@ -69,6 +70,7 @@ namespace winrt::urPDF::implementation
 
         auto toggleSwitch = sender.as<controls::ToggleSwitch>();
         urpdf::AppSettings::Instance().SetAskToSetAsDefaultPdfViewer(toggleSwitch.IsOn());
+        xaml::Application::Current().as<App>()->ApplySettingsToWindows();
     }
 
     winrt::fire_and_forget DefaultPdfViewerSettingsPage::OpenDefaultAppsButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)

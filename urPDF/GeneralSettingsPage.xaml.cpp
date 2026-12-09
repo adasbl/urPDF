@@ -62,6 +62,7 @@ namespace winrt::urPDF::implementation
             if (!mode) { return; }
 
             urpdf::AppSettings::Instance().SetWindowStartupMode(*mode);
+            xaml::Application::Current().as<App>()->ApplySettingsToWindows();
         }
     }
 
@@ -71,6 +72,7 @@ namespace winrt::urPDF::implementation
 
         auto toggleSwitch = sender.as<controls::ToggleSwitch>();
         urpdf::AppSettings::Instance().SetOpenFilesInExistingWindow(toggleSwitch.IsOn());
+        xaml::Application::Current().as<App>()->ApplySettingsToWindows();
     }
 
     void GeneralSettingsPage::AllowSelectingImagesToggle_Toggled(foundation::IInspectable const& sender, xaml::RoutedEventArgs const&)
