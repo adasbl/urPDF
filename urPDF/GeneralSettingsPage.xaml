@@ -1,0 +1,66 @@
+<Page
+    x:Class="urPDF.GeneralSettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:urPDF"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Background="Transparent">
+
+    <ScrollViewer
+        VerticalScrollBarVisibility="Auto"
+        HorizontalScrollBarVisibility="Disabled"
+        HorizontalContentAlignment="Stretch">
+        <StackPanel
+            Spacing="4"
+            HorizontalAlignment="Stretch"
+            Padding="0,0,0,12"
+            XYFocusKeyboardNavigation="Enabled">
+
+            <TextBlock
+                Text="Window &amp; files"
+                Style="{StaticResource SettingsSectionHeaderStyle}"
+                Margin="0,0,0,4"/>
+
+            <local:SettingsCard
+                Header="Window state at startup"
+                Description="Choose how urPDF opens when launched"
+                IconGlyph="&#xE740;">
+                <ComboBox
+                    x:Name="WindowStartupModeComboBox"
+                    Width="220"
+                    SelectionChanged="WindowStartupModeSelection_SelectionChanged">
+                    <ComboBoxItem Content="Remember last state" Tag="RememberLastState"/>
+                    <ComboBoxItem Content="Always maximized" Tag="Maximized"/>
+                    <ComboBoxItem Content="Always in a normal window" Tag="Normal"/>
+                </ComboBox>
+            </local:SettingsCard>
+
+            <local:SettingsCard
+                Header="Open files from File Explorer in an existing window"
+                Description="Reuse an open urPDF window instead of opening a new one"
+                IconGlyph="&#xE8A7;">
+                <ToggleSwitch
+                    x:Name="OpenFilesInExistingWindowToggle"
+                    Style="{StaticResource SettingsCardToggleSwitchStyle}"
+                    Toggled="OpenFilesInExistingWindowToggle_Toggled"/>
+            </local:SettingsCard>
+
+            <TextBlock
+                Text="Document interaction"
+                Style="{StaticResource SettingsSectionHeaderStyle}"/>
+
+            <local:SettingsCard
+                Header="Allow selecting images"
+                Description="Select, copy, and save embedded images on PDF pages"
+                IconGlyph="&#xE91B;">
+                <ToggleSwitch
+                    x:Name="AllowSelectingImagesToggle"
+                    Style="{StaticResource SettingsCardToggleSwitchStyle}"
+                    Toggled="AllowSelectingImagesToggle_Toggled"/>
+            </local:SettingsCard>
+
+        </StackPanel>
+    </ScrollViewer>
+</Page>

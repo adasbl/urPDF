@@ -7,11 +7,32 @@
     <Page Include="MainWindow.xaml">
       <Filter>UI\Windows</Filter>
     </Page>
+    <Page Include="SettingsCard.xaml">
+      <Filter>UI\Controls</Filter>
+    </Page>
     <Page Include="SettingsPage.xaml">
+      <Filter>UI\Pages</Filter>
+    </Page>
+    <Page Include="SettingsHomePage.xaml">
+      <Filter>UI\Pages</Filter>
+    </Page>
+    <Page Include="AppearanceSettingsPage.xaml">
+      <Filter>UI\Pages</Filter>
+    </Page>
+    <Page Include="GeneralSettingsPage.xaml">
+      <Filter>UI\Pages</Filter>
+    </Page>
+    <Page Include="DefaultPdfViewerSettingsPage.xaml">
+      <Filter>UI\Pages</Filter>
+    </Page>
+    <Page Include="UpdatesSettingsPage.xaml">
       <Filter>UI\Pages</Filter>
     </Page>
     <Page Include="AboutPage.xaml">
       <Filter>UI\Pages</Filter>
+    </Page>
+    <Page Include="Styles\SettingsStyles.xaml">
+      <Filter>Styles</Filter>
     </Page>
     <Page Include="Styles\ViewerStyles.xaml">
       <Filter>Styles</Filter>
@@ -24,7 +45,25 @@
     <Midl Include="AboutPage.idl">
       <Filter>UI\Pages</Filter>
     </Midl>
+    <Midl Include="SettingsCard.idl">
+      <Filter>UI\Controls</Filter>
+    </Midl>
     <Midl Include="SettingsPage.idl">
+      <Filter>UI\Pages</Filter>
+    </Midl>
+    <Midl Include="SettingsHomePage.idl">
+      <Filter>UI\Pages</Filter>
+    </Midl>
+    <Midl Include="AppearanceSettingsPage.idl">
+      <Filter>UI\Pages</Filter>
+    </Midl>
+    <Midl Include="GeneralSettingsPage.idl">
+      <Filter>UI\Pages</Filter>
+    </Midl>
+    <Midl Include="DefaultPdfViewerSettingsPage.idl">
+      <Filter>UI\Pages</Filter>
+    </Midl>
+    <Midl Include="UpdatesSettingsPage.idl">
       <Filter>UI\Pages</Filter>
     </Midl>
     <Midl Include="PdfPageLayout.idl">
@@ -47,7 +86,25 @@
     <ClCompile Include="AboutPage.xaml.cpp">
       <Filter>UI\Pages</Filter>
     </ClCompile>
+    <ClCompile Include="SettingsCard.xaml.cpp">
+      <Filter>UI\Controls</Filter>
+    </ClCompile>
     <ClCompile Include="SettingsPage.xaml.cpp">
+      <Filter>UI\Pages</Filter>
+    </ClCompile>
+    <ClCompile Include="SettingsHomePage.xaml.cpp">
+      <Filter>UI\Pages</Filter>
+    </ClCompile>
+    <ClCompile Include="AppearanceSettingsPage.xaml.cpp">
+      <Filter>UI\Pages</Filter>
+    </ClCompile>
+    <ClCompile Include="GeneralSettingsPage.xaml.cpp">
+      <Filter>UI\Pages</Filter>
+    </ClCompile>
+    <ClCompile Include="DefaultPdfViewerSettingsPage.xaml.cpp">
+      <Filter>UI\Pages</Filter>
+    </ClCompile>
+    <ClCompile Include="UpdatesSettingsPage.xaml.cpp">
       <Filter>UI\Pages</Filter>
     </ClCompile>
     <ClCompile Include="PdfPageLayout.cpp">
@@ -122,6 +179,9 @@
     <ClCompile Include="Settings\DefaultPdfViewer.cpp">
       <Filter>Settings</Filter>
     </ClCompile>
+    <ClCompile Include="Settings\SettingsNavigation.cpp">
+      <Filter>Settings</Filter>
+    </ClCompile>
     <ClCompile Include="Settings\SettingsStore.cpp">
       <Filter>Settings</Filter>
     </ClCompile>
@@ -178,7 +238,25 @@
     <ClInclude Include="AboutPage.xaml.h">
       <Filter>UI\Pages</Filter>
     </ClInclude>
+    <ClInclude Include="SettingsCard.xaml.h">
+      <Filter>UI\Controls</Filter>
+    </ClInclude>
     <ClInclude Include="SettingsPage.xaml.h">
+      <Filter>UI\Pages</Filter>
+    </ClInclude>
+    <ClInclude Include="SettingsHomePage.xaml.h">
+      <Filter>UI\Pages</Filter>
+    </ClInclude>
+    <ClInclude Include="AppearanceSettingsPage.xaml.h">
+      <Filter>UI\Pages</Filter>
+    </ClInclude>
+    <ClInclude Include="GeneralSettingsPage.xaml.h">
+      <Filter>UI\Pages</Filter>
+    </ClInclude>
+    <ClInclude Include="DefaultPdfViewerSettingsPage.xaml.h">
+      <Filter>UI\Pages</Filter>
+    </ClInclude>
+    <ClInclude Include="UpdatesSettingsPage.xaml.h">
       <Filter>UI\Pages</Filter>
     </ClInclude>
     <ClInclude Include="PdfPageLayout.h">
@@ -266,6 +344,9 @@
       <Filter>Settings</Filter>
     </ClInclude>
     <ClInclude Include="Settings\DefaultPdfViewer.h">
+      <Filter>Settings</Filter>
+    </ClInclude>
+    <ClInclude Include="Settings\SettingsNavigation.h">
       <Filter>Settings</Filter>
     </ClInclude>
     <ClInclude Include="Settings\SettingsStore.h">

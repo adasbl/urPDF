@@ -6,10 +6,21 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
-    
     Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
 
-    <Grid x:Name="SettingsContent">
+    <Grid
+        x:Name="SettingsContent"
+        MaxWidth="1000"
+        HorizontalAlignment="Stretch"
+        KeyboardAcceleratorPlacementMode="Hidden"
+        Loaded="SettingsContent_Loaded">
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator
+                Key="Left"
+                Modifiers="Menu"
+                Invoked="BackAccelerator_Invoked"/>
+        </Grid.KeyboardAccelerators>
+
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup>
                 <VisualState x:Name="SettingsPageRegularSpacing">
@@ -22,16 +33,6 @@
                     </VisualState.Setters>
                 </VisualState>
             </VisualStateGroup>
-            <VisualStateGroup>
-                <VisualState x:Name="SettingsPageFitsHorizontally">
-                    <VisualState.StateTriggers>
-                        <AdaptiveTrigger MinWindowWidth="560"/>
-                    </VisualState.StateTriggers>
-                    <VisualState.Setters>
-                        <Setter Target="SettingsScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
-                    </VisualState.Setters>
-                </VisualState>
-            </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
 
         <Grid.RowDefinitions>
@@ -39,105 +40,56 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <StackPanel x:Name="SettingsHeader" Grid.Row="0" Orientation="Horizontal" Spacing="16" Margin="0,0,0,8">
-            <Button x:Name="BackButton" Click="BackButton_Click" Style="{StaticResource NavigationBackButtonNormalStyle}"/>
-            <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" VerticalAlignment="Center"/>
-        </StackPanel>
+        <Grid
+            x:Name="SettingsHeader"
+            Grid.Row="0"
+            HorizontalAlignment="Stretch"
+            Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
 
-        <ScrollViewer x:Name="SettingsScrollViewer" Grid.Row="1" HorizontalScrollBarVisibility="Auto">
-            <StackPanel Spacing="24" MaxWidth="800" HorizontalAlignment="Left">
+            <Button
+                x:Name="BackButton"
+                Grid.Column="0"
+                Click="BackButton_Click"
+                Style="{StaticResource NavigationBackButtonNormalStyle}"
+                AutomationProperties.Name="Back"
+                VerticalAlignment="Center"
+                Margin="0,0,12,0"/>
 
-                <StackPanel Spacing="12">
-                    <TextBlock Text="Appearance" Style="{StaticResource SubtitleTextBlockStyle}"/>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="8" Margin="8,0,0,0">
-                        <TextBlock Text="Theme" VerticalAlignment="Center"/>
-                        <ComboBox
-                            x:Name="ThemeComboBox"
-                            Width="160"
-                            SelectionChanged="ThemeSelection_SelectionChanged">  
-                            <ComboBoxItem Content="Default (System)" Tag="Default"/>
-                            <ComboBoxItem Content="Light" Tag="Light"/>
-                            <ComboBoxItem Content="Dark" Tag="Dark"/>
-                        </ComboBox>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="8" Margin="8,0,0,0">
-                        <TextBlock Text="Transparency Effect" VerticalAlignment="Center"/>
-                        <ComboBox
-                            x:Name="TransparencyComboBox"
-                            Width="160"
-                            SelectionChanged="TransparencySelection_SelectionChanged">
-                            <ComboBoxItem Content="None" Tag="None"/>
-                            <ComboBoxItem Content="Mica (recommended)" Tag="Mica"/>
-                            <ComboBoxItem Content="Mica Alt" Tag="MicaAlt"/>
-                        </ComboBox>
-                    </StackPanel>
-                    <ToggleSwitch
-                        x:Name="UseWindowsAccentColorForTextSelectionToggle"
-                        Header="Use Windows accent color for text selection"
-                        Margin="8,0,0,0"
-                        Toggled="UseWindowsAccentColorForTextSelectionToggle_Toggled"/>
-                    
-                </StackPanel>
+            <BreadcrumbBar
+                x:Name="SettingsBreadcrumbBar"
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="Settings navigation"
+                ItemClicked="SettingsBreadcrumbBar_ItemClicked">
+                <BreadcrumbBar.Resources>
+                    <x:Double x:Key="BreadcrumbBarItemThemeFontSize">28</x:Double>
+                    <x:Double x:Key="BreadcrumbBarChevronFontSize">16</x:Double>
+                    <Thickness x:Key="BreadcrumbBarChevronPadding">10,4,10,0</Thickness>
+                </BreadcrumbBar.Resources>
+                <BreadcrumbBar.ItemTemplate>
+                    <DataTemplate>
+                        <BreadcrumbBarItem Content="{Binding}">
+                            <BreadcrumbBarItem.ContentTemplate>
+                                <DataTemplate>
+                                    <TextBlock
+                                        Text="{Binding}"
+                                        Style="{StaticResource TitleTextBlockStyle}"
+                                        VerticalAlignment="Center"/>
+                                </DataTemplate>
+                            </BreadcrumbBarItem.ContentTemplate>
+                        </BreadcrumbBarItem>
+                    </DataTemplate>
+                </BreadcrumbBar.ItemTemplate>
+            </BreadcrumbBar>
+        </Grid>
 
-                <StackPanel Spacing="12">
-                    <TextBlock Text="Default behavior" Style="{StaticResource SubtitleTextBlockStyle}"/>
-
-                    <ComboBox
-                        x:Name="WindowStartupModeComboBox"
-                        Header="Window state at startup"
-                        Width="280"
-                        Margin="8,0,0,0"
-                        SelectionChanged="WindowStartupModeSelection_SelectionChanged">
-                        <ComboBoxItem Content="Remember last state" Tag="RememberLastState"/>
-                        <ComboBoxItem Content="Always maximized" Tag="Maximized"/>
-                        <ComboBoxItem Content="Always in a normal window" Tag="Normal"/>
-                    </ComboBox>
-
-                    <ToggleSwitch
-                        x:Name="OpenFilesInExistingWindowToggle"
-                        Header="Open files from File Explorer in an existing window"
-                        Margin="8,0,0,0"
-                        Toggled="OpenFilesInExistingWindowToggle_Toggled"/>
-
-                    <ToggleSwitch
-                        x:Name="AllowSelectingImagesToggle"
-                        Header="Allow selecting images"
-                        Margin="8,0,0,0"
-                        Toggled="AllowSelectingImagesToggle_Toggled"/>
-                    
-                </StackPanel>
-
-                <StackPanel Spacing="12">
-                    <TextBlock Text="Default PDF viewer" Style="{StaticResource SubtitleTextBlockStyle}"/>
-
-                    <TextBlock
-                        x:Name="DefaultPdfViewerStatusText"
-                        Margin="8,0,0,0"
-                        TextWrapping="Wrap"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-
-                    <Button
-                        x:Name="OpenDefaultAppsButton"
-                        Click="OpenDefaultAppsButton_Click"
-                        Content="Open Windows default apps settings"
-                        Margin="8,0,0,0"/>
-
-                    <ToggleSwitch
-                        x:Name="AskToSetDefaultPdfViewerToggle"
-                        Header="Ask to set urPDF as the default PDF viewer on startup"
-                        Margin="8,0,0,0"
-                        Toggled="AskToSetDefaultPdfViewerToggle_Toggled"/>
-                </StackPanel>
-
-                
-
-                <StackPanel Spacing="12">
-                    <TextBlock Text="Updates" Style="{StaticResource SubtitleTextBlockStyle}"/>
-                    <TextBlock Text="urPDF - Version 0.4.0" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                    <Button Content="Check for updates" Style="{StaticResource AccentButtonStyle}"/>
-                </StackPanel>
-
-            </StackPanel>
-        </ScrollViewer>
+        <Frame
+            x:Name="InnerSettingsFrame"
+            Grid.Row="1"
+            Navigated="InnerSettingsFrame_Navigated"/>
     </Grid>
 </Page>

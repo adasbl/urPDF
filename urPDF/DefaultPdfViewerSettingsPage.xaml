@@ -1,0 +1,44 @@
+<Page
+    x:Class="urPDF.DefaultPdfViewerSettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:urPDF"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Background="Transparent">
+
+    <ScrollViewer
+        VerticalScrollBarVisibility="Auto"
+        HorizontalScrollBarVisibility="Disabled"
+        HorizontalContentAlignment="Stretch">
+        <StackPanel
+            Spacing="4"
+            HorizontalAlignment="Stretch"
+            Padding="0,0,0,12"
+            XYFocusKeyboardNavigation="Enabled">
+
+            <local:SettingsCard
+                x:Name="DefaultPdfViewerCard"
+                Header="Default PDF viewer"
+                Description="Manage which app opens .pdf files in Windows Settings."
+                IconGlyph="&#xE8A5;">
+                <Button
+                    x:Name="OpenDefaultAppsButton"
+                    Click="OpenDefaultAppsButton_Click"
+                    Content="Open Windows default apps settings"/>
+            </local:SettingsCard>
+
+            <local:SettingsCard
+                Header="Ask to set urPDF as the default PDF viewer on startup"
+                Description="Show a reminder banner when urPDF is not your default PDF app"
+                IconGlyph="&#xE7E7;">
+                <ToggleSwitch
+                    x:Name="AskToSetDefaultPdfViewerToggle"
+                    Style="{StaticResource SettingsCardToggleSwitchStyle}"
+                    Toggled="AskToSetDefaultPdfViewerToggle_Toggled"/>
+            </local:SettingsCard>
+
+        </StackPanel>
+    </ScrollViewer>
+</Page>
