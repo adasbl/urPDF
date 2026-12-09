@@ -136,8 +136,7 @@ namespace winrt::urPDF::implementation
         controls::BreadcrumbBar const&,
         controls::BreadcrumbBarItemClickedEventArgs const& args)
     {
-        if (args.Index() >= 0 &&
-            urpdf::ShouldNavigateHomeOnBreadcrumbClick(static_cast<std::size_t>(args.Index()), m_currentCategory))
+        if (args.Index() == 0 && m_currentCategory)
         {
             NavigateBackOrClose();
         }
@@ -153,7 +152,7 @@ namespace winrt::urPDF::implementation
 
     void SettingsPage::NavigateBackOrClose()
     {
-        if (urpdf::SettingsBackActionFor(InnerSettingsFrame().CanGoBack()) == urpdf::SettingsBackAction::NavigateToHome)
+        if (InnerSettingsFrame().CanGoBack())
         {
             InnerSettingsFrame().GoBack();
             return;
@@ -165,9 +164,9 @@ namespace winrt::urPDF::implementation
     void SettingsPage::UpdateBreadcrumbBar()
     {
         auto items = winrt::single_threaded_vector<foundation::IInspectable>();
-        for (auto const& entry : urpdf::SettingsBreadcrumbTrailFor(m_currentCategory))
+        for (auto const& title : urpdf::SettingsBreadcrumbTrailFor(m_currentCategory))
         {
-            items.Append(winrt::box_value(winrt::hstring{ entry.title }));
+            items.Append(winrt::box_value(winrt::hstring{ title }));
         }
         SettingsBreadcrumbBar().ItemsSource(items);
     }
