@@ -173,8 +173,14 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
-                    <Grid x:Name="MainToolbar" Grid.Row="0" Margin="10,8,10,8">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Spacing="4">
+                    <Grid x:Name="MainToolbar" Grid.Row="0" Margin="10,8,10,8" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel x:Name="ToolbarFileGroup" Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Spacing="4">
 
                             <Button Click="OpenPdfFileAsync"
                                     ToolTipService.ToolTip="Open document">
@@ -220,7 +226,7 @@
 
                         </StackPanel>
 
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
+                        <StackPanel x:Name="ToolbarNavigationGroup" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <TextBlock Text="Page: " VerticalAlignment="Center"/>
                                 <NumberBox x:Name="PageNumberBox"
@@ -266,7 +272,7 @@
                             </Button>
                         </StackPanel>
 
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="4">
+                        <StackPanel x:Name="ToolbarViewGroup" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="4">
 
                             <Button x:Name="SearchButton"
                                     Click="SearchButton_Click"
