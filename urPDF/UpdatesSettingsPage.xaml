@@ -20,7 +20,7 @@
 
             <local:SettingsCard
                 Header="Check for updates"
-                Description="urPDF - Version 0.4.0"
+                Description="urPDF - Version 0.4.1"
                 IconGlyph="&#xE895;">
                 <Button
                     Content="Check for updates"
