@@ -1159,6 +1159,19 @@ namespace winrt::urPDF::implementation
         ContextMenuPrintItem().IsEnabled(PrintButton().IsEnabled());
     }
 
+    void MainWindow::ToolbarOverflowMenu_Opening(foundation::IInspectable const&, foundation::IInspectable const&)
+    {
+        const auto session = SelectedPdfDocument();
+        OverflowZoomInItem().IsEnabled(ZoomInButton().IsEnabled());
+        OverflowZoomOutItem().IsEnabled(ZoomOutButton().IsEnabled());
+        OverflowFitVerticallyItem().IsEnabled(FitPageSplitButton().IsEnabled());
+        OverflowFitHorizontallyItem().IsEnabled(FitPageSplitButton().IsEnabled());
+        OverflowRotateItem().IsEnabled(RotateButton().IsEnabled());
+        OverflowBookViewItem().IsEnabled(BookViewButton().IsEnabled());
+        OverflowBookViewItem().IsChecked(session && session->m_viewState.bookView);
+        OverflowFullscreenItem().IsEnabled(FullscreenButton().IsEnabled());
+    }
+
     void MainWindow::ContextMenuPrint_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         if (PrintButton().IsEnabled()) { PrintButton_Click(nullptr, nullptr); }

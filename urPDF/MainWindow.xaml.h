@@ -117,6 +117,7 @@ namespace winrt::urPDF::implementation
         void ContextMenuCopyPageAsImage_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
         winrt::fire_and_forget ContextMenuSavePageAsImage_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
         void DocumentContextMenu_Opening(foundation::IInspectable const& sender, foundation::IInspectable const& args);
+        void ToolbarOverflowMenu_Opening(foundation::IInspectable const& sender, foundation::IInspectable const& args);
         void ContextMenuFindInDocument_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
         void ContextMenuZoomIn_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
         void ContextMenuZoomOut_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
