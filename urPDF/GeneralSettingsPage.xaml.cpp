@@ -27,7 +27,6 @@ namespace winrt::urPDF::implementation
     GeneralSettingsPage::GeneralSettingsPage()
     {
         InitializeComponent();
-        LoadSavedSettings();
         m_isInitializing = false;
     }
 

@@ -27,7 +27,6 @@ namespace winrt::urPDF::implementation
     AppearanceSettingsPage::AppearanceSettingsPage()
     {
         InitializeComponent();
-        LoadSavedSettings();
         m_isInitializing = false;
     }
 

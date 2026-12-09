@@ -24,7 +24,6 @@ namespace winrt::urPDF::implementation
     DefaultPdfViewerSettingsPage::DefaultPdfViewerSettingsPage()
     {
         InitializeComponent();
-        LoadSavedSettings();
         m_isInitializing = false;
     }
 
