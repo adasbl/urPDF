@@ -1,3 +1,5 @@
+<!-- Title convention: `Feat/<issue>: <short lowercase summary>` (or `Fix/`, `Refactor/`, `Chore/`, `CI/`; omit `/<issue>` if there is no issue). -->
+
 ## Changes
 
 <!-- Summarize the behavior or outcome in 2–5 short imperative bullets (e.g., "Add...", "Fix...").
@@ -8,8 +10,13 @@ Use **bold** for UI labels/settings and `code` for tests, commands, or config ke
 
 ## Testing
 
-<!-- List builds, automated test suites with pass counts (e.g., `urPDF.UnitTests`: X/X passed),
-CI status, and manual verification (passed or pending). -->
+<!-- One short sentence per bullet; omit detailed checklists or extra parenthetical notes.
+Use `code` for build configs, test suites, and scripts. Example:
+- Unpackaged `Debug|x64` build succeeded.
+- `urPDF.UnitTests`: X/X passed (`Debug|x64`).
+- `urPDF.RuntimeTests`: X/X passed (`Debug|x64`).
+- Manual UI verification passed.
+- CI checks on this PR. -->
 
 -
 
