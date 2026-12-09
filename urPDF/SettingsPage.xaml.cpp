@@ -15,6 +15,10 @@
 #include "SettingsHomePage.xaml.h"
 #include "UpdatesSettingsPage.xaml.h"
 
+// Standard C++
+#include <array>
+#include <string_view>
+
 // Windows SDK / WinRT
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.UI.Xaml.Interop.h>
@@ -31,40 +35,39 @@ namespace winrt::urPDF::implementation
 {
     namespace
     {
+        struct CategoryPage
+        {
+            urpdf::SettingsCategory category;
+            std::wstring_view pageTypeName;
+        };
+
+        constexpr auto kCategoryPages = std::to_array<CategoryPage>({
+            { urpdf::SettingsCategory::Appearance, winrt::name_of<winrt::urPDF::AppearanceSettingsPage>() },
+            { urpdf::SettingsCategory::General, winrt::name_of<winrt::urPDF::GeneralSettingsPage>() },
+            { urpdf::SettingsCategory::DefaultPdfViewer, winrt::name_of<winrt::urPDF::DefaultPdfViewerSettingsPage>() },
+            { urpdf::SettingsCategory::Updates, winrt::name_of<winrt::urPDF::UpdatesSettingsPage>() }
+        });
+
         interop::TypeName PageTypeForCategory(urpdf::SettingsCategory category)
         {
-            switch (category)
+            for (auto const& entry : kCategoryPages)
             {
-            case urpdf::SettingsCategory::Appearance:
-                return winrt::xaml_typename<winrt::urPDF::AppearanceSettingsPage>();
-            case urpdf::SettingsCategory::General:
-                return winrt::xaml_typename<winrt::urPDF::GeneralSettingsPage>();
-            case urpdf::SettingsCategory::DefaultPdfViewer:
-                return winrt::xaml_typename<winrt::urPDF::DefaultPdfViewerSettingsPage>();
-            case urpdf::SettingsCategory::Updates:
-                return winrt::xaml_typename<winrt::urPDF::UpdatesSettingsPage>();
-            default:
-                return winrt::xaml_typename<winrt::urPDF::SettingsHomePage>();
+                if (entry.category == category)
+                {
+                    return { winrt::hstring{ entry.pageTypeName }, interop::TypeKind::Metadata };
+                }
             }
+            return winrt::xaml_typename<winrt::urPDF::SettingsHomePage>();
         }
 
         std::optional<urpdf::SettingsCategory> CategoryForPageType(interop::TypeName const& typeName)
         {
-            if (typeName.Name == winrt::xaml_typename<winrt::urPDF::AppearanceSettingsPage>().Name)
+            for (auto const& entry : kCategoryPages)
             {
-                return urpdf::SettingsCategory::Appearance;
-            }
-            if (typeName.Name == winrt::xaml_typename<winrt::urPDF::GeneralSettingsPage>().Name)
-            {
-                return urpdf::SettingsCategory::General;
-            }
-            if (typeName.Name == winrt::xaml_typename<winrt::urPDF::DefaultPdfViewerSettingsPage>().Name)
-            {
-                return urpdf::SettingsCategory::DefaultPdfViewer;
-            }
-            if (typeName.Name == winrt::xaml_typename<winrt::urPDF::UpdatesSettingsPage>().Name)
-            {
-                return urpdf::SettingsCategory::Updates;
+                if (entry.pageTypeName == typeName.Name)
+                {
+                    return entry.category;
+                }
             }
             return std::nullopt;
         }
