@@ -24,6 +24,7 @@
 
 // Standard C++
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -50,6 +51,10 @@ namespace storage    = winrt::Windows::Storage;
 
 namespace
 {
+    // The narrowest toolbar state (ToolbarTiny in MainWindow.xaml) must fit at this width.
+    constexpr double MinimumWindowWidth = 450.0;
+    constexpr double MinimumWindowHeight = 400.0;
+
     std::filesystem::path ExecutableDirectory()
     {
         std::wstring path(MAX_PATH, L'\0');
@@ -479,12 +484,44 @@ namespace winrt::urPDF::implementation
 
         AppWindow().SetIcon((ExecutableDirectory() / L"Assets" / L"logo.ico").wstring());
 
+        ApplyMinimumWindowSize();
+        AppWindow().Changed([weakThis = get_weak()](auto const&, winrt::Microsoft::UI::Windowing::AppWindowChangedEventArgs const& args)
+        {
+            if (auto self = weakThis.get(); self && !self->m_isClosed && (args.DidPresenterChange() || args.DidSizeChange()))
+            {
+                self->ApplyMinimumWindowSize();
+            }
+        });
+
         ExtendsContentIntoTitleBar(true);
         SetTitleBar(AppTitleBar());
 
         LoadSettings();
 
         m_windowFullscreenController->Initialize(options.deferPresentation);
+    }
+
+    void MainWindow::ApplyMinimumWindowSize()
+    {
+        auto presenter = AppWindow().Presenter().try_as<winrt::Microsoft::UI::Windowing::OverlappedPresenter>();
+        HWND hwnd{};
+        auto nativeWindow = try_as<::IWindowNative>();
+        if (!presenter || !nativeWindow || FAILED(nativeWindow->get_WindowHandle(&hwnd)) || !hwnd) { return; }
+
+        const UINT dpi = GetDpiForWindow(hwnd);
+        if (dpi == 0) { return; }
+        const double scale = static_cast<double>(dpi) / USER_DEFAULT_SCREEN_DPI;
+        const auto width = static_cast<int32_t>(std::ceil(MinimumWindowWidth * scale));
+        const auto height = static_cast<int32_t>(std::ceil(MinimumWindowHeight * scale));
+
+        if (const auto current = presenter.PreferredMinimumWidth(); !current || current.Value() != width)
+        {
+            presenter.PreferredMinimumWidth(width);
+        }
+        if (const auto current = presenter.PreferredMinimumHeight(); !current || current.Value() != height)
+        {
+            presenter.PreferredMinimumHeight(height);
+        }
     }
 
     void MainWindow::ToggleFullscreen_Invoked(xaml::Input::KeyboardAccelerator const&,

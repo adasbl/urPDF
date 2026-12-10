@@ -170,6 +170,7 @@ namespace winrt::urPDF::implementation
 
         bool TransferTabFrom(MainWindow& source, controls::TabViewItem const& tab, int32_t index);
         void ShutdownMuPdfWork() noexcept;
+        void ApplyMinimumWindowSize();
         bool OwnsDocument(std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t documentId) const noexcept;
         void SyncSearchBarToDocument(std::shared_ptr<PdfDocumentSession> const& session);
         void UpdateDocumentToolbar(std::shared_ptr<PdfDocumentSession> const& session);
