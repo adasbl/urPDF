@@ -628,10 +628,8 @@ namespace winrt::urPDF::implementation
         }
     }
 
-    void DocumentViewportController::HandleNextPageButtonClick(controls::Button const& button)
+    void DocumentViewportController::HandleNextPageButtonClick()
     {
-        button.IsEnabled(false);
-
         if (auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr)
         {
             const int currentPage = session->m_currentPageIndex;
@@ -645,13 +643,10 @@ namespace winrt::urPDF::implementation
                 ScrollToPage((currentRow + 1) * pagesPerRow + 1);
             }
         }
-        button.IsEnabled(true);
     }
 
-    void DocumentViewportController::HandlePreviousPageButtonClick(controls::Button const& button)
+    void DocumentViewportController::HandlePreviousPageButtonClick()
     {
-        button.IsEnabled(false);
-
         if (auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr)
         {
             const int currentPage = session->m_currentPageIndex;
@@ -665,7 +660,6 @@ namespace winrt::urPDF::implementation
                 ScrollToPage((currentRow - 1) * pagesPerRow + 1);
             }
         }
-        button.IsEnabled(true);
     }
 
     void DocumentViewportController::HandleScrollViewerViewChanged(controls::ScrollViewer const& scrollViewer,

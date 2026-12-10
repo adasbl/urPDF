@@ -24,6 +24,7 @@
 
 // Standard C++
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -50,6 +51,10 @@ namespace storage    = winrt::Windows::Storage;
 
 namespace
 {
+    // The narrowest toolbar state (ToolbarTiny in MainWindow.xaml) must fit at this width.
+    constexpr double MinimumWindowWidth = 450.0;
+    constexpr double MinimumWindowHeight = 400.0;
+
     std::filesystem::path ExecutableDirectory()
     {
         std::wstring path(MAX_PATH, L'\0');
@@ -479,12 +484,44 @@ namespace winrt::urPDF::implementation
 
         AppWindow().SetIcon((ExecutableDirectory() / L"Assets" / L"logo.ico").wstring());
 
+        ApplyMinimumWindowSize();
+        AppWindow().Changed([weakThis = get_weak()](auto const&, winrt::Microsoft::UI::Windowing::AppWindowChangedEventArgs const& args)
+        {
+            if (auto self = weakThis.get(); self && !self->m_isClosed && (args.DidPresenterChange() || args.DidSizeChange()))
+            {
+                self->ApplyMinimumWindowSize();
+            }
+        });
+
         ExtendsContentIntoTitleBar(true);
         SetTitleBar(AppTitleBar());
 
         LoadSettings();
 
         m_windowFullscreenController->Initialize(options.deferPresentation);
+    }
+
+    void MainWindow::ApplyMinimumWindowSize()
+    {
+        auto presenter = AppWindow().Presenter().try_as<winrt::Microsoft::UI::Windowing::OverlappedPresenter>();
+        HWND hwnd{};
+        auto nativeWindow = try_as<::IWindowNative>();
+        if (!presenter || !nativeWindow || FAILED(nativeWindow->get_WindowHandle(&hwnd)) || !hwnd) { return; }
+
+        const UINT dpi = GetDpiForWindow(hwnd);
+        if (dpi == 0) { return; }
+        const double scale = static_cast<double>(dpi) / USER_DEFAULT_SCREEN_DPI;
+        const auto width = static_cast<int32_t>(std::ceil(MinimumWindowWidth * scale));
+        const auto height = static_cast<int32_t>(std::ceil(MinimumWindowHeight * scale));
+
+        if (const auto current = presenter.PreferredMinimumWidth(); !current || current.Value() != width)
+        {
+            presenter.PreferredMinimumWidth(width);
+        }
+        if (const auto current = presenter.PreferredMinimumHeight(); !current || current.Value() != height)
+        {
+            presenter.PreferredMinimumHeight(height);
+        }
     }
 
     void MainWindow::ToggleFullscreen_Invoked(xaml::Input::KeyboardAccelerator const&,
@@ -1159,6 +1196,41 @@ namespace winrt::urPDF::implementation
         ContextMenuPrintItem().IsEnabled(PrintButton().IsEnabled());
     }
 
+    void MainWindow::ToolbarOverflowMenu_Opening(foundation::IInspectable const&, foundation::IInspectable const&)
+    {
+        const auto session = SelectedPdfDocument();
+        OverflowPreviousPageItem().IsEnabled(PreviousPageButton().IsEnabled());
+        OverflowNextPageItem().IsEnabled(NextPageButton().IsEnabled());
+        OverflowZoomInItem().IsEnabled(ZoomInButton().IsEnabled());
+        OverflowZoomOutItem().IsEnabled(ZoomOutButton().IsEnabled());
+        OverflowFitVerticallyItem().IsEnabled(FitPageSplitButton().IsEnabled());
+        OverflowFitHorizontallyItem().IsEnabled(FitPageSplitButton().IsEnabled());
+        OverflowRotateItem().IsEnabled(RotateButton().IsEnabled());
+        OverflowBookViewItem().IsEnabled(BookViewButton().IsEnabled());
+        OverflowBookViewItem().IsChecked(session && session->m_viewState.bookView);
+        OverflowFullscreenItem().IsEnabled(FullscreenButton().IsEnabled());
+
+        const auto overflowed = [](xaml::UIElement const& toolbarItem)
+        {
+            return toolbarItem.Visibility() == xaml::Visibility::Collapsed ? xaml::Visibility::Visible : xaml::Visibility::Collapsed;
+        };
+        OverflowPreviousPageItem().Visibility(overflowed(PreviousPageButton()));
+        OverflowNextPageItem().Visibility(overflowed(NextPageButton()));
+        OverflowNavigationSeparator().Visibility(
+            OverflowPreviousPageItem().Visibility() == xaml::Visibility::Visible
+            || OverflowNextPageItem().Visibility() == xaml::Visibility::Visible
+                ? xaml::Visibility::Visible : xaml::Visibility::Collapsed);
+        OverflowZoomInItem().Visibility(overflowed(ZoomInButton()));
+        OverflowZoomOutItem().Visibility(overflowed(ZoomOutButton()));
+        OverflowRotateItem().Visibility(overflowed(RotateButton()));
+        OverflowFitVerticallyItem().Visibility(overflowed(FitPageSplitButton()));
+        OverflowFitHorizontallyItem().Visibility(overflowed(FitPageSplitButton()));
+        OverflowFullscreenItem().Visibility(overflowed(FullscreenButton()));
+        OverflowBookViewItem().Visibility(overflowed(BookViewButton()));
+        OverflowAboutItem().Visibility(overflowed(AboutButton()));
+        OverflowAboutSeparator().Visibility(OverflowAboutItem().Visibility());
+    }
+
     void MainWindow::ContextMenuPrint_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         if (PrintButton().IsEnabled()) { PrintButton_Click(nullptr, nullptr); }
@@ -1359,14 +1431,14 @@ namespace winrt::urPDF::implementation
         if (m_documentViewportController) { m_documentViewportController->HandlePageNumberBoxValueChanged(args); }
     }
 
-    void MainWindow::NextPageButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const&)
+    void MainWindow::NextPageButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
-        if (m_documentViewportController) { m_documentViewportController->HandleNextPageButtonClick(sender.as<controls::Button>()); }
+        if (m_documentViewportController) { m_documentViewportController->HandleNextPageButtonClick(); }
     }
 
-    void MainWindow::PreviousPageButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const&)
+    void MainWindow::PreviousPageButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
-        if (m_documentViewportController) { m_documentViewportController->HandlePreviousPageButtonClick(sender.as<controls::Button>()); }
+        if (m_documentViewportController) { m_documentViewportController->HandlePreviousPageButtonClick(); }
     }
 
     winrt::fire_and_forget MainWindow::PdfScrollViewer_ViewChanged(foundation::IInspectable const& sender, controls::ScrollViewerViewChangedEventArgs const& args)
