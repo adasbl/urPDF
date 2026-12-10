@@ -1,110 +1,102 @@
 # Tests
 
-The `urPDF.UnitTests` project contains unit tests for urPDF. It uses the Microsoft
-Native Unit Test Framework included with Visual Studio's Desktop development
-with C++ workload.
+urPDF includes native C++ unit and runtime test suites, a PowerShell settings integration script, and interactive UI Automation smoke scripts.
 
-`PageCoordinateGeometryTests.cpp` verifies the coordinate input contract:
-separate coordinate spaces, offset page/pixmap bounds, bitmap-size consistency,
-measured inner DIPs, border/padding insets, Uniform margins and edges, and
-controlled rejection of invalid geometry and noninvertible transforms. It does
-not yet test PDF/element point or rectangle conversions.
+## Requirements
 
-`PageCoordinateMappingTests.cpp` checks the point and rectangle conversions in
-both directions: expected corners, centers and rectangles at all quarter turns,
-negative and rounded pixmap origins, raster translations, four-corner bounds
-under shear, Uniform margins, DPI/zoom resolution independence in local DIPs,
-resizing, outside points, fractional edge roundoff and invalid inputs. Point and
-quarter-turn rectangle comparisons use a tolerance of `1e-9`.
+The native test projects match the application toolchain:
 
-`PageOverlayStateTests.cpp` checks the lifecycle state used by realized page
-overlays: binding to a document/page/generation, waiting for bitmap and layout,
-retaining displayed raster geometry during replacement, resizing, clearing,
-recycling, and rejecting callbacks from an earlier binding. These tests also
-run without WinUI or MuPDF.
+- Visual Studio 2026 with the **Desktop development with C++** workload (toolset `v145`).
+- Windows SDK `10.0.26100.0`.
+- C++20.
 
-The unit tests run without starting the WinUI application or loading MuPDF.
-They require Visual Studio 2026's C++ toolset `v145` and Windows SDK
-`10.0.26100.0`, and use C++20, matching the application project. vcpkg integration
-is explicitly disabled for this project, so local vcpkg installations do not
-affect the tests.
+## Test suites
 
-`PageLayoutGeometryTests.cpp` uses the same pure layout calculation as the
-WinUI `PdfPageLayout` adapter. It checks page scaling, alignment and row spacing,
-then captures and restores view anchors across column changes on that generated
-geometry. Cases cover mixed page sizes, swapped dimensions after rotation,
-right-hand and unpaired pages, zoom, horizontal scrolling, centered content,
-and the available scroll range at document boundaries.
+### `urPDF.UnitTests`
 
-`WindowPlacementTests.cpp` checks torn-out tab placement using restored bounds,
-including screen edges, smaller monitors, negative coordinates, taskbar offsets,
-fallback sizes, and drag offsets larger than the destination window.
+Pure native C++ unit tests using the Microsoft Native Unit Test Framework. They run without starting the WinUI application or loading MuPDF, and `vcpkg` integration is explicitly disabled for this project so local `vcpkg` installations do not affect them.
 
-`ActivationArgumentsTests.cpp` checks forwarded launch-argument parsing and
-relative-path detection (`Startup/ActivationArguments`), including unpackaged
-and packaged command lines, Unicode paths, UNC paths, normalization, and
-rejection of relative paths or missing arguments.
+**Geometry, layout, and rendering scale**
+- `PageCoordinateGeometryTests.cpp` — coordinate input contract: separate coordinate spaces, offset page/pixmap bounds, bitmap-size consistency, measured inner DIPs, asymmetric border/padding insets, `Uniform` margins and edges, and rejection of invalid geometry and noninvertible transforms.
+- `PageCoordinateMappingTests.cpp` — bidirectional PDF/element point and rectangle conversions across all quarter turns, negative and rounded pixmap origins, raster translations, four-corner bounds under shear, `Uniform` margins, DPI/zoom independence in local DIPs, outside points, and invalid inputs (`1e-9` tolerance for point and quarter-turn rectangle comparisons).
+- `PageLayoutGeometryTests.cpp` — pure layout math shared with the WinUI `PdfPageLayout` adapter: page scaling, alignment, row spacing, mixed page sizes, rotated dimensions, book-view rows, zoom, horizontal scrolling, centered content, and capturing/restoring view anchors across column changes.
+- `PageOverlayStateTests.cpp` — realized page overlay lifecycle: binding to a document/page/generation, waiting for bitmap and layout, retaining displayed raster geometry during replacement, resizing, clearing, recycling, and rejecting callbacks from earlier bindings.
+- `PdfRenderScaleTests.cpp` — canonical render scale bucketing, cache reuse across equivalent DPI/zoom combinations, supersampling, book-view layout reduction, and quarter-turn dimension swaps.
+- `PdfBitmapLimitsTests.cpp` — maximum bitmap dimension and total pixel limits, outward pixel rounding, canonical scale reduction for oversized pages, and thin-page edge cases.
+- `DocumentViewStateTests.cpp` — scroll anchor capture/restore, current-page calculation, view-state transition guards across tab switches and cancellations, and fit-to-page / fit-to-width zoom math.
 
-`ActivationChannelTests.cpp` checks the single-instance Named Pipe activation
-channel (`Startup/ActivationChannel`): wire payload serialization and bounds
-validation, per-scope pipe naming, primary ownership exclusion, repeated
-sequential and concurrent client forwarding, and clean server restart.
+**Document interaction and printing**
+- `PageTextStateTests.cpp` — text hit-testing, word/line/multi-page selection ranges, UTF-16 copy formatting, selection edge-scroll speed, and per-page text cache lifecycle.
+- `PageSearchTests.cpp` — search rectangle clipping, multi-rectangle union bounds, document search state lifecycle, out-of-order page results, match navigation/wrapping, and scroll centering across rotations and book view.
+- `PageLinksStateTests.cpp` — link rectangle clipping, topmost overlapping hit-testing, and per-page link cache lifecycle.
+- `ExternalUriPolicyTests.cpp` — allowed external URI scheme validation, whitespace trimming, and rejection of unsupported schemes, malformed URIs, and embedded null/control characters.
+- `PageImagesStateTests.cpp` — image rectangle clipping, overlapping hit-testing, non-contiguous index lookup, and sanitized suggested export filenames.
+- `DocumentContextMenuTests.cpp` — context menu item and separator visibility across empty, plain-page, text-selection, image, external/internal link, and file-path states, plus selection search-query formatting.
+- `PrintLayoutTests.cpp` — page range parsing and deduplication, fit/centering at asymmetric printer DPI, actual-size clipping and oversized-page shrinking, paper-size matching, and raster band partitioning.
 
-The separate `urPDF.RuntimeTests` project loads the same MuPDF installation as
-the application. It checks shared resources and locks, runtime lifetime, and
-concurrent context cloning, transferring prepared contexts to workers, and
-cleanup after MuPDF errors. Restore the application's vcpkg dependencies before
-building this project; `urPDF.UnitTests` remains independent of MuPDF.
-The runtime tests also open a one-page PDF and verify document/context cleanup
-after window ownership is released and after a MuPDF error, without executing
-the queued UI callback. Document loading tests open a PDF from a path with Polish
-characters in tracked background work, as a tab does, and check open errors and
-shutdown while a document is loading.
+**Startup, windowing, settings, and concurrency**
+- `ActivationArgumentsTests.cpp` — forwarded launch-argument parsing and relative-path detection (`Startup/ActivationArguments`), covering unpackaged and packaged command lines, Unicode and UNC paths, normalization, and rejection of relative paths or flags.
+- `ActivationChannelTests.cpp` — single-instance Named Pipe activation channel (`Startup/ActivationChannel`): wire payload serialization and bounds validation, per-scope pipe naming, primary ownership exclusion, repeated sequential and concurrent client forwarding, and clean server restart.
+- `WindowPlacementTests.cpp` — torn-out tab placement using restored bounds (screen edges, smaller monitors, negative coordinates, taskbar offsets, fallback sizes, large drag offsets) and fullscreen tracking plus fullscreen exit-hint layout and animation lifecycle.
+- `AppSettingsTests.cpp` — settings defaults, persistence, legacy migration, multi-monitor window state tracking, JSON export/import validation, and schema versioning.
+- `DefaultPdfViewerTests.cpp` — default PDF association detection (packaged AUMID and unpackaged ProgID/executable path), prompt gating, and Windows Default Apps settings URI generation.
+- `SettingsNavigationTests.cpp` — settings category catalog integrity and breadcrumb navigation trail.
+- `BackgroundWorkTests.cpp` — tracked background-work registration, shutdown draining, exception cleanup, and native resource release when callbacks are rejected or unexecuted.
+- `DocumentOperationTests.cpp` — serialized per-document operation generations, obsolete-generation skipping, cross-document independence, and lock release after failures.
 
-## Visual Studio
+### `urPDF.RuntimeTests`
+
+Native C++ tests that link against the same `vcpkg` MuPDF installation as the application. Restore the repository's `vcpkg` dependencies before building this project (see [`docs/building.md`](../docs/building.md)).
+
+- `MuPdfRuntimeTests.cpp` — shared MuPDF resources and locks, runtime lifetime, concurrent context cloning, transferring prepared contexts to workers, error recovery, and document/context cleanup on shutdown without executing queued UI callbacks.
+- `MuPdfDocumentTests.cpp` — background document loading from paths with Polish/Unicode characters, open-error publication, and shutdown while a document is loading.
+- `MuPdfSearchTests.cpp` — text search across single/multiple pages and lines, case-insensitive Unicode/Polish matching, rotated page coordinates, hit-buffer growth, error recovery, and cancellable background search.
+- `PageTextTests.cpp` — reading-order text line extraction on cloned contexts, ligature splitting, shared page-space coordinates, and error recovery.
+- `PageLinksTests.cpp` — external, explicit, and named internal link extraction on cloned contexts, rotated link bounds, and error recovery.
+- `PageImagesTests.cpp` — image block detection in page space, rotated bounds, PNG encoding (RGB, CMYK, and soft-masked images), and error recovery.
+- `PrintRasterizerTests.cpp` — multi-page print rasterization and seamless band joining.
+
+## Running unit and runtime tests
+
+### Visual Studio
 
 1. Open `urPDF.slnx`.
 2. Select `Debug | x64`.
 3. Build `urPDF.UnitTests` and `urPDF.RuntimeTests` in Solution Explorer.
 4. Open **Test > Test Explorer** and choose **Run All Tests**.
 
-## Command line
+### Command line
 
-From a Developer Command Prompt for Visual Studio, in the repository root:
+From a Developer Command Prompt for Visual Studio in the repository root:
 
 ```bat
-msbuild tests\urPDF.UnitTests.vcxproj /p:Configuration=Debug /p:Platform=x64
-vstest.console out\unit-tests\x64\Debug\urPDF.UnitTests.dll /Platform:x64
+:: Build both test suites in parallel (same aggregate project used in CI)
+msbuild tests\urPDF.Tests.proj /m /p:Configuration=Debug /p:Platform=x64 /p:VcpkgManifestInstall=false
 
+:: Or build individually
+msbuild tests\urPDF.UnitTests.vcxproj /p:Configuration=Debug /p:Platform=x64
 msbuild tests\urPDF.RuntimeTests.vcxproj /p:Configuration=Debug /p:Platform=x64 /p:VcpkgManifestInstall=false
-vstest.console out\runtime-tests\x64\Debug\urPDF.RuntimeTests.dll /Platform:x64
+
+:: Run with vstest.console
+vstest.console out\unit-tests\x64\Debug\urPDF.UnitTests.dll out\runtime-tests\x64\Debug\urPDF.RuntimeTests.dll /Platform:x64
+```
+
+Omit `/p:VcpkgManifestInstall=false` if you have not restored `vcpkg` dependencies yet and want MSBuild to install them automatically.
+
+## Window settings integration tests
+
+`WindowSettings.Integration.ps1` exercises window-state persistence, legacy settings migration, and `--export-settings` / `--import-settings` against an unpackaged build. Close every running urPDF instance first; the script backs up and restores `%LOCALAPPDATA%\urPDF\settings.json`.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\WindowSettings.Integration.ps1 -Executable out\msi\x64\Debug\bin\urPDF.exe
 ```
 
 ## Smoke tests
 
-The `smoke` folder contains PowerShell scripts that start the unpackaged (MSI)
-Debug build, `out\msi\x64\Debug\bin\urPDF.exe`, and check the result through UI
-Automation. Pass `-Executable` to test another build. Close every running urPDF
-instance first, because a running instance receives the activations. The scripts
-restore the user settings they change and print a PASS/FAIL table.
+The `smoke` folder contains PowerShell scripts that start the unpackaged (MSI) Debug build (`out\msi\x64\Debug\bin\urPDF.exe`) and verify behavior through UI Automation. Pass `-Executable` to test another build. Close every running urPDF instance first, because a running instance receives activations. The scripts restore any user settings they change and print a PASS/FAIL summary table.
 
-- `ActivationSmoke.ps1` starts urPDF the way File Explorer does: settings
-  commands, the *Open files from File Explorer in an existing window* setting,
-  redirection to the running instance, busy windows and Unicode paths. It also
-  simulates a MuPDF initialization failure through the
-  `URPDF_SIMULATE_MUPDF_INIT_FAILURE` environment variable, which only Debug
-  builds read.
-- `DragSmoke.ps1` drags tabs with the real mouse: reordering, tear-out of PDF
-  and empty tabs, and moving tabs between windows. It checks that tabs stay in
-  their source window until the mouse is released and that Esc cancels the drag
-  without opening a window.
-  Tab widths are checked for short and long filenames, empty and selected tabs,
-  and tabs moved to a new window, accounting for Windows DPI scaling.
-  Tear-out checks also cover normal and maximized source windows dropped near a
-  screen edge, preserving the restore size and fitting the drop monitor's work area.
-  With `-CheckPresentation`, it also samples the desktop output when torn-out
-  windows first appear, checking for black startup frames and verifying that
-  tearing out the last tab replaces and closes its source window.
+- `ActivationSmoke.ps1` — launches urPDF the way File Explorer does: CLI settings commands, the *Open files from File Explorer in an existing window* setting, redirection to the running instance, busy windows, relative and Unicode paths, and simulated MuPDF initialization failures via `URPDF_SIMULATE_MUPDF_INIT_FAILURE` (read by Debug builds only).
+- `DragSmoke.ps1` — drags tabs with the real mouse: reordering, tear-out of PDF and empty tabs, moving tabs between windows, verifying `Esc` cancellation, checking DPI-scaled tab widths, and verifying normal/maximized tear-out placement near screen edges. With `-CheckPresentation`, it also samples desktop frames when torn-out windows appear to catch black startup frames and verify that tearing out the last tab closes the source window.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tests\smoke\ActivationSmoke.ps1
@@ -112,8 +104,8 @@ powershell -ExecutionPolicy Bypass -File tests\smoke\DragSmoke.ps1
 powershell -ExecutionPolicy Bypass -File tests\smoke\DragSmoke.ps1 -CheckPresentation
 ```
 
-The drag tests take over the mouse and keyboard and need an interactive desktop
-session, so neither script runs in CI.
+The smoke scripts take over the mouse/keyboard and require an interactive desktop session, so they do not run in CI.
 
-Build outputs go to the ignored `out` directory. Commit the test sources,
-project, and this README; do not commit the generated DLL, PDB, or object files.
+## Build outputs
+
+All test build outputs, logs, and temporary results go to the ignored `out\` directory. Commit test sources, project files, and this README; do not commit generated DLL, PDB, or object files.
