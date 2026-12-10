@@ -1170,6 +1170,20 @@ namespace winrt::urPDF::implementation
         OverflowBookViewItem().IsEnabled(BookViewButton().IsEnabled());
         OverflowBookViewItem().IsChecked(session && session->m_viewState.bookView);
         OverflowFullscreenItem().IsEnabled(FullscreenButton().IsEnabled());
+
+        const auto overflowed = [](xaml::UIElement const& toolbarItem)
+        {
+            return toolbarItem.Visibility() == xaml::Visibility::Collapsed ? xaml::Visibility::Visible : xaml::Visibility::Collapsed;
+        };
+        OverflowZoomInItem().Visibility(overflowed(ZoomInButton()));
+        OverflowZoomOutItem().Visibility(overflowed(ZoomOutButton()));
+        OverflowRotateItem().Visibility(overflowed(RotateButton()));
+        OverflowFitVerticallyItem().Visibility(overflowed(FitPageSplitButton()));
+        OverflowFitHorizontallyItem().Visibility(overflowed(FitPageSplitButton()));
+        OverflowFullscreenItem().Visibility(overflowed(FullscreenButton()));
+        OverflowBookViewItem().Visibility(overflowed(BookViewButton()));
+        OverflowAboutItem().Visibility(overflowed(AboutButton()));
+        OverflowAboutSeparator().Visibility(OverflowAboutItem().Visibility());
     }
 
     void MainWindow::ContextMenuPrint_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)

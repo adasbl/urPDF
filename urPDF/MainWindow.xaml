@@ -178,15 +178,36 @@
                         <Grid x:Name="MainToolbar" Margin="10,8,10,8" ColumnSpacing="8">
                             <VisualStateManager.VisualStateGroups>
                                 <VisualStateGroup>
-                                    <VisualState x:Name="ToolbarMinimal">
+                                    <VisualState x:Name="ToolbarTiny">
                                         <VisualState.StateTriggers>
                                             <AdaptiveTrigger MinWindowWidth="0"/>
                                         </VisualState.StateTriggers>
                                         <VisualState.Setters>
+                                            <Setter Target="AboutButton.Visibility" Value="Collapsed"/>
                                             <Setter Target="OpenFileButtonLabel.Visibility" Value="Collapsed"/>
                                             <Setter Target="PrintButtonLabel.Visibility" Value="Collapsed"/>
                                             <Setter Target="SettingsButtonLabel.Visibility" Value="Collapsed"/>
-                                            <Setter Target="AboutButtonLabel.Visibility" Value="Collapsed"/>
+                                            <Setter Target="PageNumberLabel.Visibility" Value="Collapsed"/>
+                                            <Setter Target="PreviousPageButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="NextPageButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="ZoomInButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="ZoomOutButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="RotateButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="FitPageSplitButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="FullscreenButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="BookViewButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="ToolbarOverflowButton.Visibility" Value="Visible"/>
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="ToolbarMinimal">
+                                        <VisualState.StateTriggers>
+                                            <AdaptiveTrigger MinWindowWidth="529"/>
+                                        </VisualState.StateTriggers>
+                                        <VisualState.Setters>
+                                            <Setter Target="AboutButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="OpenFileButtonLabel.Visibility" Value="Collapsed"/>
+                                            <Setter Target="PrintButtonLabel.Visibility" Value="Collapsed"/>
+                                            <Setter Target="SettingsButtonLabel.Visibility" Value="Collapsed"/>
                                             <Setter Target="PageNumberLabel.Visibility" Value="Collapsed"/>
                                             <Setter Target="ZoomInButton.Visibility" Value="Collapsed"/>
                                             <Setter Target="ZoomOutButton.Visibility" Value="Collapsed"/>
@@ -197,21 +218,76 @@
                                             <Setter Target="ToolbarOverflowButton.Visibility" Value="Visible"/>
                                         </VisualState.Setters>
                                     </VisualState>
-                                    <VisualState x:Name="ToolbarCompact">
+                                    <VisualState x:Name="ToolbarRotateInOverflow">
                                         <VisualState.StateTriggers>
-                                            <AdaptiveTrigger MinWindowWidth="990"/>
+                                            <AdaptiveTrigger MinWindowWidth="627"/>
                                         </VisualState.StateTriggers>
                                         <VisualState.Setters>
+                                            <Setter Target="AboutButton.Visibility" Value="Collapsed"/>
                                             <Setter Target="OpenFileButtonLabel.Visibility" Value="Collapsed"/>
                                             <Setter Target="PrintButtonLabel.Visibility" Value="Collapsed"/>
                                             <Setter Target="SettingsButtonLabel.Visibility" Value="Collapsed"/>
-                                            <Setter Target="AboutButtonLabel.Visibility" Value="Collapsed"/>
                                             <Setter Target="PageNumberLabel.Visibility" Value="Collapsed"/>
+                                            <Setter Target="RotateButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="FitPageSplitButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="FullscreenButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="BookViewButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="ToolbarOverflowButton.Visibility" Value="Visible"/>
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="ToolbarCompact">
+                                        <VisualState.StateTriggers>
+                                            <AdaptiveTrigger MinWindowWidth="725"/>
+                                        </VisualState.StateTriggers>
+                                        <VisualState.Setters>
+                                            <Setter Target="AboutButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="OpenFileButtonLabel.Visibility" Value="Collapsed"/>
+                                            <Setter Target="PrintButtonLabel.Visibility" Value="Collapsed"/>
+                                            <Setter Target="SettingsButtonLabel.Visibility" Value="Collapsed"/>
+                                            <Setter Target="PageNumberLabel.Visibility" Value="Collapsed"/>
+                                            <Setter Target="FitPageSplitButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="FullscreenButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="BookViewButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="ToolbarOverflowButton.Visibility" Value="Visible"/>
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="ToolbarFitInOverflow">
+                                        <VisualState.StateTriggers>
+                                            <AdaptiveTrigger MinWindowWidth="888"/>
+                                        </VisualState.StateTriggers>
+                                        <VisualState.Setters>
+                                            <Setter Target="AboutButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="FitPageSplitButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="FullscreenButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="BookViewButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="ToolbarOverflowButton.Visibility" Value="Visible"/>
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="ToolbarFullscreenInOverflow">
+                                        <VisualState.StateTriggers>
+                                            <AdaptiveTrigger MinWindowWidth="932"/>
+                                        </VisualState.StateTriggers>
+                                        <VisualState.Setters>
+                                            <Setter Target="AboutButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="FullscreenButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="BookViewButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="ToolbarOverflowButton.Visibility" Value="Visible"/>
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <!-- The overflow button takes the place of one icon, so the first step moves two items. -->
+                                    <VisualState x:Name="ToolbarAboutInOverflow">
+                                        <VisualState.StateTriggers>
+                                            <AdaptiveTrigger MinWindowWidth="1030"/>
+                                        </VisualState.StateTriggers>
+                                        <VisualState.Setters>
+                                            <Setter Target="AboutButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="BookViewButton.Visibility" Value="Collapsed"/>
+                                            <Setter Target="ToolbarOverflowButton.Visibility" Value="Visible"/>
                                         </VisualState.Setters>
                                     </VisualState>
                                     <VisualState x:Name="ToolbarWide">
                                         <VisualState.StateTriggers>
-                                            <AdaptiveTrigger MinWindowWidth="1085"/>
+                                            <AdaptiveTrigger MinWindowWidth="1078"/>
                                         </VisualState.StateTriggers>
                                     </VisualState>
                                 </VisualStateGroup>
@@ -260,7 +336,8 @@
                                     </Button.Content>
                                 </Button>
 
-                                <Button Click="AboutButton_Click"
+                                <Button x:Name="AboutButton"
+                                        Click="AboutButton_Click"
                                         AutomationProperties.Name="About"
                                         ToolTipService.ToolTip="Go to about page">
                                     <Button.Content>
@@ -455,6 +532,11 @@
                                                     <FontIcon Glyph="&#xE71F;"/>
                                                 </MenuFlyoutItem.Icon>
                                             </MenuFlyoutItem>
+                                            <MenuFlyoutItem x:Name="OverflowRotateItem" Text="Rotate pages" Click="RotateButton_Click">
+                                                <MenuFlyoutItem.Icon>
+                                                    <FontIcon Glyph="&#xE7AD;"/>
+                                                </MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
                                             <MenuFlyoutItem x:Name="OverflowFitVerticallyItem" Text="Fit vertically" Click="FitVerticallyMenuItem_Click">
                                                 <MenuFlyoutItem.Icon>
                                                     <PathIcon Data="F1 M 1.2,0.8 H 14.8 V 2.1 H 1.2 Z M 1.2,13.9 H 14.8 V 15.2 H 1.2 Z M 8,2.9 L 11.4,6.3 L 10.48,7.22 L 8.65,5.39 V 10.61 L 10.48,8.78 L 11.4,9.7 L 8,13.1 L 4.6,9.7 L 5.52,8.78 L 7.35,10.61 V 5.39 L 5.52,7.22 L 4.6,6.3 Z"/>
@@ -465,10 +547,9 @@
                                                     <PathIcon Data="F1 M 0.8,1.2 V 14.8 H 2.1 V 1.2 Z M 13.9,1.2 V 14.8 H 15.2 V 1.2 Z M 2.9,8 L 6.3,11.4 L 7.22,10.48 L 5.39,8.65 H 10.61 L 8.78,10.48 L 9.7,11.4 L 13.1,8 L 9.7,4.6 L 8.78,5.52 L 10.61,7.35 H 5.39 L 7.22,5.52 L 6.3,4.6 Z"/>
                                                 </MenuFlyoutItem.Icon>
                                             </MenuFlyoutItem>
-                                            <MenuFlyoutSeparator/>
-                                            <MenuFlyoutItem x:Name="OverflowRotateItem" Text="Rotate pages" Click="RotateButton_Click">
+                                            <MenuFlyoutItem x:Name="OverflowFullscreenItem" Text="Fullscreen" Click="FullscreenButton_Click" KeyboardAcceleratorTextOverride="F11">
                                                 <MenuFlyoutItem.Icon>
-                                                    <FontIcon Glyph="&#xE7AD;"/>
+                                                    <FontIcon Glyph="&#xE9A6;"/>
                                                 </MenuFlyoutItem.Icon>
                                             </MenuFlyoutItem>
                                             <ToggleMenuFlyoutItem x:Name="OverflowBookViewItem" Text="Book view" Click="BookViewButton_Click">
@@ -476,9 +557,10 @@
                                                     <FontIcon Glyph="&#xE89A;"/>
                                                 </ToggleMenuFlyoutItem.Icon>
                                             </ToggleMenuFlyoutItem>
-                                            <MenuFlyoutItem x:Name="OverflowFullscreenItem" Text="Fullscreen" Click="FullscreenButton_Click" KeyboardAcceleratorTextOverride="F11">
+                                            <MenuFlyoutSeparator x:Name="OverflowAboutSeparator"/>
+                                            <MenuFlyoutItem x:Name="OverflowAboutItem" Text="About" Click="AboutButton_Click">
                                                 <MenuFlyoutItem.Icon>
-                                                    <FontIcon Glyph="&#xE9A6;"/>
+                                                    <FontIcon Glyph="&#xE946;"/>
                                                 </MenuFlyoutItem.Icon>
                                             </MenuFlyoutItem>
                                         </MenuFlyout>
