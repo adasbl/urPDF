@@ -1199,6 +1199,8 @@ namespace winrt::urPDF::implementation
     void MainWindow::ToolbarOverflowMenu_Opening(foundation::IInspectable const&, foundation::IInspectable const&)
     {
         const auto session = SelectedPdfDocument();
+        OverflowPreviousPageItem().IsEnabled(PreviousPageButton().IsEnabled());
+        OverflowNextPageItem().IsEnabled(NextPageButton().IsEnabled());
         OverflowZoomInItem().IsEnabled(ZoomInButton().IsEnabled());
         OverflowZoomOutItem().IsEnabled(ZoomOutButton().IsEnabled());
         OverflowFitVerticallyItem().IsEnabled(FitPageSplitButton().IsEnabled());
@@ -1212,6 +1214,12 @@ namespace winrt::urPDF::implementation
         {
             return toolbarItem.Visibility() == xaml::Visibility::Collapsed ? xaml::Visibility::Visible : xaml::Visibility::Collapsed;
         };
+        OverflowPreviousPageItem().Visibility(overflowed(PreviousPageButton()));
+        OverflowNextPageItem().Visibility(overflowed(NextPageButton()));
+        OverflowNavigationSeparator().Visibility(
+            OverflowPreviousPageItem().Visibility() == xaml::Visibility::Visible
+            || OverflowNextPageItem().Visibility() == xaml::Visibility::Visible
+                ? xaml::Visibility::Visible : xaml::Visibility::Collapsed);
         OverflowZoomInItem().Visibility(overflowed(ZoomInButton()));
         OverflowZoomOutItem().Visibility(overflowed(ZoomOutButton()));
         OverflowRotateItem().Visibility(overflowed(RotateButton()));
@@ -1423,14 +1431,14 @@ namespace winrt::urPDF::implementation
         if (m_documentViewportController) { m_documentViewportController->HandlePageNumberBoxValueChanged(args); }
     }
 
-    void MainWindow::NextPageButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const&)
+    void MainWindow::NextPageButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
-        if (m_documentViewportController) { m_documentViewportController->HandleNextPageButtonClick(sender.as<controls::Button>()); }
+        if (m_documentViewportController) { m_documentViewportController->HandleNextPageButtonClick(); }
     }
 
-    void MainWindow::PreviousPageButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const&)
+    void MainWindow::PreviousPageButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
-        if (m_documentViewportController) { m_documentViewportController->HandlePreviousPageButtonClick(sender.as<controls::Button>()); }
+        if (m_documentViewportController) { m_documentViewportController->HandlePreviousPageButtonClick(); }
     }
 
     winrt::fire_and_forget MainWindow::PdfScrollViewer_ViewChanged(foundation::IInspectable const& sender, controls::ScrollViewerViewChangedEventArgs const& args)

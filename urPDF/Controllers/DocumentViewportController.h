@@ -97,8 +97,8 @@ namespace winrt::urPDF::implementation
         void HandleScrollViewerViewChanged(controls::ScrollViewer const& scrollViewer,
             controls::ScrollViewerViewChangedEventArgs const& args);
         void HandlePageNumberBoxValueChanged(controls::NumberBoxValueChangedEventArgs const& args);
-        void HandleNextPageButtonClick(controls::Button const& button);
-        void HandlePreviousPageButtonClick(controls::Button const& button);
+        void HandleNextPageButtonClick();
+        void HandlePreviousPageButtonClick();
         void HandleRotateButtonClick();
         void HandleZoomInButtonClick();
         void HandleZoomOutButtonClick();
