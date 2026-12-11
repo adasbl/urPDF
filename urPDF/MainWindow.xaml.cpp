@@ -18,6 +18,7 @@
 #include "Rendering/PageOverlayController.h"
 #include "Rendering/PageRenderController.h"
 #include "Settings/AppSettings.h"
+#include "Settings/BackdropAvailability.h"
 #include "App.xaml.h"
 #include "SettingsPage.xaml.h"
 #include "AboutPage.xaml.h"
@@ -622,7 +623,7 @@ namespace winrt::urPDF::implementation
         auto settings = urpdf::AppSettings::Instance().Get();
 
         ApplyTheme(winrt::hstring{ urpdf::ToString(settings.theme) });
-        ApplyBackdrop(winrt::hstring{ urpdf::ToString(settings.backdrop) });
+        ApplyBackdrop(settings.backdrop);
         ApplyTextSelectionColor(settings.useWindowsAccentColorForTextSelection);
         if (m_pageSelectionController)
         {
@@ -653,33 +654,44 @@ namespace winrt::urPDF::implementation
         }
     }
 
-    void MainWindow::ApplyBackdrop(winrt::hstring const& transparencyValue)
+    void MainWindow::RefreshBackdrop()
     {
-        bool useSolidBackground = true;
-        if (transparencyValue == L"Mica")
+        if (m_isClosed) { return; }
+
+        auto settings = urpdf::AppSettings::Instance().Get();
+        ApplyBackdrop(settings.backdrop);
+        if (auto page = SettingsFrame().Content().try_as<winrt::urPDF::SettingsPage>())
+        {
+            winrt::get_self<SettingsPage>(page)->RefreshBackdropAvailability();
+        }
+    }
+
+    void MainWindow::ApplyBackdrop(urpdf::Backdrop requestedBackdrop)
+    {
+        const auto capabilities = xaml::Application::Current().as<App>()->QueryBackdropCapabilities();
+        const auto resolved = urpdf::ResolveBackdrop(requestedBackdrop, capabilities);
+
+        if (resolved.effectiveBackdrop == urpdf::Backdrop::Mica)
         {
             auto mica = media::MicaBackdrop();
             mica.Kind(backdrops::MicaKind::Base);
             this->SystemBackdrop(mica);
-            useSolidBackground = false;
         }
-        else if (transparencyValue == L"MicaAlt")
+        else if (resolved.effectiveBackdrop == urpdf::Backdrop::MicaAlt)
         {
             media::MicaBackdrop backdrop;
             backdrop.Kind(backdrops::MicaKind::BaseAlt);
             SystemBackdrop(backdrop);
-            useSolidBackground = false;
         }
         else
         {
             this->SystemBackdrop(nullptr);
-            useSolidBackground = true;
         }
 
-        SolidBackgroundLayer().Visibility(useSolidBackground ? xaml::Visibility::Visible : xaml::Visibility::Collapsed);
+        SolidBackgroundLayer().Visibility(resolved.useSolidBackground ? xaml::Visibility::Visible : xaml::Visibility::Collapsed);
         if (m_defaultViewerPromptController)
         {
-            m_defaultViewerPromptController->SetUseSolidBackground(useSolidBackground);
+            m_defaultViewerPromptController->SetUseSolidBackground(resolved.useSolidBackground);
         }
     }
 

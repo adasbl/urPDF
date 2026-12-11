@@ -1,9 +1,12 @@
 #pragma once
 
 #include "App.xaml.g.h"
+#include "Settings/BackdropAvailability.h"
 #include "Startup/ActivationChannel.h"
 #include "Startup/WindowCreationOptions.h"
 #include <winrt/Microsoft.UI.h>
+#include <winrt/Microsoft.UI.Dispatching.h>
+#include <winrt/Windows.UI.ViewManagement.h>
 
 #include <cstdint>
 #include <memory>
@@ -48,16 +51,22 @@ namespace winrt::urPDF::implementation
         void WindowMoveSizeEntered(Microsoft::UI::WindowId const& id);
         void WindowMoveSizeExited(Microsoft::UI::WindowId const& id);
         void ApplySettingsToWindows();
+        void RefreshBackdropForWindows();
+        ::urpdf::BackdropCapabilities QueryBackdropCapabilities() const noexcept;
         void ExitApplication();
         bool TryClaimDefaultPdfViewerPrompt() noexcept;
         std::shared_ptr<::urpdf::MuPdfRuntime> MuPdfRuntime() const noexcept;
         std::uint64_t AllocateDocumentId() noexcept;
 
     private:
+        void StartObservingSystemTransparency(Microsoft::UI::Dispatching::DispatcherQueue const& dispatcher);
+        void StopObservingSystemTransparency() noexcept;
         void SchedulePendingWindowCloses();
         void OpenActivationDocuments(std::vector<::urpdf::WindowCreationOptions> const& documents);
         std::shared_ptr<::urpdf::MuPdfRuntime> m_muPdfRuntime;
         ::urpdf::ActivationPayload m_initialActivation;
+        winrt::Windows::UI::ViewManagement::UISettings m_uiSettings{ nullptr };
+        winrt::Windows::UI::ViewManagement::UISettings::AdvancedEffectsEnabledChanged_revoker m_advancedEffectsChangedRevoker;
         std::vector<winrt::Microsoft::UI::Xaml::Window> m_windows;
         winrt::weak_ref<winrt::Microsoft::UI::Xaml::Window> m_lastActiveWindow;
         std::set<std::uint64_t> m_windowsInMoveSize;

@@ -22,6 +22,7 @@ namespace winrt::urPDF::implementation
 
         void OnNavigatedTo(xaml::Navigation::NavigationEventArgs const& args);
         void LoadSavedSettings();
+        void RefreshBackdropAvailability();
 
         void ThemeSelection_SelectionChanged(foundation::IInspectable const& sender, controls::SelectionChangedEventArgs const& args);
         void TransparencySelection_SelectionChanged(foundation::IInspectable const& sender, controls::SelectionChangedEventArgs const& args);

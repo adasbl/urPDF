@@ -29,6 +29,7 @@ namespace winrt::urPDF::implementation
 
         static void NavigateToCategory(controls::Frame const& frame, urpdf::SettingsCategory category);
 
+        void RefreshBackdropAvailability();
         void RefreshDefaultPdfViewerStatus();
         void LoadSavedSettings();
 

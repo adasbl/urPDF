@@ -7,6 +7,7 @@
 #include "Pdf/MuPdfRuntime.h"
 #include "Printing/PrintController.h"
 #include "Rendering/PdfDocumentSession.h"
+#include "Settings/AppSettings.h"
 #include "Startup/WindowCreationOptions.h"
 
 // Standard C++
@@ -53,7 +54,8 @@ namespace winrt::urPDF::implementation
         void DisplayPageCount(int32_t value);
 
         void ApplyTheme(winrt::hstring const& themeName);
-        void ApplyBackdrop(winrt::hstring const& transparency);
+        void ApplyBackdrop(urpdf::Backdrop backdrop);
+        void RefreshBackdrop();
         void ApplyTextSelectionColor(bool useWindowsAccentColor);
         void LoadSettings();
 

@@ -176,6 +176,9 @@
     <ClCompile Include="Settings\AppSettings.cpp">
       <Filter>Settings</Filter>
     </ClCompile>
+    <ClCompile Include="Settings\BackdropAvailability.cpp">
+      <Filter>Settings</Filter>
+    </ClCompile>
     <ClCompile Include="Settings\DefaultPdfViewer.cpp">
       <Filter>Settings</Filter>
     </ClCompile>
@@ -341,6 +344,9 @@
       <Filter>Controllers</Filter>
     </ClInclude>
     <ClInclude Include="Settings\AppSettings.h">
+      <Filter>Settings</Filter>
+    </ClInclude>
+    <ClInclude Include="Settings\BackdropAvailability.h">
       <Filter>Settings</Filter>
     </ClInclude>
     <ClInclude Include="Settings\DefaultPdfViewer.h">

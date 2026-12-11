@@ -22,6 +22,7 @@
 
 #include <winrt/Windows.ApplicationModel.Activation.h>
 #include <winrt/Microsoft.Windows.AppLifecycle.h>
+#include <winrt/Microsoft.UI.Composition.SystemBackdrops.h>
 #include <winrt/Microsoft.UI.Windowing.h>
 #include <winrt/Microsoft.UI.Dispatching.h>
 
@@ -337,10 +338,13 @@ namespace winrt::urPDF::implementation
     {
         DispatcherShutdownMode(Microsoft::UI::Xaml::DispatcherShutdownMode::OnLastWindowClose);
 
+        auto dispatcher = Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
+        StartObservingSystemTransparency(dispatcher);
+
         OpenActivationDocuments(DocumentsFromPayload(m_initialActivation));
         m_initialActivation.filePaths.clear();
 
-        Activations().Attach(Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread(),
+        Activations().Attach(dispatcher,
             [weakThis = get_weak()](::urpdf::ActivationPayload const& payload)
             {
                 if (auto self = weakThis.get())
@@ -348,6 +352,48 @@ namespace winrt::urPDF::implementation
                     self->OpenActivationDocuments(DocumentsFromPayload(payload));
                 }
             });
+    }
+
+    void App::StartObservingSystemTransparency(Microsoft::UI::Dispatching::DispatcherQueue const& dispatcher)
+    {
+        if (m_uiSettings) { return; }
+
+        try
+        {
+            m_uiSettings = winrt::Windows::UI::ViewManagement::UISettings{};
+            m_advancedEffectsChangedRevoker = m_uiSettings.AdvancedEffectsEnabledChanged(
+                winrt::auto_revoke,
+                [weakThis = get_weak(), dispatcher](
+                    winrt::Windows::UI::ViewManagement::UISettings const&,
+                    winrt::Windows::Foundation::IInspectable const&)
+                {
+                    if (!dispatcher) { return; }
+                    dispatcher.TryEnqueue([weakThis]
+                    {
+                        if (auto self = weakThis.get())
+                        {
+                            self->RefreshBackdropForWindows();
+                        }
+                    });
+                });
+        }
+        catch (...)
+        {
+            m_advancedEffectsChangedRevoker.revoke();
+            m_uiSettings = nullptr;
+        }
+    }
+
+    void App::StopObservingSystemTransparency() noexcept
+    {
+        try
+        {
+            m_advancedEffectsChangedRevoker.revoke();
+            m_uiSettings = nullptr;
+        }
+        catch (...)
+        {
+        }
     }
 
     void App::OpenActivationDocuments(std::vector<::urpdf::WindowCreationOptions> const& documents)
@@ -425,6 +471,7 @@ namespace winrt::urPDF::implementation
                 self->SchedulePendingWindowCloses();
                 if (self->m_windows.empty() && self->m_muPdfRuntime)
                 {
+                    self->StopObservingSystemTransparency();
                     StopReceivingActivations();
                     auto runtime = std::move(self->m_muPdfRuntime);
                     runtime->Work().Stop();
@@ -515,6 +562,37 @@ namespace winrt::urPDF::implementation
         {
             get_self<MainWindow>(window.as<winrt::urPDF::MainWindow>())->LoadSettings();
         }
+    }
+
+    void App::RefreshBackdropForWindows()
+    {
+        auto windows = m_windows;
+        for (auto const& window : windows)
+        {
+            get_self<MainWindow>(window.as<winrt::urPDF::MainWindow>())->RefreshBackdrop();
+        }
+    }
+
+    ::urpdf::BackdropCapabilities App::QueryBackdropCapabilities() const noexcept
+    {
+        bool micaSupported = false;
+        bool advancedEffectsEnabled = false;
+        try
+        {
+            micaSupported = winrt::Microsoft::UI::Composition::SystemBackdrops::MicaController::IsSupported();
+        }
+        catch (...)
+        {
+        }
+        try
+        {
+            auto uiSettings = m_uiSettings ? m_uiSettings : winrt::Windows::UI::ViewManagement::UISettings{};
+            advancedEffectsEnabled = uiSettings.AdvancedEffectsEnabled();
+        }
+        catch (...)
+        {
+        }
+        return { micaSupported, advancedEffectsEnabled };
     }
 
     void App::ExitApplication()
