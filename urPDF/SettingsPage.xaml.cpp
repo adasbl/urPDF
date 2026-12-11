@@ -174,6 +174,14 @@ namespace winrt::urPDF::implementation
         SettingsBreadcrumbBar().ItemsSource(items);
     }
 
+    void SettingsPage::RefreshBackdropAvailability()
+    {
+        if (auto page = InnerSettingsFrame().Content().try_as<winrt::urPDF::AppearanceSettingsPage>())
+        {
+            winrt::get_self<AppearanceSettingsPage>(page)->RefreshBackdropAvailability();
+        }
+    }
+
     void SettingsPage::RefreshDefaultPdfViewerStatus()
     {
         if (auto page = InnerSettingsFrame().Content().try_as<winrt::urPDF::DefaultPdfViewerSettingsPage>())

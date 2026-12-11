@@ -11,6 +11,7 @@
 // Project
 #include "App.xaml.h"
 #include "Settings/AppSettings.h"
+#include "Settings/BackdropAvailability.h"
 
 // Standard C++
 #include <cstdint>
@@ -46,8 +47,26 @@ namespace winrt::urPDF::implementation
 
         auto settings = urpdf::AppSettings::Instance().Get();
         ThemeComboBox().SelectedIndex(static_cast<int32_t>(settings.theme));
-        TransparencyComboBox().SelectedIndex(static_cast<int32_t>(settings.backdrop));
+        RefreshBackdropAvailability();
         UseWindowsAccentColorForTextSelectionToggle().IsOn(settings.useWindowsAccentColorForTextSelection);
+    }
+
+    void AppearanceSettingsPage::RefreshBackdropAvailability()
+    {
+        const bool wasInitializing = m_isInitializing;
+        m_isInitializing = true;
+        auto restoreInitializing = wil::scope_exit([this, wasInitializing]
+        {
+            m_isInitializing = wasInitializing;
+        });
+
+        const auto settings = urpdf::AppSettings::Instance().Get();
+        const auto capabilities = xaml::Application::Current().as<App>()->QueryBackdropCapabilities();
+        const auto resolved = urpdf::ResolveBackdrop(settings.backdrop, capabilities);
+
+        TransparencyComboBox().IsEnabled(resolved.selectorEnabled);
+        TransparencyComboBox().SelectedIndex(static_cast<int32_t>(resolved.effectiveBackdrop));
+        TransparencyEffectCard().Description(winrt::hstring{ urpdf::BackdropDescriptionFor(resolved.availability) });
     }
 
     void AppearanceSettingsPage::ThemeSelection_SelectionChanged(foundation::IInspectable const& sender, controls::SelectionChangedEventArgs const&)
@@ -68,7 +87,7 @@ namespace winrt::urPDF::implementation
 
     void AppearanceSettingsPage::TransparencySelection_SelectionChanged(foundation::IInspectable const& sender, controls::SelectionChangedEventArgs const&)
     {
-        if (m_isInitializing) { return; }
+        if (m_isInitializing || !TransparencyComboBox().IsEnabled()) { return; }
 
         auto comboBox = sender.as<controls::ComboBox>();
         if (auto selectedItem = comboBox.SelectedItem().try_as<controls::ComboBoxItem>())

@@ -33,6 +33,7 @@
             </local:SettingsCard>
 
             <local:SettingsCard
+                x:Name="TransparencyEffectCard"
                 Header="Transparency effect"
                 Description="Choose the window backdrop material"
                 IconGlyph="&#xE81E;">
