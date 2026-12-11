@@ -171,6 +171,7 @@
     <ClInclude Include="Startup\ActivationArguments.h" />
     <ClInclude Include="Startup\ActivationChannel.h" />
     <ClInclude Include="Settings\AppSettings.h" />
+    <ClInclude Include="Settings\BackdropAvailability.h" />
     <ClInclude Include="Settings\DefaultPdfViewer.h" />
     <ClInclude Include="Settings\SettingsNavigation.h" />
     <ClInclude Include="Settings\WindowPlacement.h" />
@@ -306,6 +307,9 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="Settings\AppSettings.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="Settings\BackdropAvailability.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="Settings\DefaultPdfViewer.cpp">
