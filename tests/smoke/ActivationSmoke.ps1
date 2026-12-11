@@ -49,7 +49,7 @@ try {
     $exited = Stop-Main
     Record 'Closing last window ends the process cleanly' ($exited -and $script:main.ExitCode -eq 0) "exit $($script:main.ExitCode)"
 
-    # Setting enabled: activations go to the last active window.
+    # Setting enabled: file activations go to the last active window, while empty launches open a new window.
     Set-OpenInExisting $true
     Start-Main @(Quote $pdfA)
     Wait-Until { (Get-AllTabNames) -contains 'Alpha.pdf' } | Out-Null
@@ -60,9 +60,16 @@ try {
     $relative = Start-Process -FilePath $Executable -ArgumentList 'Relative.pdf' -WorkingDirectory $fixtures -PassThru
     $ok = $relative.WaitForExit(15000) -and (Wait-Until { (Get-AllTabNames) -contains 'Relative.pdf' })
     Record 'On: relative path is resolved and redirected to the main instance' ($ok -and (Get-AppWindows).Count -eq 1) "tabs=$((Get-AllTabNames) -join ', ')"
+    $existingWindows = @(Get-AppWindows)
     $exit = Start-Secondary @()
-    Start-Sleep -Seconds 2
-    Record 'On: launch without file does not open another window' ((Get-AppWindows).Count -eq 1) "windows=$((Get-AppWindows).Count)"
+    $ok = Wait-Until { (Get-AppWindows).Count -eq 2 }
+    Record 'On: launch without file opens new empty window' ($ok -and $exit -eq 0) "windows=$((Get-AppWindows).Count); exit=$exit"
+    foreach ($window in (Get-AppWindows)) {
+        if ($existingWindows -notcontains $window) {
+            [SmokeNative]::PostMessage($window, 0x10, [UIntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+        }
+    }
+    Wait-Until { (Get-AppWindows).Count -eq 1 } | Out-Null
 
     $jobs = @(
         (Start-Process -FilePath $Executable -ArgumentList (Quote $pdfC) -PassThru),
