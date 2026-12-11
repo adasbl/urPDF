@@ -398,7 +398,7 @@ namespace winrt::urPDF::implementation
 
     void App::OpenActivationDocuments(std::vector<::urpdf::WindowCreationOptions> const& documents)
     {
-        if (::urpdf::AppSettings::Instance().Get().openFilesInExistingWindow)
+        if (!documents.empty() && ::urpdf::AppSettings::Instance().Get().openFilesInExistingWindow)
         {
             auto next = documents.begin();
             auto window = LastActiveWindow();
