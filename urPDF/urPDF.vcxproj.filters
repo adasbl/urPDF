@@ -316,6 +316,9 @@
     <ClInclude Include="Core\PdfRenderScale.h">
       <Filter>Core</Filter>
     </ClInclude>
+    <ClInclude Include="Core\ZoomScale.h">
+      <Filter>Core</Filter>
+    </ClInclude>
     <ClInclude Include="Controllers\DefaultViewerPromptController.h">
       <Filter>Controllers</Filter>
     </ClInclude>
