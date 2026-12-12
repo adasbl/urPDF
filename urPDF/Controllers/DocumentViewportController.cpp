@@ -750,10 +750,9 @@ namespace winrt::urPDF::implementation
         auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr;
         if (!session) { return; }
 
-        constexpr float maxZoom = 3.0f;
         constexpr float zoomFactor = 1.1f;
         const float currentZoom = m_host.pdfScrollViewer.ZoomFactor();
-        const float targetZoom = (std::min)(currentZoom * zoomFactor, maxZoom);
+        const float targetZoom = (std::min)(currentZoom * zoomFactor, m_host.pdfScrollViewer.MaxZoomFactor());
 
         if (targetZoom <= currentZoom) { return; }
 
@@ -765,10 +764,9 @@ namespace winrt::urPDF::implementation
         auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr;
         if (!session) { return; }
 
-        constexpr float minZoom = 0.5f;
         constexpr float zoomFactor = 1.1f;
         const float currentZoom = m_host.pdfScrollViewer.ZoomFactor();
-        const float targetZoom = (std::max)(currentZoom / zoomFactor, minZoom);
+        const float targetZoom = (std::max)(currentZoom / zoomFactor, m_host.pdfScrollViewer.MinZoomFactor());
 
         if (targetZoom >= currentZoom) { return; }
 
