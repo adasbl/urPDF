@@ -1,5 +1,6 @@
 #include "CppUnitTest.h"
 #include "Core/DocumentViewState.h"
+#include "Core/ZoomScale.h"
 
 #include <vector>
 #include <limits>
@@ -572,6 +573,28 @@ namespace urPDFTests
             const auto clampedMin = CalculatePageFitView(pages, 3, false, PageFitMode::Horizontal, 1000.0, 900.0, 0.5, 3.0);
             Assert::IsTrue(clampedMin.has_value());
             AssertNear(0.5, clampedMin->zoom, L"clamped to min zoom");
+        }
+
+        TEST_METHOD(FitsLargeSheetsWithinExpandedZoomRange)
+        {
+            constexpr double dipPerPoint = 96.0 / 72.0;
+            const urpdf::PageSize a0{ 2384.0 * dipPerPoint, 3370.0 * dipPerPoint };
+            const double a0Base = urpdf::CalculateBaseLayoutScale({ a0 });
+            const std::vector<PageRect> a0Pages{ { 0.0, 0.0, a0.width * a0Base, a0.height * a0Base } };
+            const auto a0Fit = CalculatePageFitView(a0Pages, 1, false, PageFitMode::Vertical, 1200.0, 900.0,
+                urpdf::MinZoomFactor, urpdf::MaxZoomFactorForBase(a0Base));
+            Assert::IsTrue(a0Fit.has_value());
+            AssertNear(900.0 / a0.height, a0Fit->zoom, L"A0 fits vertically at about 20% without clamping");
+
+            // 914 mm x 20 m plotter roll.
+            const urpdf::PageSize roll{ 2590.87 * dipPerPoint, 56692.91 * dipPerPoint };
+            const double rollBase = urpdf::CalculateBaseLayoutScale({ roll });
+            const std::vector<PageRect> rollPages{ { 0.0, 0.0, roll.width * rollBase, roll.height * rollBase } };
+            const auto rollFit = CalculatePageFitView(rollPages, 1, false, PageFitMode::Vertical, 1200.0, 700.0,
+                urpdf::MinZoomFactor, urpdf::MaxZoomFactorForBase(rollBase));
+            Assert::IsTrue(rollFit.has_value());
+            AssertNear(700.0 / urpdf::MaxUnscaledPageDip, rollFit->zoom, L"Scaled roll fits above the ScrollViewer floor");
+            AssertNear(700.0 / roll.height, urpdf::EffectiveZoom(rollBase, rollFit->zoom), L"Effective zoom shows the whole roll");
         }
 
         TEST_METHOD(RejectsInvalidFitInputs)
