@@ -202,6 +202,7 @@ namespace winrt::urPDF::implementation
         if (m_host.setDisplayPageNumber) { m_host.setDisplayPageNumber(0); }
         if (m_host.setDisplayPageCount) { m_host.setDisplayPageCount(0); }
         m_host.pagesLayout.PageSizes(nullptr);
+        m_host.pdfScrollViewer.MaxZoomFactor(static_cast<float>(urpdf::MaxEffectiveZoom));
         m_pendingLayoutViewZoom = 1.0;
         m_host.pdfScrollViewer.ChangeView(0.0, 0.0, 1.0f, true);
         FinishViewStateChange(nullptr, operation);
@@ -231,20 +232,27 @@ namespace winrt::urPDF::implementation
         const int currentRotation = session->m_viewState.rotation;
         const bool bookView = session->m_viewState.bookView;
 
-        auto pageSizes = winrt::single_threaded_vector<foundation::Size>();
-
         const bool swapDimensions = NormalizeRotation(currentRotation) == 90 || NormalizeRotation(currentRotation) == 270;
         constexpr double dipPerPdfPoint = 96.0 / 72.0;
 
+        std::vector<urpdf::PageSize> unscaledSizes;
+        unscaledSizes.reserve(pages.size());
         for (auto const& page : pages)
         {
-            const double pdfWidth = std::abs(static_cast<double>(page.pdfBounds.x1 - page.pdfBounds.x0));
-            const double pdfHeight = std::abs(static_cast<double>(page.pdfBounds.y1 - page.pdfBounds.y0));
-            const double width = (swapDimensions ? pdfHeight : pdfWidth) * dipPerPdfPoint;
-            const double height = (swapDimensions ? pdfWidth : pdfHeight) * dipPerPdfPoint;
+            unscaledSizes.push_back({ std::abs(static_cast<double>(page.pdfBounds.x1 - page.pdfBounds.x0)) * dipPerPdfPoint,
+                std::abs(static_cast<double>(page.pdfBounds.y1 - page.pdfBounds.y0)) * dipPerPdfPoint });
+        }
+        session->m_baseLayoutScale = urpdf::CalculateBaseLayoutScale(unscaledSizes);
+
+        auto pageSizes = winrt::single_threaded_vector<foundation::Size>();
+        for (auto const& size : unscaledSizes)
+        {
+            const double width = (swapDimensions ? size.height : size.width) * session->m_baseLayoutScale;
+            const double height = (swapDimensions ? size.width : size.height) * session->m_baseLayoutScale;
             pageSizes.Append(foundation::Size{ static_cast<float>((std::max)(1.0, width)), static_cast<float>((std::max)(1.0, height)) });
         }
 
+        m_host.pdfScrollViewer.MaxZoomFactor(static_cast<float>(urpdf::MaxZoomFactorForBase(session->m_baseLayoutScale)));
         m_layoutRotation = NormalizeRotation(currentRotation);
         m_host.pagesLayout.ColumnCount(bookView ? 2 : 1);
         m_host.pagesLayout.PageSizes(pageSizes.GetView());
@@ -766,7 +774,7 @@ namespace winrt::urPDF::implementation
         auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr;
         if (!session) { return; }
 
-        StepZoom(m_host.pdfScrollViewer, 1.0, true);
+        StepZoom(m_host.pdfScrollViewer, session->m_baseLayoutScale, true);
     }
 
     void DocumentViewportController::HandleZoomOutButtonClick()
@@ -774,7 +782,7 @@ namespace winrt::urPDF::implementation
         auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr;
         if (!session) { return; }
 
-        StepZoom(m_host.pdfScrollViewer, 1.0, false);
+        StepZoom(m_host.pdfScrollViewer, session->m_baseLayoutScale, false);
     }
 
     void DocumentViewportController::ResetZoom()
