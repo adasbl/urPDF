@@ -181,6 +181,7 @@
     <ClInclude Include="pch.h" />
     <ClInclude Include="Core\PageBitmapCacheKey.h" />
     <ClInclude Include="Core\PdfRenderScale.h" />
+    <ClInclude Include="Core\ZoomScale.h" />
     <ClInclude Include="Core\DocumentContextMenu.h" />
     <ClInclude Include="Core\DocumentViewState.h" />
     <ClInclude Include="Core\PageLayoutGeometry.h" />

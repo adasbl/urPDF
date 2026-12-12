@@ -23,6 +23,7 @@ Pure native C++ unit tests using the Microsoft Native Unit Test Framework. They 
 - `PageOverlayStateTests.cpp` — realized page overlay lifecycle: binding to a document/page/generation, waiting for bitmap and layout, retaining displayed raster geometry during replacement, resizing, clearing, recycling, and rejecting callbacks from earlier bindings.
 - `PdfRenderScaleTests.cpp` — canonical render scale bucketing, cache reuse across equivalent DPI/zoom combinations, supersampling, book-view layout reduction, and quarter-turn dimension swaps.
 - `PdfBitmapLimitsTests.cpp` — maximum bitmap dimension and total pixel limits, outward pixel rounding, canonical scale reduction for oversized pages, and thin-page edge cases.
+- `ZoomScaleTests.cpp` — zoom preset stepping at range bounds and after float round trips, per-document base layout scale for standard and oversized sheets, and conversions between effective zoom and `ScrollViewer` zoom factor.
 - `DocumentViewStateTests.cpp` — scroll anchor capture/restore, current-page calculation, view-state transition guards across tab switches and cancellations, and fit-to-page / fit-to-width zoom math.
 
 **Document interaction and printing**

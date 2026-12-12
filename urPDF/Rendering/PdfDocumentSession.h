@@ -61,6 +61,8 @@ namespace winrt::urPDF::implementation
         urpdf::DocumentViewState m_viewState{};
         bool m_hasViewAnchor{ false };
         double m_renderZoom{ 1.0 };
+        // Layout DIPs per unscaled DIP; see urpdf::CalculateBaseLayoutScale.
+        double m_baseLayoutScale{ 1.0 };
         std::atomic<std::uint64_t> m_renderGeneration{ 0 };
 
         std::shared_ptr<urpdf::MuPdfRuntime> m_runtime;

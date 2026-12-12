@@ -5,6 +5,7 @@
 
 // Project
 #include "Controllers/PageSelectionController.h"
+#include "Core/ZoomScale.h"
 #include "Rendering/PageOverlayController.h"
 #include "Rendering/PageRenderController.h"
 #include "Rendering/PdfPageRasterizer.h"
@@ -36,6 +37,21 @@ namespace
             (std::max)(0.0, centerX * targetZoom - halfViewportWidth),
             (std::max)(0.0, centerY * targetZoom - halfViewportHeight),
             targetZoom);
+    }
+
+    void StepZoom(controls::ScrollViewer const& scrollViewer, double baseLayoutScale, bool zoomIn)
+    {
+        const double minZoom = scrollViewer.MinZoomFactor();
+        const double maxZoom = scrollViewer.MaxZoomFactor();
+        const double currentZoom = scrollViewer.ZoomFactor();
+        const double effectiveZoom = urpdf::EffectiveZoom(baseLayoutScale, currentZoom);
+        const auto preset = zoomIn ? urpdf::NextZoomIn(effectiveZoom) : urpdf::NextZoomOut(effectiveZoom);
+        const double presetZoom = preset ? urpdf::ZoomFactorForEffectiveZoom(baseLayoutScale, *preset) : 0.0;
+        // Beyond the last preset, step to the ScrollViewer bound (below 10% for oversized sheets).
+        const double targetZoom = std::clamp(presetZoom > 0.0 ? presetZoom : (zoomIn ? maxZoom : minZoom), minZoom, maxZoom);
+        if (zoomIn ? targetZoom <= currentZoom : targetZoom >= currentZoom) { return; }
+
+        ZoomAroundViewportCenter(scrollViewer, static_cast<float>(targetZoom));
     }
 }
 
@@ -186,6 +202,7 @@ namespace winrt::urPDF::implementation
         if (m_host.setDisplayPageNumber) { m_host.setDisplayPageNumber(0); }
         if (m_host.setDisplayPageCount) { m_host.setDisplayPageCount(0); }
         m_host.pagesLayout.PageSizes(nullptr);
+        m_host.pdfScrollViewer.MaxZoomFactor(static_cast<float>(urpdf::MaxEffectiveZoom));
         m_pendingLayoutViewZoom = 1.0;
         m_host.pdfScrollViewer.ChangeView(0.0, 0.0, 1.0f, true);
         FinishViewStateChange(nullptr, operation);
@@ -215,20 +232,27 @@ namespace winrt::urPDF::implementation
         const int currentRotation = session->m_viewState.rotation;
         const bool bookView = session->m_viewState.bookView;
 
-        auto pageSizes = winrt::single_threaded_vector<foundation::Size>();
-
         const bool swapDimensions = NormalizeRotation(currentRotation) == 90 || NormalizeRotation(currentRotation) == 270;
         constexpr double dipPerPdfPoint = 96.0 / 72.0;
 
+        std::vector<urpdf::PageSize> unscaledSizes;
+        unscaledSizes.reserve(pages.size());
         for (auto const& page : pages)
         {
-            const double pdfWidth = std::abs(static_cast<double>(page.pdfBounds.x1 - page.pdfBounds.x0));
-            const double pdfHeight = std::abs(static_cast<double>(page.pdfBounds.y1 - page.pdfBounds.y0));
-            const double width = (swapDimensions ? pdfHeight : pdfWidth) * dipPerPdfPoint;
-            const double height = (swapDimensions ? pdfWidth : pdfHeight) * dipPerPdfPoint;
+            unscaledSizes.push_back({ std::abs(static_cast<double>(page.pdfBounds.x1 - page.pdfBounds.x0)) * dipPerPdfPoint,
+                std::abs(static_cast<double>(page.pdfBounds.y1 - page.pdfBounds.y0)) * dipPerPdfPoint });
+        }
+        session->m_baseLayoutScale = urpdf::CalculateBaseLayoutScale(unscaledSizes);
+
+        auto pageSizes = winrt::single_threaded_vector<foundation::Size>();
+        for (auto const& size : unscaledSizes)
+        {
+            const double width = (swapDimensions ? size.height : size.width) * session->m_baseLayoutScale;
+            const double height = (swapDimensions ? size.width : size.height) * session->m_baseLayoutScale;
             pageSizes.Append(foundation::Size{ static_cast<float>((std::max)(1.0, width)), static_cast<float>((std::max)(1.0, height)) });
         }
 
+        m_host.pdfScrollViewer.MaxZoomFactor(static_cast<float>(urpdf::MaxZoomFactorForBase(session->m_baseLayoutScale)));
         m_layoutRotation = NormalizeRotation(currentRotation);
         m_host.pagesLayout.ColumnCount(bookView ? 2 : 1);
         m_host.pagesLayout.PageSizes(pageSizes.GetView());
@@ -750,14 +774,7 @@ namespace winrt::urPDF::implementation
         auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr;
         if (!session) { return; }
 
-        constexpr float maxZoom = 3.0f;
-        constexpr float zoomFactor = 1.1f;
-        const float currentZoom = m_host.pdfScrollViewer.ZoomFactor();
-        const float targetZoom = (std::min)(currentZoom * zoomFactor, maxZoom);
-
-        if (targetZoom <= currentZoom) { return; }
-
-        ZoomAroundViewportCenter(m_host.pdfScrollViewer, targetZoom);
+        StepZoom(m_host.pdfScrollViewer, session->m_baseLayoutScale, true);
     }
 
     void DocumentViewportController::HandleZoomOutButtonClick()
@@ -765,22 +782,21 @@ namespace winrt::urPDF::implementation
         auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr;
         if (!session) { return; }
 
-        constexpr float minZoom = 0.5f;
-        constexpr float zoomFactor = 1.1f;
-        const float currentZoom = m_host.pdfScrollViewer.ZoomFactor();
-        const float targetZoom = (std::max)(currentZoom / zoomFactor, minZoom);
-
-        if (targetZoom >= currentZoom) { return; }
-
-        ZoomAroundViewportCenter(m_host.pdfScrollViewer, targetZoom);
+        StepZoom(m_host.pdfScrollViewer, session->m_baseLayoutScale, false);
     }
 
     void DocumentViewportController::ResetZoom()
     {
         auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr;
-        if (!session || m_host.pdfScrollViewer.ZoomFactor() == 1.0f) { return; }
+        if (!session) { return; }
 
-        ZoomAroundViewportCenter(m_host.pdfScrollViewer, 1.0f);
+        auto scrollViewer = m_host.pdfScrollViewer;
+        const float targetZoom = static_cast<float>(std::clamp(
+            urpdf::ZoomFactorForEffectiveZoom(session->m_baseLayoutScale, 1.0),
+            static_cast<double>(scrollViewer.MinZoomFactor()), static_cast<double>(scrollViewer.MaxZoomFactor())));
+        if (scrollViewer.ZoomFactor() == targetZoom) { return; }
+
+        ZoomAroundViewportCenter(scrollViewer, targetZoom);
     }
 
     void DocumentViewportController::UpdateFitPageSplitButtonPresentation()

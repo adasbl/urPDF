@@ -56,6 +56,8 @@ namespace urpdf
     {
         // One-based page containing the anchor, independent of the page counter.
         int anchorPage{ 1 };
+        // ScrollViewer zoom factor over the scaled layout; effective zoom also includes the
+        // document's base layout scale.
         double zoom{ 1.0 };
         int rotation{ 0 };
         bool bookView{ false };
