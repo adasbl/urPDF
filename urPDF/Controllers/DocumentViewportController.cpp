@@ -5,6 +5,7 @@
 
 // Project
 #include "Controllers/PageSelectionController.h"
+#include "Core/ZoomScale.h"
 #include "Rendering/PageOverlayController.h"
 #include "Rendering/PageRenderController.h"
 #include "Rendering/PdfPageRasterizer.h"
@@ -36,6 +37,21 @@ namespace
             (std::max)(0.0, centerX * targetZoom - halfViewportWidth),
             (std::max)(0.0, centerY * targetZoom - halfViewportHeight),
             targetZoom);
+    }
+
+    void StepZoom(controls::ScrollViewer const& scrollViewer, double baseLayoutScale, bool zoomIn)
+    {
+        const double minZoom = scrollViewer.MinZoomFactor();
+        const double maxZoom = scrollViewer.MaxZoomFactor();
+        const double currentZoom = scrollViewer.ZoomFactor();
+        const double effectiveZoom = urpdf::EffectiveZoom(baseLayoutScale, currentZoom);
+        const auto preset = zoomIn ? urpdf::NextZoomIn(effectiveZoom) : urpdf::NextZoomOut(effectiveZoom);
+        const double presetZoom = preset ? urpdf::ZoomFactorForEffectiveZoom(baseLayoutScale, *preset) : 0.0;
+        // Beyond the last preset, step to the ScrollViewer bound (below 10% for oversized sheets).
+        const double targetZoom = std::clamp(presetZoom > 0.0 ? presetZoom : (zoomIn ? maxZoom : minZoom), minZoom, maxZoom);
+        if (zoomIn ? targetZoom <= currentZoom : targetZoom >= currentZoom) { return; }
+
+        ZoomAroundViewportCenter(scrollViewer, static_cast<float>(targetZoom));
     }
 }
 
@@ -750,13 +766,7 @@ namespace winrt::urPDF::implementation
         auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr;
         if (!session) { return; }
 
-        constexpr float zoomFactor = 1.1f;
-        const float currentZoom = m_host.pdfScrollViewer.ZoomFactor();
-        const float targetZoom = (std::min)(currentZoom * zoomFactor, m_host.pdfScrollViewer.MaxZoomFactor());
-
-        if (targetZoom <= currentZoom) { return; }
-
-        ZoomAroundViewportCenter(m_host.pdfScrollViewer, targetZoom);
+        StepZoom(m_host.pdfScrollViewer, 1.0, true);
     }
 
     void DocumentViewportController::HandleZoomOutButtonClick()
@@ -764,13 +774,7 @@ namespace winrt::urPDF::implementation
         auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr;
         if (!session) { return; }
 
-        constexpr float zoomFactor = 1.1f;
-        const float currentZoom = m_host.pdfScrollViewer.ZoomFactor();
-        const float targetZoom = (std::max)(currentZoom / zoomFactor, m_host.pdfScrollViewer.MinZoomFactor());
-
-        if (targetZoom >= currentZoom) { return; }
-
-        ZoomAroundViewportCenter(m_host.pdfScrollViewer, targetZoom);
+        StepZoom(m_host.pdfScrollViewer, 1.0, false);
     }
 
     void DocumentViewportController::ResetZoom()
