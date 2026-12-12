@@ -788,9 +788,15 @@ namespace winrt::urPDF::implementation
     void DocumentViewportController::ResetZoom()
     {
         auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr;
-        if (!session || m_host.pdfScrollViewer.ZoomFactor() == 1.0f) { return; }
+        if (!session) { return; }
 
-        ZoomAroundViewportCenter(m_host.pdfScrollViewer, 1.0f);
+        auto scrollViewer = m_host.pdfScrollViewer;
+        const float targetZoom = static_cast<float>(std::clamp(
+            urpdf::ZoomFactorForEffectiveZoom(session->m_baseLayoutScale, 1.0),
+            static_cast<double>(scrollViewer.MinZoomFactor()), static_cast<double>(scrollViewer.MaxZoomFactor())));
+        if (scrollViewer.ZoomFactor() == targetZoom) { return; }
+
+        ZoomAroundViewportCenter(scrollViewer, targetZoom);
     }
 
     void DocumentViewportController::UpdateFitPageSplitButtonPresentation()
