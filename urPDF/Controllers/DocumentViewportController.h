@@ -114,7 +114,7 @@ namespace winrt::urPDF::implementation
             bool bookView{ false };
         };
 
-        enum class ViewRestorePhase { None, Layout, Zoom, Offsets };
+        enum class ViewRestorePhase { None, Layout, Geometry, Zoom, Offsets };
 
         bool IsClosed() const;
         std::optional<urpdf::DocumentViewState> CaptureViewState(std::shared_ptr<PdfDocumentSession> const& session);

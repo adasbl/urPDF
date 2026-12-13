@@ -508,6 +508,20 @@ namespace winrt::urPDF::implementation
             {
                 m_pendingRestoreState->anchorPage = std::clamp(target.anchorPage, 1, session->m_pagecount);
             }
+            m_viewRestorePhase = ViewRestorePhase::Geometry;
+        }
+
+        if (m_isViewChanging || (session && session->m_pagecount > 0 && !HasViewGeometry(session))
+            || scrollViewer.ViewportWidth() <= 0.0 || scrollViewer.ViewportHeight() <= 0.0)
+        {
+            m_pendingViewSnapshot.reset();
+            QueuePendingViewStateSave();
+            return;
+        }
+
+        if (m_viewRestorePhase == ViewRestorePhase::Geometry)
+        {
+            const auto& target = *m_pendingRestoreState;
             const double zoom = std::isfinite(target.zoom) && target.zoom > 0.0 ? target.zoom : 1.0;
             m_pendingLayoutViewZoom = static_cast<float>(std::clamp(zoom,
                 static_cast<double>(scrollViewer.MinZoomFactor()), static_cast<double>(scrollViewer.MaxZoomFactor())));
@@ -518,13 +532,6 @@ namespace winrt::urPDF::implementation
             return;
         }
 
-        if (m_isViewChanging || (session && session->m_pagecount > 0 && !HasViewGeometry(session))
-            || scrollViewer.ViewportWidth() <= 0.0 || scrollViewer.ViewportHeight() <= 0.0)
-        {
-            m_pendingViewSnapshot.reset();
-            QueuePendingViewStateSave();
-            return;
-        }
         if (m_pendingLayoutViewZoom && std::abs(scrollViewer.ZoomFactor() - *m_pendingLayoutViewZoom) > 0.001)
         {
             m_pendingViewSnapshot.reset();
