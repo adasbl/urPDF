@@ -1,5 +1,6 @@
 // Corresponding
 #include "DocumentViewState.h"
+#include "Core/ZoomScale.h"
 
 // Standard C++
 #include <algorithm>
@@ -197,6 +198,23 @@ namespace urpdf
         }
 
         return isScrolledToEnd && lastVisiblePage ? lastVisiblePage : largestPage;
+    }
+
+    std::optional<double> CalculateInitialZoom(std::vector<PageRect> const& pages, bool bookView,
+        double viewportWidth, double viewportHeight, double baseLayoutScale, double minZoom, double maxZoom)
+    {
+        const double defaultZoom = ZoomFactorForEffectiveZoom(baseLayoutScale, 1.0);
+        if (!IsPositiveFinite(viewportWidth) || !IsPositiveFinite(viewportHeight) || !IsPositiveFinite(defaultZoom)
+            || !IsPositiveFinite(minZoom) || !IsPositiveFinite(maxZoom) || minZoom > maxZoom)
+        {
+            return std::nullopt;
+        }
+
+        const auto row = CalculatePageFitRowBounds(pages, 1, bookView);
+        if (!row) { return std::nullopt; }
+
+        const double fitZoom = (std::min)(viewportWidth / row->width, viewportHeight / row->height);
+        return std::clamp((std::min)(defaultZoom, fitZoom), minZoom, maxZoom);
     }
 
     std::optional<PageFitView> CalculatePageFitView(std::vector<PageRect> const& pages,

@@ -9,6 +9,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 namespace urPDFTests
 {
+    using urpdf::CalculateInitialZoom;
     using urpdf::CalculatePageFitScrollOffsets;
     using urpdf::CalculatePageFitView;
     using urpdf::CaptureViewAnchor;
@@ -450,6 +451,60 @@ namespace urPDFTests
             Assert::IsFalse(guard.Complete(closing));
             Assert::IsTrue(guard.IsPending());
             Assert::IsTrue(guard.Complete(opening));
+        }
+    };
+
+    TEST_CLASS(InitialZoomTests)
+    {
+    public:
+        TEST_METHOD(KeepsFittingPagesAtActualSize)
+        {
+            const std::vector<PageRect> pages{ { 0, 0, 794, 1123 } };
+            AssertNear(1.0, CalculateInitialZoom(pages, false, 794, 1123, 1, 0.1, 10).value(), L"Exact fit");
+            AssertNear(1.0, CalculateInitialZoom(pages, false, 1920, 1600, 1, 0.1, 10).value(), L"No enlargement");
+        }
+
+        TEST_METHOD(FitsOversizedPagesAlongTheLimitingAxis)
+        {
+            const std::vector<PageRect> portrait{ { 0, 0, 3179, 4493 } };
+            const std::vector<PageRect> landscape{ { 0, 0, 4493, 3179 } };
+            AssertNear(900.0 / 4493, CalculateInitialZoom(portrait, false, 1200, 900, 1, 0.1, 10).value(), L"Height");
+            AssertNear(1000.0 / 4493, CalculateInitialZoom(landscape, false, 1000, 900, 1, 0.1, 10).value(), L"Width");
+        }
+
+        TEST_METHOD(FitsFirstSpreadIncludingSpacingAndTallerPage)
+        {
+            auto pages = TwoColumns(3);
+            pages[1].height = 1000;
+            pages[2].width = 5000;
+            AssertNear(0.5, CalculateInitialZoom(pages, true, 605, 800, 1, 0.1, 10).value(), L"Spread width");
+            AssertNear(0.6, CalculateInitialZoom(pages, true, 1210, 600, 1, 0.1, 10).value(), L"Spread height");
+        }
+
+        TEST_METHOD(UsesEffectiveZoomAndOnlyTheFirstPageInMixedDocuments)
+        {
+            const std::vector<PageRect> pages{ { 0, 0, 300, 400 }, { 0, 410, 6000, 4000 } };
+            AssertNear(2.0, CalculateInitialZoom(pages, false, 900, 1200, 0.5, 0.1, 20).value(), L"100% effective");
+            AssertNear(1.5, CalculateInitialZoom(pages, false, 900, 600, 0.5, 0.1, 20).value(), L"75% effective");
+        }
+
+        TEST_METHOD(RespectsViewerLimits)
+        {
+            const auto pages = SingleColumn(1);
+            AssertNear(0.1, CalculateInitialZoom(pages, false, 30, 40, 1, 0.1, 10).value(), L"Minimum");
+            AssertNear(1.5, CalculateInitialZoom(pages, false, 1800, 2400, 0.5, 0.1, 1.5).value(), L"Maximum");
+        }
+
+        TEST_METHOD(RejectsMissingGeometryAndInvalidScaleOrBounds)
+        {
+            const auto pages = SingleColumn(1);
+            const auto nan = std::numeric_limits<double>::quiet_NaN();
+            Assert::IsFalse(CalculateInitialZoom({}, false, 600, 800, 1, 0.1, 10).has_value());
+            Assert::IsFalse(CalculateInitialZoom({ {} }, false, 600, 800, 1, 0.1, 10).has_value());
+            Assert::IsFalse(CalculateInitialZoom(pages, false, 0, 800, 1, 0.1, 10).has_value());
+            Assert::IsFalse(CalculateInitialZoom(pages, false, 600, nan, 1, 0.1, 10).has_value());
+            Assert::IsFalse(CalculateInitialZoom(pages, false, 600, 800, 0, 0.1, 10).has_value());
+            Assert::IsFalse(CalculateInitialZoom(pages, false, 600, 800, 1, 2, 1).has_value());
         }
     };
 

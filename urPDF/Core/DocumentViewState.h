@@ -115,6 +115,9 @@ namespace urpdf
     // Missing/invalid anchors return nullopt; callers restore the document start instead.
     std::optional<ScrollOffsets> RestoreViewAnchor(DocumentViewState const& state, std::vector<PageRect> const& pages, ViewportGeometry const& viewport);
     std::optional<int> CurrentPageNumber(std::vector<PageRect> const& pages, ViewportGeometry const& viewport);
+    // Fit the first measured row on both axes, capped at 100% effective zoom.
+    std::optional<double> CalculateInitialZoom(std::vector<PageRect> const& pages, bool bookView,
+        double viewportWidth, double viewportHeight, double baseLayoutScale, double minZoom, double maxZoom);
     // Computes one-shot zoom-to-fit for the current page (or book-view row) using already rotated layout rects.
     std::optional<PageFitView> CalculatePageFitView(std::vector<PageRect> const& pages,
         int pageNumber, bool bookView, PageFitMode mode,
