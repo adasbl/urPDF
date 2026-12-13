@@ -522,9 +522,22 @@ namespace winrt::urPDF::implementation
         if (m_viewRestorePhase == ViewRestorePhase::Geometry)
         {
             const auto& target = *m_pendingRestoreState;
-            const double zoom = std::isfinite(target.zoom) && target.zoom > 0.0 ? target.zoom : 1.0;
-            m_pendingLayoutViewZoom = static_cast<float>(std::clamp(zoom,
-                static_cast<double>(scrollViewer.MinZoomFactor()), static_cast<double>(scrollViewer.MaxZoomFactor())));
+            const double minZoom = scrollViewer.MinZoomFactor();
+            const double maxZoom = scrollViewer.MaxZoomFactor();
+            double zoom = std::isfinite(target.zoom) && target.zoom > 0.0 ? target.zoom : 1.0;
+            if (!m_pendingRestoreHasAnchor && session->m_pagecount > 0)
+            {
+                std::vector<urpdf::PageRect> pages;
+                urpdf::ViewportGeometry viewport;
+                ReadViewGeometry(session, pages, viewport);
+                if (auto initialZoom = urpdf::CalculateInitialZoom(pages, target.bookView,
+                    viewport.width, viewport.height, session->m_baseLayoutScale, minZoom, maxZoom))
+                {
+                    zoom = *initialZoom;
+                    m_pendingPageFit = PendingPageFit{ 1, target.bookView };
+                }
+            }
+            m_pendingLayoutViewZoom = static_cast<float>(std::clamp(zoom, minZoom, maxZoom));
             m_viewRestorePhase = ViewRestorePhase::Zoom;
             m_pendingViewSnapshot.reset();
             scrollViewer.ChangeView(nullptr, nullptr, static_cast<float>(*m_pendingLayoutViewZoom), true);
@@ -860,7 +873,7 @@ namespace winrt::urPDF::implementation
         if (IsClosed() || isOpening) { return; }
         auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr;
         if (!session || !session->m_layoutLoaded || session->m_pagecount <= 0) { return; }
-        if (m_viewStateGuard.IsPending() && !m_pendingPageFit) { return; }
+        if (m_viewStateGuard.IsPending() && (m_pendingRestoreState || !m_pendingPageFit)) { return; }
         if (!HasViewGeometry(session)) { return; }
 
         std::vector<urpdf::PageRect> pages;
