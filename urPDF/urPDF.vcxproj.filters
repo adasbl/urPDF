@@ -313,6 +313,9 @@
     <ClInclude Include="Core\PageText.h">
       <Filter>Core</Filter>
     </ClInclude>
+    <ClInclude Include="Core\PageRenderPlan.h">
+      <Filter>Core</Filter>
+    </ClInclude>
     <ClInclude Include="Core\PdfRenderScale.h">
       <Filter>Core</Filter>
     </ClInclude>
@@ -398,6 +401,9 @@
       <Filter>Rendering</Filter>
     </ClInclude>
     <ClInclude Include="Rendering\PdfDocumentSession.h">
+      <Filter>Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="Rendering\PageRasterBounds.h">
       <Filter>Rendering</Filter>
     </ClInclude>
     <ClInclude Include="Rendering\PdfPageRasterizer.h">

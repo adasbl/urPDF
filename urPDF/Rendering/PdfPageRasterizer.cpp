@@ -4,7 +4,7 @@
 #include "Rendering/PdfPageRasterizer.h"
 
 // Project
-#include "Core/PdfRenderScale.h"
+#include "Rendering/PageRasterBounds.h"
 
 // Standard C++
 #include <cmath>
@@ -30,28 +30,9 @@ namespace winrt::urPDF::implementation
         return rotation < 0 ? rotation + 360 : rotation;
     }
 
-    bool ValidPageBounds(fz_rect bounds) noexcept
+    bool TryPageRasterBounds(fz_rect pageBounds, int rotation, int bucket, fz_matrix& transform, fz_irect& bbox)
     {
-        return std::isfinite(bounds.x0) && std::isfinite(bounds.y0) && std::isfinite(bounds.x1) && std::isfinite(bounds.y1)
-            && bounds.x1 > bounds.x0 && bounds.y1 > bounds.y0 && !fz_is_infinite_rect(bounds);
-    }
-
-    bool TryPageRasterBounds(fz_rect pageBounds, int rotation, int bucket, fz_matrix& transform, fz_irect& bbox, bool allowEmpty)
-    {
-        if (!ValidPageBounds(pageBounds)) { return false; }
-        const double scale = urpdf::RenderScaleForBucket(bucket);
-        if (scale <= 0.0 || scale > (std::numeric_limits<float>::max)()) { return false; }
-        const float rasterScale = static_cast<float>(scale);
-        if (rasterScale == 0.0f) { return allowEmpty; }
-        transform = fz_concat(fz_scale(rasterScale, rasterScale), fz_rotate(NormalizeRotation(rotation)));
-        const fz_rect rect = fz_transform_rect(pageBounds, transform);
-        for (float coordinate : { rect.x0, rect.y0, rect.x1, rect.y1 })
-        {
-            if (!std::isfinite(coordinate) || coordinate <= static_cast<float>(FZ_MIN_INF_RECT) || coordinate >= static_cast<float>(FZ_MAX_INF_RECT)) { return false; }
-        }
-        bbox = fz_round_rect(rect);
-        if (bbox.x1 == bbox.x0) { ++bbox.x1; }
-        if (bbox.y1 == bbox.y0) { ++bbox.y1; }
+        if (!MeasurePageRaster(pageBounds, rotation, bucket, transform, bbox)) { return false; }
         const std::int64_t width = static_cast<std::int64_t>(bbox.x1) - bbox.x0;
         const std::int64_t height = static_cast<std::int64_t>(bbox.y1) - bbox.y0;
         std::size_t bufferBytes = 0;
@@ -65,8 +46,8 @@ namespace winrt::urPDF::implementation
             {
                 fz_matrix transform;
                 fz_irect bbox;
-                return TryPageRasterBounds(pageBounds, rotation, candidate, transform, bbox, true);
-            });
+                return TryPageRasterBounds(pageBounds, rotation, candidate, transform, bbox);
+            }, urpdf::MinRasterBucket);
         fz_matrix transform;
         fz_irect bbox;
         return TryPageRasterBounds(pageBounds, rotation, bucket, transform, bbox) ? bucket : 0;

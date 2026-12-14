@@ -17,14 +17,12 @@ extern "C" {
 namespace winrt::urPDF::implementation
 {
     int NormalizeRotation(int rotation) noexcept;
-    bool ValidPageBounds(fz_rect bounds) noexcept;
     bool TryPageRasterBounds(
         fz_rect pageBounds,
         int rotation,
         int bucket,
         fz_matrix& transform,
-        fz_irect& bbox,
-        bool allowEmpty = false);
+        fz_irect& bbox);
     int LimitedPageRenderScaleBucket(fz_rect pageBounds, int rotation, double requestedScale);
     fz_pixmap* RenderPagePixmap(
         fz_context* ctx,

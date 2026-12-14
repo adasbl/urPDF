@@ -180,6 +180,7 @@
     <ClInclude Include="Startup\WindowCreationOptions.h" />
     <ClInclude Include="pch.h" />
     <ClInclude Include="Core\PageBitmapCacheKey.h" />
+    <ClInclude Include="Core\PageRenderPlan.h" />
     <ClInclude Include="Core\PdfRenderScale.h" />
     <ClInclude Include="Core\ZoomScale.h" />
     <ClInclude Include="Core\DocumentContextMenu.h" />
@@ -260,6 +261,7 @@
     <ClInclude Include="Rendering\PageRenderController.h" />
     <ClInclude Include="Rendering\PageRenderTypes.h" />
     <ClInclude Include="Rendering\PdfDocumentSession.h" />
+    <ClInclude Include="Rendering\PageRasterBounds.h" />
     <ClInclude Include="Rendering\PdfPageRasterizer.h" />
   </ItemGroup>
   <ItemGroup>

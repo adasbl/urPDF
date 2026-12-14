@@ -67,11 +67,11 @@ namespace urpdf
     }
 
     template<typename Fits>
-    int SelectLimitedRenderScaleBucket(int requestedBucket, Fits fits)
+    int SelectLimitedRenderScaleBucket(int requestedBucket, Fits fits, int minimumBucket = 1)
     {
-        if (requestedBucket <= 0 || RenderScaleForBucket(requestedBucket) <= 0.0) { return 0; }
+        if (minimumBucket <= 0 || requestedBucket < minimumBucket || RenderScaleForBucket(requestedBucket) <= 0.0) { return 0; }
         if (fits(requestedBucket)) { return requestedBucket; }
-        int low = 1;
+        int low = minimumBucket;
         int high = requestedBucket - 1;
         int selected = 0;
         while (low <= high)
