@@ -55,6 +55,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="PdfRenderScaleTests.cpp" />
+    <ClCompile Include="PageBitmapCacheTests.cpp" />
     <ClCompile Include="PdfBitmapLimitsTests.cpp" />
     <ClCompile Include="ZoomScaleTests.cpp" />
     <ClCompile Include="PrintLayoutTests.cpp" />
@@ -105,6 +106,8 @@
     <ClCompile Include="..\urPDF\Core\PageCoordinateMapping.cpp" />
     <ClCompile Include="..\urPDF\Core\PageTileGeometry.cpp" />
     <ClInclude Include="..\urPDF\Core\PageBitmapCacheKey.h" />
+    <ClInclude Include="..\urPDF\Core\BitmapLru.h" />
+    <ClInclude Include="..\urPDF\Core\TileBufferSlot.h" />
     <ClInclude Include="..\urPDF\Core\PageRenderPlan.h" />
     <ClInclude Include="..\urPDF\Core\PdfRenderScale.h" />
     <ClInclude Include="..\urPDF\Core\ZoomScale.h" />

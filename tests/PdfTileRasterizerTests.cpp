@@ -198,9 +198,12 @@ namespace urPDFTests
         {
             TileFixture fixture;
             auto job = fixture.cache.Acquire(fixture.runtime, 0);
+            Assert::IsTrue(fixture.cache.RecordedCount() == 0);
             Assert::IsTrue(job->Record(fixture.document));
+            Assert::IsTrue(fixture.cache.RecordedCount() == 1);
             std::weak_ptr<render::PdfTilePage> weak = job;
             fixture.cache.Retain(1, 2);
+            Assert::IsTrue(fixture.cache.RecordedCount() == 0);
             Assert::IsTrue(fixture.cache.Acquire(fixture.runtime, 0) != job);
             fixture.cache.Clear();
             const auto pix = fixture.Own(job->Render(fixture.context.get(), urpdf::RenderScaleBucket(1), 0, { 0, 0, 32, 32 }));
