@@ -58,6 +58,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="MuPdfDocumentTests.cpp" />
+    <ClCompile Include="PageRenderPlanTests.cpp" />
     <ClCompile Include="PrintRasterizerTests.cpp" />
     <ClInclude Include="TileBoundaryPdf.h" />
     <ClCompile Include="..\urPDF\Core\PrintLayout.cpp" />

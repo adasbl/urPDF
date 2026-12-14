@@ -1,4 +1,5 @@
 #include "CppUnitTest.h"
+#include "Core/PageRenderPlan.h"
 #include "Core/PdfRenderScale.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -26,6 +27,42 @@ namespace urPDFTests
     TEST_CLASS(PdfBitmapLimitsTests)
     {
     public:
+        TEST_METHOD(PlanChecksBothLimitsBeforeReducingScale)
+        {
+            for (const auto size : { urpdf::BitmapSize{ 8192, 2048 }, { 4096, 4096 }, { 4096, 4097 }, { 8193, 1 } })
+            {
+                auto measure = [size](int bucket) -> std::optional<urpdf::PixmapBounds>
+                {
+                    const double scale = urpdf::RenderScaleForBucket(bucket);
+                    return urpdf::PixmapBounds{ 0, 0, static_cast<int>(std::ceil(size.width * scale)),
+                        static_cast<int>(std::ceil(size.height * scale)) };
+                };
+                const auto plan = urpdf::PlanPageRender(1.0, measure);
+                Assert::IsTrue(plan.has_value());
+                Assert::AreEqual(urpdf::RenderScaleBucket(1.0), plan->targetBucket);
+                Assert::AreEqual(size.width, plan->targetBounds.x1);
+                Assert::AreEqual(size.height, plan->targetBounds.y1);
+                const bool tiled = size.width == 8193 || size.height == 4097;
+                Assert::IsTrue((plan->mode == urpdf::PageRenderMode::tiled) == tiled);
+                Assert::IsTrue(plan->previewBucket.has_value() == tiled);
+                if (tiled)
+                {
+                    const int preview = *plan->previewBucket;
+                    Assert::IsTrue(urpdf::FitsPageBitmap(*measure(preview), urpdf::MaxPreviewPixels));
+                    Assert::IsFalse(urpdf::FitsPageBitmap(*measure(preview + 1), urpdf::MaxPreviewPixels));
+                }
+            }
+        }
+
+        TEST_METHOD(PlanRejectsInvalidGeometryAndChecksWideDifferences)
+        {
+            for (const auto bounds : { urpdf::PixmapBounds{ 1, 0, 1, 10 }, { 0, 5, 5, 4 } })
+            {
+                Assert::IsFalse(urpdf::PlanPageRender(1.0, [bounds](int) { return std::optional{ bounds }; }).has_value());
+            }
+            Assert::IsFalse(urpdf::FitsPageBitmap({ INT32_MIN, INT32_MIN, INT32_MAX, INT32_MAX }, urpdf::MaxBitmapPixels));
+        }
+
         TEST_METHOD(AcceptsExactDimensionAndPixelLimits)
         {
             std::size_t bytes = 0;
