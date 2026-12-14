@@ -39,6 +39,23 @@ namespace urPDFTests
             Assert::IsTrue(first->previewBucket == second->previewBucket);
         }
 
+        TEST_METHOD(ThresholdAndPreviewBudgetDoNotChangeTheDetailScale)
+        {
+            const auto measure = [](int bucket) -> std::optional<urpdf::PixmapBounds>
+            {
+                const auto side = static_cast<int>(std::ceil(3500 * RenderScaleForBucket(bucket)));
+                return urpdf::PixmapBounds{ 0, 0, side, side };
+            };
+            const auto full = urpdf::PlanPageRender(1, measure).value();
+            const auto earlier = urpdf::PlanPageRender(1, measure, 8ull << 20).value();
+            const auto smaller = urpdf::PlanPageRender(1, measure, 8ull << 20, 2ull << 20).value();
+            Assert::IsTrue(full.mode == urpdf::PageRenderMode::fullPage);
+            Assert::IsTrue(earlier.mode == urpdf::PageRenderMode::tiled);
+            Assert::IsTrue(smaller.previewBucket.value() < earlier.previewBucket.value());
+            Assert::AreEqual(full.targetBucket, earlier.targetBucket);
+            Assert::AreEqual(full.targetBucket, smaller.targetBucket);
+        }
+
         TEST_METHOD(NearbyScalesUseOneCanonicalResolution)
         {
             const int bucket = RenderScaleBucket(1.82);

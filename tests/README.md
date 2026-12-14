@@ -144,7 +144,8 @@ python tests\summarize_render.py out\run
 Use `open` for a working set sample about 1.5 s after attachment, `route` for two viewport
 steps, a diagonal sweep and return, `stress` for eight sweeps, `book` for the book layout,
 `rotate` for spread and edge snapshots, `zoom` for repeated scale changes and resizing, and
-`shots` for local screenshots at semicolon-separated vertical percentages (0 keeps the origin).
+`dpi` for a round trip to physical coordinates `otherX,otherY` on a second monitor,
+`edge` for opposing corners, `close` for shutdown during a jump and `shots` for local screenshots at semicolon-separated vertical percentages (0 keeps the origin).
 Keep private PDFs, screenshots and input paths outside version control.
 Compare fixed sizes with `adaptive=1`, ring and overlap 0/1, threshold 8/16 and preview 2/4
 in Mi pixels. `fail=1` rejects the first tile submission and `pressure=1` limits the LRU to 20 MiB.

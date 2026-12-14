@@ -286,6 +286,45 @@ namespace urPDFTests
             }
         }
 
+        TEST_METHOD(DiagonalPanPreservesSharedPhysicalEdgesAcrossDpiAndZoom)
+        {
+            using namespace urpdf;
+            const auto preview = Preview(2048, 2048);
+            for (double dpi : { 1.0, 1.25, 1.5, 2.0 })
+            {
+                for (double zoom : { 1.25, 1.375, 10.0 })
+                {
+                    const auto bucket = RenderScaleBucket(PageRenderScale(2048, 2048, 0, 4098, 4098, zoom, dpi));
+                    const double scale = RenderScaleForBucket(bucket);
+                    const int side = static_cast<int>(std::ceil(2048 * scale));
+                    const auto plan = Target({ 0, 0, side, side }, scale);
+                    for (int step = 0; step <= 16; ++step)
+                    {
+                        const auto offset = (4098 * zoom - 720) * step / 16;
+                        const auto grid = PageTileGrid::TryCreate({ offset, offset, 720, 720, zoom },
+                            { 0, 0, 4098, 4098 }, preview, plan).value();
+                        const auto range = grid.Visible();
+                        Assert::IsTrue(range.endColumn > range.firstColumn && range.endRow > range.firstRow);
+                        const auto project = [&](double dip) { return ((dip + 1) * zoom - offset) * dpi; };
+                        for (auto col = range.firstColumn; col < range.endColumn; ++col)
+                        {
+                            const auto tile = grid.Tile(col, col).value();
+                            const auto rect = PlaceTile(tile, tile.renderBounds).value().image;
+                            const auto expected = project(2.0 * tile.contentBounds.x0 / scale);
+                            Assert::AreEqual(expected, project(rect.x), 1e-8);
+                            Assert::AreEqual(expected, project(rect.y), 1e-8);
+                            if (col + 1 < range.endColumn)
+                            {
+                                const auto next = grid.Tile(col + 1, col + 1).value();
+                                Assert::AreEqual(project(next.topLeft.x), project(rect.x + rect.width), 1e-8);
+                                Assert::AreEqual(project(next.topLeft.y), project(rect.y + rect.height), 1e-8);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         TEST_METHOD(RejectsInvalidInputsBeforeIndexArithmetic)
         {
             const auto grid = [](urpdf::PageTileOptions options, double zoom = 1.0)

@@ -27,7 +27,7 @@ function Get-RenderControl($id) {
     $condition = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::AutomationIdProperty,$id)
     $root.FindFirst([Windows.Automation.TreeScope]::Descendants,$condition)
 }
-function Wait-RenderIdle([int]$minMs = 50) {
+function Wait-RenderIdle([int]$minMs = 50, [int]$afterView = -1) {
     $watch = [Diagnostics.Stopwatch]::StartNew()
     do {
         Start-Sleep -Milliseconds 15
@@ -35,7 +35,9 @@ function Wait-RenderIdle([int]$minMs = 50) {
         if ($watch.ElapsedMilliseconds -gt 12000) { throw "Timeout waiting for $trace" }
         if ($watch.ElapsedMilliseconds -ge $minMs -and (Test-Path $trace)) {
             $line = Get-Content -LiteralPath $trace -Tail 1
-            if ($line -and ($line -split ',')[38] -eq '0') { return }
+            if (!$line) { continue }
+            $fields = $line -split ','
+            if ($fields[38] -eq '0' -and [int]$fields[1] -gt $afterView) { return }
         }
     } while ($true)
 }
@@ -104,8 +106,9 @@ foreach ($case in Import-Csv $Matrix) {
             $clock = [Diagnostics.Stopwatch]::StartNew()
             $start = [double]::Parse($first.ms,[Globalization.CultureInfo]::InvariantCulture)
             foreach ($step in @(@($dx,0),@($dx,$dy))) {
+                $before = [int]((Get-Content $trace -Tail 1) -split ',')[1]
                 $sc.SetScrollPercent($step[0],$step[1])
-                Wait-RenderIdle 55
+                Wait-RenderIdle 30 $before
             }
             $last = Get-Content $trace -Tail 1
             $begin = ($last -split ',')[0]
@@ -120,8 +123,30 @@ foreach ($case in Import-Csv $Matrix) {
             $last = Get-Content $trace -Tail 1
             $end = ($last -split ',')[0]
             $sc.SetScrollPercent(0,0)
-            Wait-RenderIdle 80
+            Wait-RenderIdle 40 ([int]($last -split ',')[1])
             "$start,$($clock.ElapsedMilliseconds),$dx,$dy,$begin,$end" | Set-Content (Join-Path $dir 'route.csv')
+        }
+        if ($case.mode -eq 'dpi') {
+            $sc.SetScrollPercent(50,50)
+            Wait-RenderIdle 400
+            Save-RenderImage 'before'
+            foreach ($target in @(@($case.otherX,$case.otherY,'other'),@($r.x,$r.y,'after'))) {
+                [void][RenderWindow]::SetWindowPos($hw,[IntPtr]::Zero,[int]$target[0],[int]$target[1],0,0,21)
+                Wait-RenderIdle 900
+                Save-RenderImage $target[2]
+            }
+        }
+        if ($case.mode -eq 'edge') {
+            Save-RenderImage 'start'
+            foreach ($position in @(@(100,100),@(0,100),@(100,0),@(0,0))) {
+                $sc.SetScrollPercent($position[0],$position[1])
+                Wait-RenderIdle 200
+                Save-RenderImage "$($position[0])-$($position[1])"
+            }
+        }
+        if ($case.mode -eq 'close') {
+            $sc.SetScrollPercent(90,90)
+            Start-Sleep -Milliseconds 18
         }
         if ($case.mode -eq 'rotate') {
             foreach ($angle in 0,90,180,270) {

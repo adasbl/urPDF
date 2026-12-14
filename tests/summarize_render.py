@@ -51,9 +51,12 @@ def summarize(run):
         _, _, result["ws1500"], result["private1500"], result["peakWs"] = values(run / "memory.csv")
     if (run / "route.csv").exists():
         _, result["routeMs"], _, _, begin, end = values(run / "route.csv")
-        moves = [v for v in views if v["book"] == last["book"] and v["ms"] <= begin]
+        moves = [v for v in views if v["book"] == last["book"]]
         if len(moves) >= 3:
-            result["right"], result["down"] = moves[-2]["complete"], moves[-1]["complete"]
+            right, down = moves[1:3]
+            result["right"], result["down"] = right["complete"], down["complete"]
+            result["stepX"], result["stepY"] = right["x"], down["y"]
+            begin = max(begin, down["ms"])
         frames = [r["ms"] for r in trace(run / "frames.csv") if begin <= r["ms"] <= end]
         gaps = sorted(b-a for a, b in zip(frames, frames[1:]))
         result["frames"] = len(frames)
@@ -85,7 +88,7 @@ def main(root):
     for name, group in groups.items():
         row = {"case": name, "runs": len(group),
                "unfinished": sum(r["complete"] < 0 or r["lastComplete"] < 0 or r["busy"] for r in group)}
-        for key in group[0]:
+        for key in dict.fromkeys(k for run in group for k in run):
             if key == "id":
                 continue
             data = [run[key] for run in group if key in run and run[key] >= 0]
