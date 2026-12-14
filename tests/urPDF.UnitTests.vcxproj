@@ -73,6 +73,7 @@
     <ClCompile Include="PageCoordinateGeometryTests.cpp" />
     <ClCompile Include="PageCoordinateMappingTests.cpp" />
     <ClCompile Include="PageTileGeometryTests.cpp" />
+    <ClCompile Include="PageRenderViewTests.cpp" />
     <ClCompile Include="PageOverlayStateTests.cpp" />
     <ClCompile Include="ExternalUriPolicyTests.cpp" />
     <ClCompile Include="PageLinksStateTests.cpp" />
@@ -105,6 +106,7 @@
     <ClCompile Include="..\urPDF\Core\PageCoordinateGeometry.cpp" />
     <ClCompile Include="..\urPDF\Core\PageCoordinateMapping.cpp" />
     <ClCompile Include="..\urPDF\Core\PageTileGeometry.cpp" />
+    <ClCompile Include="..\urPDF\Core\PageRenderView.cpp" />
     <ClInclude Include="..\urPDF\Core\PageBitmapCacheKey.h" />
     <ClInclude Include="..\urPDF\Core\PageTileOptions.h" />
     <ClInclude Include="..\urPDF\Core\BitmapLru.h" />
@@ -117,6 +119,7 @@
     <ClInclude Include="..\urPDF\Core\PageCoordinateGeometry.h" />
     <ClInclude Include="..\urPDF\Core\PageCoordinateMapping.h" />
     <ClInclude Include="..\urPDF\Core\PageTileGeometry.h" />
+    <ClInclude Include="..\urPDF\Core\PageRenderView.h" />
     <ClInclude Include="..\urPDF\Core\PageOverlayState.h" />
     <ClInclude Include="..\urPDF\Core\BackgroundWork.h" />
     <ClInclude Include="..\urPDF\Settings\AppSettings.h" />

@@ -1,0 +1,50 @@
+#include "PageRenderView.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace urpdf
+{
+    void PageRenderView::AddPage(ViewportGeometry const& viewport, PageRenderTarget const& page,
+        PageRasterGeometry const* displayed)
+    {
+        const auto& base = page.base;
+        const auto priority = page.visible ? VisibleBitmapPriority(base) : BitmapPriority::prefetch;
+        if (!wanted.emplace(base, priority).second) { return; }
+        requests.push_back({ base, priority, std::nullopt });
+        if (!page.visible || !displayed || page.plan.mode != PageRenderMode::tiled) { return; }
+
+        const auto view = ToLayoutViewport(viewport);
+        const auto grid = PageTileGrid::TryCreate(viewport, page.rect, *displayed, page.plan, page.options);
+        if (!view || !grid) { return; }
+        // Tile edges are local to the inner page, inside the one-DIP border.
+        const double cx = view->left - page.rect.x - 1 + view->width / 2;
+        const double cy = view->top - page.rect.y - 1 + view->height / 2;
+        const auto range = grid->Requested();
+        for (auto row = range.firstRow; row < range.endRow; ++row)
+        {
+            for (auto col = range.firstColumn; col < range.endColumn; ++col)
+            {
+                const auto tile = grid->Tile(col, row);
+                if (!tile) { continue; }
+                const auto key = MakeTileCacheKey(base.documentId, base.pageIndex, base.rotation,
+                    page.plan.targetBucket, col, row, page.options);
+                const auto rank = grid->Visible().Contains(col, row)
+                    ? BitmapPriority::visibleTile : BitmapPriority::prefetch;
+                const auto distance = std::hypot((tile->topLeft.x + tile->bottomRight.x) / 2 - cx,
+                    (tile->topLeft.y + tile->bottomRight.y) / 2 - cy);
+                wanted.emplace(key, rank);
+                requests.push_back({ key, rank, tile, distance });
+            }
+        }
+    }
+
+    void PageRenderView::Prioritize()
+    {
+        std::stable_sort(requests.begin(), requests.end(), [](auto const& a, auto const& b)
+        {
+            if (a.priority != b.priority) { return a.priority > b.priority; }
+            return a.distance < b.distance;
+        });
+    }
+}
