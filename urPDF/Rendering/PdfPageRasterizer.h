@@ -3,6 +3,7 @@
 // Project
 #include "Rendering/PdfPixmap.h"
 #include "Rendering/PageRenderTypes.h"
+#include "Core/TileBufferSlot.h"
 
 // Standard C++
 #include <atomic>
@@ -16,18 +17,21 @@
 namespace winrt::urPDF::implementation
 {
     class PdfDocumentSession;
+    class PageBitmapCache;
 
     struct SoftwareTileBitmap
     {
         winrt::Windows::Graphics::Imaging::SoftwareBitmap source{ nullptr };
         urpdf::PixmapBounds bounds{};
+        // Keep the reservation until the UI has consumed or discarded the copy.
+        urpdf::TileBufferSlot::Ticket reservation;
     };
 
     // Called on the UI thread. Completion runs on the worker, with no native
     // document resources in the result. A false return means no work was queued.
     bool QueuePageTileRender(std::shared_ptr<PdfDocumentSession> const& session,
-        std::shared_ptr<std::atomic<bool>> const& cancelled, int pageIndex, int bucket,
-        int rotation, urpdf::PixmapBounds bounds,
+        std::shared_ptr<std::atomic<bool>> const& cancelled, PageBitmapCache& cache,
+        urpdf::PageBitmapCacheKey const& key, urpdf::PixmapBounds bounds,
         std::function<void(std::optional<SoftwareTileBitmap>, std::exception_ptr)> complete);
 
     std::optional<SoftwarePageBitmap> RenderPageToSoftwareBitmap(

@@ -2,6 +2,7 @@
 
 // Project
 #include "Core/PageCoordinateGeometry.h"
+#include "Core/BitmapLru.h"
 
 // External libraries
 extern "C" {
@@ -52,6 +53,18 @@ namespace winrt::urPDF::implementation
         PageRenderOutcome status{ PageRenderOutcome::discarded };
     };
 
+    struct RenderMemoryMetrics
+    {
+        urpdf::BitmapCacheMetrics cache;
+        // Estimated BGRA bytes for one buffer per pending request. MuPDF and
+        // the UI may temporarily own two copies during conversion.
+        std::size_t pendingPageBytes{};
+        std::size_t pendingTileBytes{};
+        std::size_t displayListCount{};
+        std::uint64_t workingSetBytes{};
+        std::uint64_t privateBytes{};
+    };
+
     struct DocumentRenderMetrics
     {
         std::optional<std::chrono::steady_clock::time_point> openStartedAt;
@@ -69,6 +82,12 @@ namespace winrt::urPDF::implementation
     {
         winrt::Microsoft::UI::Xaml::Media::Imaging::WriteableBitmap source{ nullptr };
         urpdf::PageRasterGeometry geometry;
+    };
+
+    struct TileBitmap
+    {
+        winrt::Microsoft::UI::Xaml::Media::Imaging::WriteableBitmap source{ nullptr };
+        urpdf::PixmapBounds bounds;
     };
 
     struct SoftwarePageBitmap

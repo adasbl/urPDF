@@ -76,6 +76,7 @@ namespace winrt::urPDF::implementation
             return false;
         }
         m_list = list;
+        m_recorded.store(true, std::memory_order_relaxed);
         return true;
     }
 
@@ -91,6 +92,12 @@ namespace winrt::urPDF::implementation
     void PageDisplayListCache::Retain(int first, int last) noexcept
     {
         std::erase_if(m_pages, [=](auto const& entry) { return entry.first < first || entry.first > last; });
+    }
+
+    std::size_t PageDisplayListCache::RecordedCount() const noexcept
+    {
+        return static_cast<std::size_t>(std::count_if(m_pages.begin(), m_pages.end(),
+            [](auto const& entry) { return entry.second->IsRecorded(); }));
     }
 
     static fz_pixmap* DrawPixmap(fz_context* ctx, fz_document* doc, int pageIndex,

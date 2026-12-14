@@ -3,6 +3,7 @@
 #include "Core/PageCoordinateGeometry.h"
 #include "Pdf/MuPdfRuntime.h"
 
+#include <atomic>
 #include <unordered_map>
 
 extern "C" {
@@ -22,6 +23,7 @@ namespace winrt::urPDF::implementation
         PdfTilePage& operator=(PdfTilePage const&) = delete;
 
         bool Record(fz_document* document);
+        bool IsRecorded() const noexcept { return m_recorded.load(std::memory_order_relaxed); }
         // The caller owns the returned pixmap and drops it with the worker context.
         fz_pixmap* Render(fz_context* context, int bucket, int rotation, urpdf::PixmapBounds tile) const;
 
@@ -31,6 +33,7 @@ namespace winrt::urPDF::implementation
         int m_pageIndex;
         fz_rect m_bounds{};
         fz_display_list* m_list{};
+        std::atomic<bool> m_recorded{ false };
     };
 
     // UI-thread cache scoped to one document. Jobs hold their own reference
@@ -40,6 +43,7 @@ namespace winrt::urPDF::implementation
     public:
         std::shared_ptr<PdfTilePage> Acquire(std::shared_ptr<urpdf::MuPdfRuntime> const& runtime, int pageIndex);
         void Retain(int first, int last) noexcept;
+        std::size_t RecordedCount() const noexcept;
         void Clear() noexcept { m_pages.clear(); }
     private:
         std::unordered_map<int, std::shared_ptr<PdfTilePage>> m_pages;

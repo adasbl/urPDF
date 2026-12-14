@@ -21,6 +21,7 @@
 
 // Windows SDK / WinRT
 #include <winrt/Microsoft.UI.Xaml.Media.Imaging.h>
+#include <psapi.h>
 
 namespace imaging = winrt::Microsoft::UI::Xaml::Media::Imaging;
 
@@ -91,7 +92,7 @@ namespace winrt::urPDF::implementation
         try { CancelPendingZoomRender(); } catch (...) {}
         m_dpiRenderTimer = nullptr;
         m_zoomRenderTimer = nullptr;
-        m_pageBitmapCache = PageBitmapCache{ 256ull * 1024ull * 1024ull };
+        m_pageBitmapCache.Clear();
         m_host.overlayController = nullptr;
         m_host.runtime.reset();
         m_host.workCancelled.reset();
@@ -100,6 +101,25 @@ namespace winrt::urPDF::implementation
     void PageRenderController::ClearDocumentCache(std::uint64_t documentId)
     {
         m_pageBitmapCache.ClearDocumentEntries(documentId);
+    }
+
+    RenderMemoryMetrics PageRenderController::GetMemoryMetrics() const
+    {
+        RenderMemoryMetrics result;
+        result.cache = m_pageBitmapCache.GetMetrics();
+        result.pendingPageBytes = m_pendingPageBytes;
+        result.pendingTileBytes = m_pageBitmapCache.PendingTileBytes();
+        if (auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr)
+        {
+            result.displayListCount = session->m_tilePages.RecordedCount();
+        }
+        PROCESS_MEMORY_COUNTERS_EX counters{};
+        if (K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters), sizeof(counters)))
+        {
+            result.workingSetBytes = counters.WorkingSetSize;
+            result.privateBytes = counters.PrivateUsage;
+        }
+        return result;
     }
 
     std::vector<PageRenderRequest> PageRenderController::BuildRenderQueue(int32_t pageCount, PageViewRange& viewRange)
@@ -189,21 +209,24 @@ namespace winrt::urPDF::implementation
         return renderQueue;
     }
 
-    void PageRenderController::ReleaseSlotsOutsideRange(std::shared_ptr<PdfDocumentSession> const& session, int32_t keepFirst, int32_t keepLast)
+    void PageRenderController::ReleaseSlotsOutsideRange(std::shared_ptr<PdfDocumentSession> const& session, PageViewRange range)
     {
-        session->m_tilePages.Retain(keepFirst, keepLast);
+        session->m_tilePages.Retain(range.firstVisible, range.lastVisible);
+        const auto rotation = NormalizeRotation(session->m_viewState.rotation);
         auto activeSession = m_host.selectedSession ? m_host.selectedSession() : nullptr;
         const bool isCurrentTab = activeSession == session;
 
         const int32_t slotCount = static_cast<int32_t>(session->m_renderedPages.size());
         for (int32_t i = 0; i < slotCount; ++i)
         {
-            if (i >= keepFirst && i <= keepLast)
+            auto& slot = session->m_renderedPages[i];
+            if (i >= range.firstVisible && i <= range.lastVisible) { continue; }
+            // A retained slot must not keep an evicted offscreen image alive.
+            if (i >= range.keepFirst && i <= range.keepLast
+                && (!slot.bitmap || m_pageBitmapCache.Contains({ session->m_documentId, i, rotation, slot.renderScaleBucket })))
             {
                 continue;
             }
-
-            auto& slot = session->m_renderedPages[i];
             if (!slot.bitmap && slot.state != PageRenderState::error)
             {
                 continue;
@@ -408,7 +431,7 @@ namespace winrt::urPDF::implementation
             {
                 return;
             }
-            if (m_isVisibleRenderRunning)
+            if (m_pendingPageBytes)
             {
                 return;
             }
@@ -418,17 +441,19 @@ namespace winrt::urPDF::implementation
             const int rotation = NormalizeRotation(session->m_viewState.rotation);
             PageViewRange viewRange;
             const auto renderQueue = BuildRenderQueue(session->m_pagecount, viewRange);
-            session->m_tilePages.Retain(viewRange.firstVisible, viewRange.lastVisible);
             session->m_retainedPageFirst = viewRange.keepFirst;
             session->m_retainedPageLast = viewRange.keepLast;
-            ReleaseSlotsOutsideRange(session, viewRange.keepFirst, viewRange.keepLast);
-            PageBitmapCacheViewContext viewContext{ session->m_documentId, viewRange.keepFirst, viewRange.keepLast, rotation, {} };
-            for (int32_t i = viewRange.keepFirst; i <= viewRange.keepLast; ++i)
+            ReleaseSlotsOutsideRange(session, viewRange);
+            urpdf::BitmapView view;
+            for (auto const& request : renderQueue)
             {
-                viewContext.renderScaleBuckets.push_back(GetPageRenderScaleBucket(session, i));
+                const int bucket = GetPageRenderScaleBucket(session, request.pageIndex);
+                if (!bucket) { continue; }
+                const PageBitmapCacheKey key{ session->m_documentId, request.pageIndex, rotation, bucket };
+                view.emplace(key, request.priority == PageRenderPriority::visible
+                    ? urpdf::VisibleBitmapPriority(key) : urpdf::BitmapPriority::prefetch);
             }
-            m_pageBitmapCache.SetViewContext(viewContext);
-            m_pageBitmapCache.TrimToBudget();
+            m_pageBitmapCache.SetView(std::move(view));
 
             for (auto const& request : renderQueue)
             {
@@ -450,6 +475,11 @@ namespace winrt::urPDF::implementation
                     continue;
                 }
                 if (slot.IsRequestInFlight(generation, bucket, rotation)) { continue; }
+                fz_matrix transform;
+                fz_irect box;
+                if (!TryPageRasterBounds(slot.pdfBounds, rotation, bucket, transform, box)) { continue; }
+                const auto bytes = urpdf::RasterBufferBytes({ box.x0, box.y0, box.x1, box.y1 });
+                if (request.priority == PageRenderPriority::prefetch && !m_pageBitmapCache.CanStore(key, bytes)) { continue; }
                 auto registration = m_host.runtime->Work().TryRegister();
                 if (!registration) { return; }
                 PageRenderMetrics metrics;
@@ -465,7 +495,7 @@ namespace winrt::urPDF::implementation
                 slot.requestGeneration = generation;
                 slot.requestRenderScaleBucket = bucket;
                 slot.requestRotation = rotation;
-                m_isVisibleRenderRunning = true;
+                m_pendingPageBytes = bytes;
                 auto weakSession = std::weak_ptr<PdfDocumentSession>(session);
                 std::weak_ptr<bool> weakAlive = m_alive;
                 try
@@ -522,7 +552,7 @@ namespace winrt::urPDF::implementation
         }
         catch (...)
         {
-            m_isVisibleRenderRunning = false;
+            m_pendingPageBytes = 0;
         }
     }
 
@@ -531,7 +561,7 @@ namespace winrt::urPDF::implementation
     {
         try
         {
-            m_isVisibleRenderRunning = false;
+            m_pendingPageBytes = 0;
             if (IsClosed()) { return; }
             auto session = weakSession.lock();
             const bool belongsToWindow = session && m_host.ownsDocument && m_host.ownsDocument(session, session->m_documentId);
@@ -586,7 +616,7 @@ namespace winrt::urPDF::implementation
         }
         catch (...)
         {
-            m_isVisibleRenderRunning = false;
+            m_pendingPageBytes = 0;
         }
     }
 

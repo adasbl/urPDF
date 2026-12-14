@@ -61,9 +61,10 @@ namespace winrt::urPDF::implementation
         void Shutdown() noexcept;
 
         void RenderVisiblePagesAsync();
-        void ReleaseSlotsOutsideRange(std::shared_ptr<PdfDocumentSession> const& session, int32_t keepFirst, int32_t keepLast);
+        void ReleaseSlotsOutsideRange(std::shared_ptr<PdfDocumentSession> const& session, PageViewRange range = {});
         void RestoreSlotsFromCache(std::shared_ptr<PdfDocumentSession> const& session);
         void ClearDocumentCache(std::uint64_t documentId);
+        RenderMemoryMetrics GetMemoryMetrics() const;
 
         void AttachDpiObserver();
         void DetachDpiObserver();
@@ -90,8 +91,8 @@ namespace winrt::urPDF::implementation
 
         Host m_host;
         std::shared_ptr<bool> m_alive{ std::make_shared<bool>(true) };
-        PageBitmapCache m_pageBitmapCache{ 256ull * 1024ull * 1024ull };
-        bool m_isVisibleRenderRunning{ false };
+        PageBitmapCache m_pageBitmapCache;
+        std::size_t m_pendingPageBytes{};
         xaml::XamlRoot m_observedXamlRoot{ nullptr };
         xaml::XamlRoot::Changed_revoker m_xamlRootChangedRevoker;
         dispatching::DispatcherQueueTimer m_dpiRenderTimer{ nullptr };

@@ -7,18 +7,21 @@
 
 namespace urpdf
 {
+    enum class PageBitmapKind { fullPage, preview, tile };
+
     struct PageBitmapCacheKey
     {
         std::uint64_t documentId{ 0 };
         int pageIndex{ 0 };
         int rotation{ 0 };
         int renderScaleBucket{ 0 };
+        PageBitmapKind kind{ PageBitmapKind::fullPage };
+        std::int64_t column{};
+        std::int64_t row{};
+        int side{};
+        int overlap{};
 
-        bool operator==(PageBitmapCacheKey const& other) const noexcept
-        {
-            return documentId == other.documentId && pageIndex == other.pageIndex
-                && rotation == other.rotation && renderScaleBucket == other.renderScaleBucket;
-        }
+        bool operator==(PageBitmapCacheKey const&) const noexcept = default;
     };
 
     struct PageBitmapCacheKeyHash
@@ -33,6 +36,11 @@ namespace urpdf
             combine(std::hash<int>{}(key.pageIndex));
             combine(std::hash<int>{}(key.rotation));
             combine(std::hash<int>{}(key.renderScaleBucket));
+            combine(std::hash<PageBitmapKind>{}(key.kind));
+            combine(std::hash<std::int64_t>{}(key.column));
+            combine(std::hash<std::int64_t>{}(key.row));
+            combine(std::hash<int>{}(key.side));
+            combine(std::hash<int>{}(key.overlap));
             return hash;
         }
     };

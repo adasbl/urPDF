@@ -5,6 +5,7 @@
 
 // Project
 #include "Rendering/MuPdfWorkQueue.h"
+#include "Rendering/PageBitmapCache.h"
 #include "Rendering/PdfDocumentSession.h"
 
 // Standard C++
@@ -60,18 +61,21 @@ namespace winrt::urPDF::implementation
     }
 
     bool QueuePageTileRender(std::shared_ptr<PdfDocumentSession> const& session,
-        std::shared_ptr<std::atomic<bool>> const& cancelled, int pageIndex, int bucket,
-        int rotation, urpdf::PixmapBounds bounds,
+        std::shared_ptr<std::atomic<bool>> const& cancelled, PageBitmapCache& cache,
+        urpdf::PageBitmapCacheKey const& key, urpdf::PixmapBounds bounds,
         std::function<void(std::optional<SoftwareTileBitmap>, std::exception_ptr)> complete)
     {
         if (!session || !cancelled || cancelled->load() || !complete
-            || pageIndex < 0 || pageIndex >= session->m_pagecount) { return false; }
+            || key.documentId != session->m_documentId || key.pageIndex < 0
+            || key.pageIndex >= session->m_pagecount) { return false; }
+        auto ticket = cache.TryReserveTile(key, bounds);
+        if (!ticket) { return false; }
         auto registration = session->m_runtime->Work().TryRegister();
         if (!registration) { return false; }
         const auto generation = session->m_renderGeneration.load();
-        auto page = session->m_tilePages.Acquire(session->m_runtime, pageIndex);
+        auto page = session->m_tilePages.Acquire(session->m_runtime, key.pageIndex);
         QueueMuPdfWork(std::move(registration),
-            [session, cancelled, generation, page = std::move(page), bucket, rotation, bounds]
+            [session, cancelled, generation, page = std::move(page), ticket = std::move(ticket), bounds]
             {
                 SoftwareTileBitmap result;
                 if (cancelled->load()) { return result; }
@@ -80,10 +84,11 @@ namespace winrt::urPDF::implementation
                     if (cancelled->load() || !page->Record(session->m_doc)) { return; }
                     if (cancelled->load() || generation != session->m_renderGeneration.load()) { return; }
                     auto context = session->m_runtime->CloneContext();
-                    auto* pix = page->Render(context.get(), bucket, rotation, bounds);
+                    auto* pix = page->Render(context.get(), ticket->key.renderScaleBucket, ticket->key.rotation, bounds);
                     if (!pix) { return; }
                     result.bounds = { pix->x, pix->y, pix->x + pix->w, pix->y + pix->h };
                     result.source = CopyAndDropPixmap(context.get(), pix);
+                    if (result.source) { result.reservation = ticket; }
                 });
                 if (cancelled->load() || generation != session->m_renderGeneration.load()) { return SoftwareTileBitmap{}; }
                 return result;

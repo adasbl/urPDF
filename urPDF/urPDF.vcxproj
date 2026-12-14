@@ -180,6 +180,8 @@
     <ClInclude Include="Startup\WindowCreationOptions.h" />
     <ClInclude Include="pch.h" />
     <ClInclude Include="Core\PageBitmapCacheKey.h" />
+    <ClInclude Include="Core\BitmapLru.h" />
+    <ClInclude Include="Core\TileBufferSlot.h" />
     <ClInclude Include="Core\PageRenderPlan.h" />
     <ClInclude Include="Core\PdfRenderScale.h" />
     <ClInclude Include="Core\ZoomScale.h" />

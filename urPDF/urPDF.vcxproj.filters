@@ -292,6 +292,12 @@
     <ClInclude Include="Core\PageBitmapCacheKey.h">
       <Filter>Core</Filter>
     </ClInclude>
+    <ClInclude Include="Core\BitmapLru.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\TileBufferSlot.h">
+      <Filter>Core</Filter>
+    </ClInclude>
     <ClInclude Include="Core\PageCoordinateGeometry.h">
       <Filter>Core</Filter>
     </ClInclude>
