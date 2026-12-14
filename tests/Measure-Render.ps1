@@ -62,7 +62,7 @@ foreach ($case in Import-Csv $Matrix) {
         normalWidth = [int]$case.windowW; normalHeight = [int]$case.windowH
         normalOffsetX = 12; normalOffsetY = 12; monitorDevice = $case.monitor; maximized = $false
     }
-    $data = @{schemaVersion=1; AskToSetAsDefaultPdfViewer=$false; OpenFilesInExistingWindow=$false; WindowState=($window | ConvertTo-Json -Compress)}
+    $data = @{schemaVersion=1; AskToSetAsDefaultPdfViewer='false'; OpenFilesInExistingWindow='false'; WindowState=($window | ConvertTo-Json -Compress)}
     [IO.File]::WriteAllText((Join-Path $settings 'settings.json'),($data | ConvertTo-Json))
     $env:URPDF_BENCH_DIR = $dir
     foreach ($option in 'width','height','ring','overlap','preview','threshold','adaptive','zoom','fail','pressure') {
