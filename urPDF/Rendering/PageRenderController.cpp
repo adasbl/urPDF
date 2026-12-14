@@ -66,6 +66,13 @@ namespace winrt::urPDF::implementation
                 });
             }
 
+            m_swapTimer = m_host.dispatcher.CreateTimer();
+            m_swapTimer.IsRepeating(false);
+            m_swapTimer.Tick([this, weakAlive](auto const&, auto const&)
+            {
+                if (!weakAlive.expired() && m_tileSwap.Waiting()) { RenderVisiblePagesAsync(); }
+            });
+
             m_zoomRenderTimer = m_host.dispatcher.CreateTimer();
             m_zoomRenderTimer.IsRepeating(false);
             m_zoomRenderTimer.Interval(ZoomRenderDebounce);
@@ -109,6 +116,7 @@ namespace winrt::urPDF::implementation
         m_sizeChanged.revoke();
         try { DetachDpiObserver(); } catch (...) {}
         try { CancelPendingZoomRender(); } catch (...) {}
+        m_swapTimer = nullptr;
         m_dpiRenderTimer = nullptr;
         m_zoomRenderTimer = nullptr;
         m_pageBitmapCache.Clear();
@@ -120,6 +128,8 @@ namespace winrt::urPDF::implementation
     void PageRenderController::DetachRenderView()
     {
         m_lastDpiViewport.reset();
+        m_tileSwap.Reset();
+        if (m_swapTimer) { m_swapTimer.Stop(); }
         m_queue.Detach();
         m_pageBitmapCache.SetView({});
         if (m_host.overlayController) { m_host.overlayController->Tiles().Retain({}); }
@@ -496,34 +506,93 @@ namespace winrt::urPDF::implementation
             session->m_retainedPageLast = range.keepLast;
             ReleaseSlotsOutsideRange(session, range);
 
+            const auto now = urpdf::TileSwap::Clock::now();
             urpdf::PageRenderView view;
+            std::vector<std::pair<PageBitmapCacheKey, PageBitmap>> replacements;
             std::unordered_map<int, controls::Canvas> canvases;
+            std::unordered_map<int, urpdf::LayoutViewport> visiblePages;
+            const auto layout = urpdf::ToLayoutViewport(viewport);
             for (auto const& request : pages)
             {
                 auto page = PlanPage(session, request.pageIndex, request.priority == PageRenderPriority::visible, dpi);
                 if (!page) { continue; }
-                RestoreBase(session, page->base);
+                if (page->visible && layout)
+                {
+                    visiblePages.emplace(request.pageIndex, urpdf::LayoutViewport{
+                        layout->left - page->rect.x - 1, layout->top - page->rect.y - 1, layout->width, layout->height });
+                }
                 auto const& slot = session->m_renderedPages[request.pageIndex];
-                const bool ready = slot.Ready(page->base, generation);
-                if (ready && page->visible && page->plan.mode == urpdf::PageRenderMode::tiled && m_host.overlayController)
+                const bool preview = page->visible && page->base.kind == urpdf::PageBitmapKind::preview;
+                const urpdf::PageRasterGeometry* geometry = nullptr;
+                if (preview && !slot.Ready(page->base, generation) && slot.bitmap
+                    && slot.generation == generation && slot.bitmapKey.rotation == page->base.rotation
+                    && slot.bitmapKey.documentId == page->base.documentId)
+                {
+                    // Lay out the new grid against its eventual preview, but keep the
+                    // previous full-resolution image on screen until the same UI pass.
+                    if (auto cached = m_pageBitmapCache.TryGetBitmap(page->base))
+                    {
+                        replacements.emplace_back(page->base, *cached);
+                        geometry = &replacements.back().second.geometry;
+                    }
+                }
+                else
+                {
+                    RestoreBase(session, page->base);
+                    if (slot.Ready(page->base, generation)) { geometry = &slot.bitmap->geometry; }
+                }
+                if (geometry && preview && m_host.overlayController)
                 {
                     if (auto canvas = m_host.overlayController->TileCanvasFor(*page, *slot.bitmap, generation))
                     {
                         canvases.emplace(request.pageIndex, canvas);
                     }
                 }
-                view.AddPage(viewport, *page, ready ? &slot.bitmap->geometry : nullptr);
+                view.AddPage(viewport, *page, geometry);
             }
             view.Prioritize();
             m_queue.Update(view.wanted, generation, m_pageBitmapCache.GetMetrics().bytes);
-            if (m_host.overlayController) { m_host.overlayController->Tiles().Retain(view.wanted); }
+            const auto baseReady = [&](PageBitmapCacheKey const& key)
+            {
+                return session->m_renderedPages[key.pageIndex].Ready(key, generation) || m_pageBitmapCache.Contains(key);
+            };
+            const auto presentation = m_tileSwap.Evaluate({ session->m_documentId, generation,
+                NormalizeRotation(session->m_viewState.rotation), session->m_renderZoom, dpi }, view.wanted, now,
+                [&](auto const& key)
+                {
+                    return key.kind == urpdf::PageBitmapKind::tile ? m_pageBitmapCache.Contains(key) : baseReady(key);
+                }, [&](auto const& key) { return m_queue.Blocked(key); });
+            const bool waiting = presentation == urpdf::TilePresentation::waiting;
+            if (waiting)
+            {
+                // These entries belong to the LRU only, never to the worker queue.
+                for (auto const& [index, visible] : visiblePages)
+                {
+                    const auto& slot = session->m_renderedPages[index];
+                    if (slot.bitmap) { view.wanted.try_emplace(slot.bitmapKey, urpdf::BitmapPriority::retainedBitmap); }
+                }
+                if (m_host.overlayController) { m_host.overlayController->Tiles().ProtectPrevious(view.wanted, visiblePages); }
+                if (m_swapTimer && !m_swapTimer.IsRunning())
+                {
+                    m_swapTimer.Interval(std::chrono::ceil<std::chrono::milliseconds>(m_tileSwap.Deadline() - now));
+                    m_swapTimer.Start();
+                }
+            }
+            else
+            {
+                if (m_swapTimer) { m_swapTimer.Stop(); }
+                for (auto const& [key, bitmap] : replacements) { ApplyPageBitmap(session, key, bitmap); }
+                if (presentation == urpdf::TilePresentation::partial) { m_queue.RetryAfterSwap(); }
+                if (m_host.overlayController) { m_host.overlayController->Tiles().Retain(view.wanted); }
+            }
             m_pageBitmapCache.SetView(std::move(view.wanted));
 
             // Resolve every cache hit before dispatching even the first miss.
             const auto ready = [&](urpdf::BitmapRequest const& request)
             {
                 const auto& key = request.key;
-                if (!request.tile) { return session->m_renderedPages[key.pageIndex].Ready(key, generation); }
+                if (!request.tile) { return baseReady(key); }
+                if (waiting) { return m_pageBitmapCache.Contains(key); }
                 const auto bitmap = m_pageBitmapCache.TryGetTile(key);
                 if (!bitmap) { return false; }
                 if (request.priority == urpdf::BitmapPriority::visibleTile)
@@ -560,6 +629,8 @@ namespace winrt::urPDF::implementation
                 m_pendingPageBytes = bytes;
                 return queued;
             });
+            // A synchronous admission failure has no worker callback to wake us.
+            if (waiting && !m_queue.Busy()) { RequestTileRefresh(); }
         }
         catch (...) { m_queue.Detach(); }
     }
@@ -696,7 +767,10 @@ namespace winrt::urPDF::implementation
                     writeable.Invalidate();
                     const PageBitmap pageBitmap{ writeable, bitmap->geometry };
                     const bool stored = m_pageBitmapCache.StoreBitmap(job->key, pageBitmap);
-                    ApplyPageBitmap(session, job->key, pageBitmap);
+                    if (!stored || job->key.kind != urpdf::PageBitmapKind::preview || !m_tileSwap.Waiting())
+                    {
+                        ApplyPageBitmap(session, job->key, pageBitmap);
+                    }
                     outcome = stored ? applied : rejected;
                     metrics.status = PageRenderOutcome::applied;
                 }

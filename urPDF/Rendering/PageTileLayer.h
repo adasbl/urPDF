@@ -17,6 +17,9 @@ namespace winrt::urPDF::implementation
         using Key = urpdf::PageBitmapCacheKey;
 
     public:
+        // Clip the previous scale to the current viewport while its successor loads.
+        void ProtectPrevious(urpdf::BitmapView& cacheView,
+            std::unordered_map<int, urpdf::LayoutViewport> const& visiblePages);
         void Retain(urpdf::BitmapView const& view);
         void Release(Canvas const& canvas);
         void Present(Canvas const& canvas, Key const& key, urpdf::PageTileGeometry const& geometry,

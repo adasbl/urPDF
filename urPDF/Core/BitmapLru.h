@@ -25,7 +25,7 @@ namespace urpdf
 
     // Only exact keys in the current view receive protection. A tile on a
     // visible page may itself be offscreen or belong to an old scale.
-    enum class BitmapPriority { stale, prefetch, visibleTile, visiblePage, preview };
+    enum class BitmapPriority { stale, prefetch, visibleTile, visiblePage, preview, retainedBitmap };
     using BitmapView = std::unordered_map<PageBitmapCacheKey, BitmapPriority, PageBitmapCacheKeyHash>;
 
     inline BitmapPriority VisibleBitmapPriority(PageBitmapCacheKey const& key) noexcept

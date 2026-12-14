@@ -108,6 +108,8 @@ namespace winrt::urPDF::implementation
         std::shared_ptr<bool> m_alive{ std::make_shared<bool>(true) };
         PageBitmapCache m_pageBitmapCache;
         urpdf::PageRenderQueue m_queue;
+        urpdf::TileSwap m_tileSwap;
+        dispatching::DispatcherQueueTimer m_swapTimer{ nullptr };
         xaml::FrameworkElement::SizeChanged_revoker m_sizeChanged;
         std::size_t m_pendingPageBytes{};
         xaml::XamlRoot m_observedXamlRoot{ nullptr };

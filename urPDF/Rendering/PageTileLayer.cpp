@@ -27,6 +27,30 @@ namespace winrt::urPDF::implementation
         if (m_pool.size() < MaxPooledImages) { m_pool.push_back(image); }
     }
 
+    void PageTileLayer::ProtectPrevious(urpdf::BitmapView& cacheView,
+        std::unordered_map<int, urpdf::LayoutViewport> const& visiblePages)
+    {
+        std::erase_if(m_active, [&](auto const& item)
+        {
+            const auto& [key, image] = item;
+            if (auto page = visiblePages.find(key.pageIndex); page != visiblePages.end())
+            {
+                const auto& view = page->second;
+                const auto x = Canvas::GetLeft(image);
+                const auto y = Canvas::GetTop(image);
+                if (x + image.Width() > view.left && x < view.left + view.width
+                    && y + image.Height() > view.top && y < view.top + view.height)
+                {
+                    // This is cache protection only, never a request to render the old scale.
+                    cacheView.insert_or_assign(key, urpdf::BitmapPriority::retainedBitmap);
+                    return false;
+                }
+            }
+            Recycle(image);
+            return true;
+        });
+    }
+
     void PageTileLayer::Retain(urpdf::BitmapView const& view)
     {
         std::erase_if(m_active, [&](auto const& item)

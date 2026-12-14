@@ -3,6 +3,7 @@
 #include "BitmapLru.h"
 #include "PageTileGeometry.h"
 
+#include <chrono>
 #include <vector>
 
 namespace urpdf
@@ -45,5 +46,64 @@ namespace urpdf
         void AddPage(ViewportGeometry const& viewport, PageRenderTarget const& page,
             PageRasterGeometry const* displayed);
         void Prioritize();
+    };
+
+    struct TileViewScale
+    {
+        std::uint64_t documentId, generation;
+        int rotation;
+        double zoom, dpi;
+        bool operator==(TileViewScale const&) const noexcept = default;
+    };
+
+    enum class TilePresentation { progressive, waiting, complete, partial };
+
+    // The queue and LRU own the bitmaps. Keep just the scale and deadline here
+    // so the visible set can change on every scroll without restarting the wait.
+    class TileSwap
+    {
+    public:
+        using Clock = std::chrono::steady_clock;
+        explicit TileSwap(std::chrono::milliseconds limit = std::chrono::milliseconds(250)) : m_limit(limit) {}
+
+        void Reset() noexcept { m_scale.reset(); m_started.reset(); }
+        bool Waiting() const noexcept { return m_started.has_value(); }
+        Clock::time_point Deadline() const { return m_started.value() + m_limit; }
+
+        template<typename Ready, typename Blocked>
+        TilePresentation Evaluate(TileViewScale scale, BitmapView const& view, Clock::time_point now,
+            Ready ready, Blocked blocked)
+        {
+            if (m_scale != scale)
+            {
+                const bool sameDocument = m_scale && m_scale->documentId == scale.documentId
+                    && m_scale->generation == scale.generation && m_scale->rotation == scale.rotation;
+                m_scale = scale;
+                m_started.reset();
+                if (sameDocument) { m_started = now; }
+            }
+            if (!Waiting()) { return TilePresentation::progressive; }
+
+            bool missing = false;
+            for (auto const& [key, priority] : view)
+            {
+                if (priority != BitmapPriority::visibleTile && priority != BitmapPriority::preview) { continue; }
+                if (ready(key)) { continue; }
+                if (blocked(key) || now >= Deadline())
+                {
+                    m_started.reset();
+                    return TilePresentation::partial;
+                }
+                missing = true;
+            }
+            if (missing) { return TilePresentation::waiting; }
+            m_started.reset();
+            return TilePresentation::complete;
+        }
+
+    private:
+        std::chrono::milliseconds m_limit;
+        std::optional<TileViewScale> m_scale;
+        std::optional<Clock::time_point> m_started;
     };
 }

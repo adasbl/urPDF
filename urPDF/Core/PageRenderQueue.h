@@ -45,6 +45,13 @@ namespace urpdf
             m_blocked.clear();
         }
 
+        bool Blocked(PageBitmapCacheKey const& key) const
+        {
+            return m_failed.contains(key) || m_blocked.contains(key);
+        }
+
+        void RetryAfterSwap() noexcept { m_blocked.clear(); }
+
         bool Busy() const noexcept { return !m_active.expired(); }
 
         template<typename Ready, typename Submit>
@@ -66,7 +73,7 @@ namespace urpdf
 
         Ticket Start(PageBitmapCacheKey const& key)
         {
-            if (Busy() || !m_wanted.contains(key) || m_failed.contains(key) || m_blocked.contains(key)) { return {}; }
+            if (Busy() || !m_wanted.contains(key) || Blocked(key)) { return {}; }
             auto job = std::make_shared<Job>(Job{ key, m_generation });
             m_active = job;
             return job;
