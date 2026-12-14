@@ -35,6 +35,139 @@ namespace urPDFTests
     TEST_CLASS(PageRenderViewTests)
     {
     public:
+        TEST_METHOD(SwapsAllVisibleTilesTogetherWithoutWaitingForTheMargin)
+        {
+            using namespace urpdf;
+            using enum TilePresentation;
+            TileSwap swap;
+            TileViewScale scale{ 1, 1, 0, 1, 1 };
+            const auto page = TargetPage();
+            PageRenderView view;
+            view.AddPage({ 513, 513, 1024, 768 }, page, &PreviewGeometry);
+            Assert::IsTrue(view.wanted.size() == 31); // 12 visible, 18 prefetched, one preview.
+            BitmapLru<int> cache;
+            cache.Store(page.base, 1, 4);
+            auto evaluate = [&]
+            {
+                return swap.Evaluate(scale, view.wanted, {}, [&](auto key) { return cache.Contains(key); },
+                    [](auto const&) { return false; });
+            };
+            Assert::IsTrue(evaluate() == progressive);
+            scale.zoom = 2;
+            int missing = 12;
+            for (auto it = view.requests.rbegin(); it != view.requests.rend(); ++it)
+            {
+                if (it->priority != BitmapPriority::visibleTile) { continue; }
+                Assert::IsTrue(evaluate() == waiting);
+                cache.Store(it->key, 1, 4);
+                --missing;
+            }
+            Assert::AreEqual(0, missing);
+            Assert::IsTrue(evaluate() == complete);
+            Assert::IsTrue(evaluate() == progressive);
+            scale.dpi = 1.5;
+            Assert::IsTrue(evaluate() == complete); // All cache hits.
+        }
+
+        TEST_METHOD(ScrollChangesTheRequiredSetWithoutExtendingTheDeadline)
+        {
+            using namespace urpdf;
+            using namespace std::chrono_literals;
+            using enum TilePresentation;
+            TileSwap swap(250ms);
+            auto view = ViewAt(513, 256);
+            const auto first = view.requests[1].key;
+            const auto start = TileSwap::Clock::time_point{};
+            const auto evaluate = [&](double zoom, auto elapsed)
+            {
+                return swap.Evaluate({ 1, 1, 0, zoom, 1 }, view.wanted, start + elapsed,
+                    [](auto const& key) { return key.kind == PageBitmapKind::preview; },
+                    [](auto const&) { return false; });
+            };
+            Assert::IsTrue(evaluate(1, 0ms) == progressive);
+            Assert::IsTrue(evaluate(2, 10ms) == waiting);
+            view = ViewAt(769, 256);
+            Assert::IsTrue(view.wanted.at(first) == BitmapPriority::prefetch);
+            Assert::IsTrue(evaluate(2, 245ms) == waiting);
+            Assert::IsTrue(swap.Deadline() == start + 260ms);
+            Assert::IsTrue(evaluate(2, 260ms) == partial);
+            Assert::IsTrue(evaluate(2, 261ms) == progressive);
+            Assert::IsTrue(evaluate(3, 300ms) == waiting);
+            Assert::IsTrue(evaluate(4, 490ms) == waiting);
+            Assert::IsTrue(swap.Deadline() == start + 740ms);
+            swap.Reset();
+            Assert::IsTrue(evaluate(4, 520ms) == progressive);
+        }
+
+        TEST_METHOD(BookViewWaitsForBothPagesAndFallsBackOnlyOnVisibleFailure)
+        {
+            using namespace urpdf;
+            using enum TilePresentation;
+            TileSwap swap;
+            PageRenderView view;
+            for (int page : { 0, 1 }) { view.AddPage({ 513, 513, 256, 256 }, TargetPage(page), &PreviewGeometry); }
+            const auto evaluate = [&](TileViewScale scale, bool failVisible)
+            {
+                return swap.Evaluate(scale, view.wanted, {},
+                    [](auto const& key) { return key.pageIndex == 0 || key.kind == PageBitmapKind::preview; },
+                    [&](auto const& key) { return failVisible || view.wanted.at(key) == BitmapPriority::prefetch; });
+            };
+            Assert::IsTrue(evaluate({ 1, 1, 0, 1, 1 }, false) == progressive);
+            Assert::IsTrue(evaluate({ 1, 1, 0, 1, 1.5 }, false) == waiting);
+            Assert::IsTrue(evaluate({ 1, 1, 0, 1, 1.5 }, true) == partial);
+            Assert::IsTrue(evaluate({ 1, 1, 0, 1, 1.5 }, false) == progressive);
+            Assert::IsTrue(evaluate({ 1, 1, 0, 2, 1.5 }, false) == waiting);
+            Assert::IsTrue(evaluate({ 1, 2, 90, 2, 1.5 }, false) == progressive);
+            Assert::IsTrue(evaluate({ 1, 2, 90, 3, 1.5 }, false) == waiting);
+            Assert::IsTrue(evaluate({ 2, 1, 0, 3, 1.5 }, false) == progressive);
+        }
+
+        TEST_METHOD(WaitsForTheReplacementPreviewAndItsVisibleGridInOneSwap)
+        {
+            using namespace urpdf;
+            using enum TilePresentation;
+            TileSwap swap;
+            TileViewScale scale{ 1, 1, 0, 1, 1 };
+            const auto page = TargetPage();
+            PageRenderView view;
+            BitmapLru<int> cache;
+            auto evaluate = [&]
+            {
+                return swap.Evaluate(scale, view.wanted, {}, [&](auto key) { return cache.Contains(key); },
+                    [](auto const&) { return false; });
+            };
+            Assert::IsTrue(evaluate() == progressive);
+            scale.zoom = 1.25;
+            view.AddPage({ 513, 513, 256, 256 }, page, nullptr);
+            Assert::IsTrue(evaluate() == waiting);
+            cache.Store(page.base, 1, 4);
+            view = ViewAt(513, 256);
+            Assert::IsTrue(evaluate() == waiting);
+            const auto next = ViewAt(769, 256);
+            const auto promoted = next.requests[1].key;
+            Assert::IsTrue(view.wanted.at(promoted) == BitmapPriority::prefetch);
+            cache.Store(promoted, 1, 4);
+            Assert::IsTrue(evaluate() == waiting);
+            view = next;
+            Assert::IsTrue(evaluate() == complete);
+        }
+
+        TEST_METHOD(ReleasingPreviousImagesRetriesMemoryPressureButNotRenderFailures)
+        {
+            using namespace urpdf;
+            PageRenderQueue queue;
+            const auto view = ViewAt(513);
+            queue.Update(view.wanted, 1, 100);
+            const auto failed = view.requests[1].key;
+            const auto blocked = view.requests[2].key;
+            queue.Finish(queue.Start(failed), RenderCompletion::failed);
+            queue.Finish(queue.Start(blocked), RenderCompletion::noSpace);
+            Assert::IsTrue(queue.Blocked(failed) && queue.Blocked(blocked));
+            queue.RetryAfterSwap();
+            Assert::IsTrue(queue.Blocked(failed));
+            Assert::IsTrue(queue.Start(blocked) != nullptr);
+        }
+
         TEST_METHOD(DpiRefreshRestoresClampedOffsetsOnlyAtTheSameLogicalSizeAndZoom)
         {
             const urpdf::ViewportGeometry before{ 125, 480, 1344, 725, 1.5 };

@@ -28,6 +28,28 @@ namespace urPDFTests
     TEST_CLASS(PageBitmapCacheTests)
     {
     public:
+        TEST_METHOD(PreviousLayerAndReplacementShareOneBudgetUntilSwap)
+        {
+            urpdf::BitmapLru<int> cache(12);
+            const auto old = Tile(0);
+            auto next = old;
+            ++next.renderScaleBucket;
+            auto last = next;
+            ++last.column;
+            cache.SetView({ { PreviewKey, Priority::preview }, { old, Priority::retainedBitmap },
+                { next, Priority::visibleTile }, { last, Priority::visibleTile } });
+            Assert::IsTrue(cache.Store(PreviewKey, 1, 4));
+            Assert::IsTrue(cache.Store(old, 2, 4));
+            Assert::IsTrue(cache.Store(next, 3, 4));
+            Assert::IsFalse(cache.CanStore(last, 4));
+            Assert::IsTrue(cache.Contains(old));
+            cache.SetView({ { PreviewKey, Priority::preview }, { next, Priority::visibleTile },
+                { last, Priority::visibleTile } });
+            Assert::IsTrue(cache.Store(last, 4, 4));
+            Assert::IsFalse(cache.Contains(old));
+            Assert::IsTrue(cache.GetMetrics().peakBytes == 12);
+        }
+
         TEST_METHOD(IsolatesKindsDocumentsPagesRotationsScalesAndTileCoordinates)
         {
             const std::array keys{
