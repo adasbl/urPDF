@@ -7,6 +7,11 @@
 
 namespace urpdf
 {
+    // A monitor change can temporarily expand the viewport in DIPs and clamp
+    // either offset. Restore only axes whose logical size returned to normal.
+    std::optional<ScrollOffsets> RestoreDpiOffsets(ViewportGeometry const& before,
+        ViewportGeometry const& after) noexcept;
+
     struct PageRenderTarget
     {
         PageBitmapCacheKey base;

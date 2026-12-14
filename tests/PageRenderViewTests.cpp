@@ -35,6 +35,31 @@ namespace urPDFTests
     TEST_CLASS(PageRenderViewTests)
     {
     public:
+        TEST_METHOD(DpiRefreshRestoresClampedOffsetsOnlyAtTheSameLogicalSizeAndZoom)
+        {
+            const urpdf::ViewportGeometry before{ 125, 480, 1344, 725, 1.5 };
+            auto after = before;
+            after.width += 0.75;
+            after.height -= 1;
+            after.scrollableWidth = 160;
+            after.scrollableHeight = 450;
+            after.offsetX = 0;
+            after.offsetY = 350;
+            const auto restored = urpdf::RestoreDpiOffsets(before, after).value();
+            Assert::AreEqual(125.0, restored.x);
+            Assert::AreEqual(450.0, restored.y);
+            after.width = 1600;
+            Assert::AreEqual(0.0, urpdf::RestoreDpiOffsets(before, after)->x);
+            after.height = 950;
+            Assert::IsFalse(urpdf::RestoreDpiOffsets(before, after).has_value());
+            after = before;
+            after.scrollableWidth = 160;
+            Assert::IsFalse(urpdf::RestoreDpiOffsets(before, after).has_value());
+            after.offsetX = 0;
+            after.zoom = 2;
+            Assert::IsFalse(urpdf::RestoreDpiOffsets(before, after).has_value());
+        }
+
         TEST_METHOD(NeedsMatchingPreviewBeforeRequestingVisibleTiles)
         {
             auto page = TargetPage();

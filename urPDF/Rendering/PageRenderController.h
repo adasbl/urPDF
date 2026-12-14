@@ -115,6 +115,7 @@ namespace winrt::urPDF::implementation
         dispatching::DispatcherQueueTimer m_dpiRenderTimer{ nullptr };
         double m_lastRasterizationScale{ 1.0 };
         bool m_dpiRefreshPending{ false };
+        std::optional<urpdf::ViewportGeometry> m_lastDpiViewport;
         dispatching::DispatcherQueueTimer m_zoomRenderTimer{ nullptr };
         std::weak_ptr<PdfDocumentSession> m_pendingZoomSession;
         bool m_tileRefreshQueued{};

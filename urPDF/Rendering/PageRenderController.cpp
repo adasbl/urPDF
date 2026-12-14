@@ -34,6 +34,14 @@ namespace
     constexpr auto ZoomRenderDebounce = std::chrono::milliseconds(200);
     constexpr auto DpiRenderDebounce = std::chrono::milliseconds(200);
 
+    urpdf::ViewportGeometry ReadViewport(winrt::Microsoft::UI::Xaml::Controls::ScrollViewer const& scroll,
+        winrt::Microsoft::UI::Xaml::Controls::ItemsRepeater const& repeater)
+    {
+        const auto offset = repeater.ActualOffset();
+        return { scroll.HorizontalOffset(), scroll.VerticalOffset(), scroll.ViewportWidth(), scroll.ViewportHeight(),
+            scroll.ZoomFactor(), offset.x, offset.y, scroll.ScrollableWidth(), scroll.ScrollableHeight() };
+    }
+
     struct PageRenderResult
     {
         std::optional<winrt::urPDF::implementation::SoftwarePageBitmap> bitmap;
@@ -111,6 +119,7 @@ namespace winrt::urPDF::implementation
 
     void PageRenderController::DetachRenderView()
     {
+        m_lastDpiViewport.reset();
         m_queue.Detach();
         m_pageBitmapCache.SetView({});
         if (m_host.overlayController) { m_host.overlayController->Tiles().Retain({}); }
@@ -328,6 +337,7 @@ namespace winrt::urPDF::implementation
     {
         m_xamlRootChangedRevoker.revoke();
         m_observedXamlRoot = nullptr;
+        m_lastDpiViewport.reset();
         if (m_dpiRenderTimer) { m_dpiRenderTimer.Stop(); }
         m_dpiRefreshPending = false;
     }
@@ -357,8 +367,17 @@ namespace winrt::urPDF::implementation
             return;
         }
 
-        m_dpiRefreshPending = false;
         m_host.pdfScrollViewer.UpdateLayout();
+        const auto previous = std::exchange(m_lastDpiViewport, std::nullopt);
+        m_dpiRefreshPending = false;
+        if (previous)
+        {
+            const auto view = ReadViewport(m_host.pdfScrollViewer, m_host.pagesRepeater);
+            if (auto offsets = urpdf::RestoreDpiOffsets(*previous, view))
+            {
+                m_host.pdfScrollViewer.ChangeView(offsets->x, offsets->y, nullptr, true);
+            }
+        }
         if (m_host.overlayController) { m_host.overlayController->RefreshRealizedPageOverlays(); }
         RenderVisiblePagesAsync();
     }
@@ -465,14 +484,12 @@ namespace winrt::urPDF::implementation
             if (!session) { DetachRenderView(); return; }
 
             const auto generation = session->m_renderGeneration.load();
-            const auto scroll = m_host.pdfScrollViewer;
-            const auto offset = m_host.pagesRepeater.ActualOffset();
-            const urpdf::ViewportGeometry viewport{ scroll.HorizontalOffset(), scroll.VerticalOffset(),
-                scroll.ViewportWidth(), scroll.ViewportHeight(), scroll.ZoomFactor(), offset.x, offset.y };
+            const auto viewport = ReadViewport(m_host.pdfScrollViewer, m_host.pagesRepeater);
             // Keep the existing images during the gesture. In particular, do not
             // enumerate a newly visible full sheet at the old high render scale.
             if (m_pendingZoomSession.lock() == session && viewport.zoom != session->m_renderZoom) { return; }
             const auto dpi = GetRasterizationScale();
+            if (!m_dpiRefreshPending && dpi == m_lastRasterizationScale) { m_lastDpiViewport = viewport; }
             PageViewRange range;
             const auto pages = BuildRenderQueue(session->m_pagecount, range, viewport);
             session->m_retainedPageFirst = range.keepFirst;
@@ -743,6 +760,7 @@ namespace winrt::urPDF::implementation
 
     void PageRenderController::UpdateRenderZoom(std::shared_ptr<PdfDocumentSession> const& session, double zoom, bool isIntermediate)
     {
+        if (m_dpiRefreshPending && isIntermediate) { m_lastDpiViewport.reset(); }
         const bool zoomChanged = session->m_viewState.zoom != zoom;
         session->m_viewState.zoom = zoom;
         if (m_host.overlayController) { m_host.overlayController->RefreshRealizedPageOverlays(); }

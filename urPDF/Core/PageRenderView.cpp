@@ -5,6 +5,22 @@
 
 namespace urpdf
 {
+    std::optional<ScrollOffsets> RestoreDpiOffsets(ViewportGeometry const& before,
+        ViewportGeometry const& after) noexcept
+    {
+        if (before.zoom != after.zoom || !ToLayoutViewport(before) || !ToLayoutViewport(after)) { return {}; }
+        const auto axis = [](double previous, double current, double oldSize, double size, double limit)
+        {
+            // Allow rounding of the two window edges at different device scales.
+            if (std::abs(oldSize - size) > 2 || current >= previous || limit <= current) { return current; }
+            return (std::min)(previous, limit);
+        };
+        const auto x = axis(before.offsetX, after.offsetX, before.width, after.width, after.scrollableWidth);
+        const auto y = axis(before.offsetY, after.offsetY, before.height, after.height, after.scrollableHeight);
+        if (x == after.offsetX && y == after.offsetY) { return {}; }
+        return ScrollOffsets{ x, y };
+    }
+
     void PageRenderView::AddPage(ViewportGeometry const& viewport, PageRenderTarget const& page,
         PageRasterGeometry const* displayed)
     {
