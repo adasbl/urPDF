@@ -550,9 +550,14 @@ namespace winrt::urPDF::implementation
             m_pendingLayoutViewZoom = static_cast<float>(std::clamp(zoom, minZoom, maxZoom));
             m_viewRestorePhase = ViewRestorePhase::Zoom;
             m_pendingViewSnapshot.reset();
-            scrollViewer.ChangeView(nullptr, nullptr, static_cast<float>(*m_pendingLayoutViewZoom), true);
-            QueuePendingViewStateSave();
-            return;
+            // The new layout is already measurable. If the zoom is unchanged
+            // this pass can be the first of the two stable geometry samples.
+            if (scrollViewer.ZoomFactor() != *m_pendingLayoutViewZoom)
+            {
+                scrollViewer.ChangeView(nullptr, nullptr, static_cast<float>(*m_pendingLayoutViewZoom), true);
+                QueuePendingViewStateSave();
+                return;
+            }
         }
 
         if (m_pendingLayoutViewZoom && std::abs(scrollViewer.ZoomFactor() - *m_pendingLayoutViewZoom) > 0.001)
@@ -607,7 +612,10 @@ namespace winrt::urPDF::implementation
             return;
         }
 
-        if (m_viewRestorePhase == ViewRestorePhase::Zoom)
+        // No second layout transition is necessary when both stable samples
+        // already have the requested offsets. Keep the full wait after any move.
+        if (m_viewRestorePhase == ViewRestorePhase::Zoom &&
+            (scrollViewer.HorizontalOffset() != restoredOffsets.x || scrollViewer.VerticalOffset() != restoredOffsets.y))
         {
             m_pendingLayoutViewOffsetX = restoredOffsets.x;
             m_pendingLayoutViewOffsetY = restoredOffsets.y;
