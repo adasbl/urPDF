@@ -2,16 +2,10 @@
 
 #include "DocumentViewState.h"
 #include "PageRenderPlan.h"
+#include "PageTileOptions.h"
 
 namespace urpdf
 {
-    struct PageTileOptions
-    {
-        int side{ 512 };
-        int prefetch{ 1 }; // Rings of tiles around the visible range.
-        int overlap{ 0 }; // Extra raster pixels on each internal edge.
-    };
-
     // Half-open ranges, indexed from the top left of the rotated target raster.
     struct PageTileRange
     {

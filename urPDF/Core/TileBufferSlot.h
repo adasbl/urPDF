@@ -16,6 +16,14 @@ namespace urpdf
         return bytes;
     }
 
+    inline bool FitsTileBuffer(PageBitmapCacheKey const& key, PixmapBounds bounds) noexcept
+    {
+        return key.kind == PageBitmapKind::tile && key.column >= 0 && key.row >= 0
+            && key.size.IsValid(key.overlap) && bounds.x1 > bounds.x0 && bounds.y1 > bounds.y0
+            && static_cast<std::int64_t>(bounds.x1) - bounds.x0 <= key.size.BufferWidth(key.overlap)
+            && static_cast<std::int64_t>(bounds.y1) - bounds.y0 <= key.size.BufferHeight(key.overlap);
+    }
+
     // The worker and its pending UI result share a reservation. The UI thread
     // owns the slot, so a dropped callback releases capacity without a callback
     // into the document, even after cancellation or shutdown.
@@ -32,11 +40,7 @@ namespace urpdf
         Ticket TryReserve(PageBitmapCacheKey const& key, PixmapBounds bounds)
         {
             const auto bytes = RasterBufferBytes(bounds);
-            const auto extent = key.side + 2LL * key.overlap;
-            if (!m_pending.expired() || !bytes || key.kind != PageBitmapKind::tile
-                || key.side <= 0 || key.overlap < 0 || key.column < 0 || key.row < 0
-                || static_cast<std::int64_t>(bounds.x1) - bounds.x0 > extent
-                || static_cast<std::int64_t>(bounds.y1) - bounds.y0 > extent) { return {}; }
+            if (!m_pending.expired() || !bytes || !FitsTileBuffer(key, bounds)) { return {}; }
             auto ticket = std::make_shared<Reservation>(Reservation{ key, bytes });
             m_pending = ticket;
             return ticket;

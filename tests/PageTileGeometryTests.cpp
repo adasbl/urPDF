@@ -93,7 +93,7 @@ namespace urPDFTests
             const auto grid = [&](int index)
             {
                 return urpdf::PageTileGrid::TryCreate(view, layout.pageRects[index],
-                    Preview(1024, 512), Target({ 0, 0, 1024, 512 }), { 512, 0 });
+                    Preview(1024, 512), Target({ 0, 0, 1024, 512 }), { { 512, 512 }, 0 });
             };
             const auto left = grid(0);
             const auto right = grid(1);
@@ -130,7 +130,7 @@ namespace urPDFTests
                 const urpdf::PageRasterGeometry displayed{ { 10, 20, 610, 420 }, transforms[i], b, size };
                 const auto grid = urpdf::PageTileGrid::TryCreate({ 257, 129, 128, 128 },
                     { 0, 0, size.width + 2.0, size.height + 2.0 }, displayed,
-                    Target({ 2*b.x0, 2*b.y0, 2*b.x1, 2*b.y1 }, 2), { 256, 0 });
+                    Target({ 2*b.x0, 2*b.y0, 2*b.x1, 2*b.y1 }, 2), { { 256, 256 }, 0 });
                 Assert::IsTrue(grid.has_value());
                 CheckRange(grid->Visible(), 2, 3, 1, 2);
                 const auto tile = grid->Tile(2, 1).value();
@@ -155,7 +155,7 @@ namespace urPDFTests
         TEST_METHOD(PartialEdgeTilesCoverThePageOnceAndClipOverlap)
         {
             const auto grid = urpdf::PageTileGrid::TryCreate({ 0, 0, 1200, 900 },
-                { 0, 0, 951, 651 }, Preview(1100, 700), Target({ 0, 0, 1100, 700 }), { 512, 1, 1 });
+                { 0, 0, 951, 651 }, Preview(1100, 700), Target({ 0, 0, 1100, 700 }), { { 512, 512 }, 1, 1 });
             Assert::IsTrue(grid.has_value());
             CheckRange(grid->Visible(), 0, 3, 0, 2);
             CheckRange(grid->Requested(), 0, 3, 0, 2);
@@ -191,6 +191,61 @@ namespace urPDFTests
             CheckBounds(grid->Tile(index, index)->contentBounds, { 0, 0, 512, 512 });
         }
 
+        TEST_METHOD(RectangularGridSeparatesPrefetchFromOverlapAtExactEdges)
+        {
+            const auto create = [](urpdf::ViewportGeometry view, int prefetch, int overlap)
+            {
+                return urpdf::PageTileGrid::TryCreate(view, { 0, 0, 1302, 902 }, Preview(1300, 900),
+                    Target({ 0, 0, 1300, 900 }), { { 512, 256 }, prefetch, overlap }).value();
+            };
+            const auto full = create({ 0, 0, 1302, 902 }, 0, 1);
+            CheckRange(full.Visible(), 0, 3, 0, 4);
+            CheckBounds(full.Tile(2, 3)->contentBounds, { 1024, 768, 1300, 900 });
+            CheckBounds(full.Tile(2, 3)->renderBounds, { 1023, 767, 1300, 900 });
+            for (int overlap : { 0, 1 })
+            {
+                const auto grid = create({ 513, 257, 512, 256 }, 1, overlap);
+                CheckRange(grid.Visible(), 1, 2, 1, 2);
+                CheckRange(grid.Requested(), 0, 3, 0, 3);
+                const auto tile = grid.Tile(1, 1).value();
+                CheckBounds(tile.contentBounds, { 512, 256, 1024, 512 });
+                CheckBounds(tile.renderBounds, { 512 - overlap, 256 - overlap, 1024 + overlap, 512 + overlap });
+                Assert::AreEqual(512.0, tile.topLeft.x);
+                Assert::AreEqual(256.0, tile.topLeft.y);
+            }
+        }
+
+        TEST_METHOD(TileDimensionsFollowRotatedRasterAxes)
+        {
+            const std::array<urpdf::PageRasterTransform, 4> transforms{{
+                { 1, 0, 0, 1 }, { 0, 1, -1, 0 }, { -1, 0, 0, -1 }, { 0, -1, 1, 0 } }};
+            const std::array<urpdf::PixmapBounds, 4> boxes{{
+                { 0, 0, 1300, 900 }, { -900, 0, 0, 1300 }, { -1300, -900, 0, 0 }, { 0, -1300, 900, 0 } }};
+            const std::array<urpdf::TileSize, 5> sizes{{
+                { 512, 512 }, { 512, 256 }, { 256, 512 }, { 1024, 512 }, { 511, 257 } }};
+            Assert::IsTrue(urpdf::PageTileOptions{}.size == sizes.front());
+            for (std::size_t i = 0; i < boxes.size(); ++i)
+            {
+                const auto b = boxes[i];
+                const int w = b.x1 - b.x0, h = b.y1 - b.y0;
+                const urpdf::PageRasterGeometry displayed{ { 0, 0, 1300, 900 }, transforms[i], b, { w, h } };
+                for (auto size : sizes)
+                {
+                    const int col = (w - 1) / size.width, row = (h - 1) / size.height;
+                    const int x = b.x0 + col * size.width, y = b.y0 + row * size.height;
+                    for (int overlap : { 0, 1 })
+                    {
+                        const auto grid = urpdf::PageTileGrid::TryCreate({ 0, 0, w + 2.0, h + 2.0 },
+                            { 0, 0, w + 2.0, h + 2.0 }, displayed, Target(b), { size, 0, overlap }).value();
+                        CheckRange(grid.Visible(), 0, col + 1, 0, row + 1);
+                        const auto edge = grid.Tile(col, row).value();
+                        CheckBounds(edge.contentBounds, { x, y, b.x1, b.y1 });
+                        CheckBounds(edge.renderBounds, { col ? x - overlap : x, row ? y - overlap : y, b.x1, b.y1 });
+                    }
+                }
+            }
+        }
+
         TEST_METHOD(RejectsInvalidInputsBeforeIndexArithmetic)
         {
             const auto grid = [](urpdf::PageTileOptions options, double zoom = 1.0)
@@ -198,10 +253,18 @@ namespace urPDFTests
                 return urpdf::PageTileGrid::TryCreate({ 0, 0, 100, 100, zoom },
                     { 0, 0, 102, 102 }, Preview(100, 100), Target({ 0, 0, 100, 100 }), options);
             };
-            Assert::IsFalse(grid({ 0 }).has_value());
-            Assert::IsFalse(grid({ 512, -1 }).has_value());
-            Assert::IsFalse(grid({ 512, 1, -1 }).has_value());
-            Assert::IsFalse(grid({ 4096, 1, 1 }).has_value());
+            Assert::IsFalse(grid({ { 0, 512 } }).has_value());
+            Assert::IsFalse(grid({ { 512, 0 } }).has_value());
+            Assert::IsFalse(grid({ { -1, 512 }, 1, 1 }).has_value());
+            Assert::IsFalse(grid({ { 512, -1 }, 1, 1 }).has_value());
+            Assert::IsTrue(grid({ { 8192, 2048 } }).has_value());
+            Assert::IsFalse(grid({ { 8192, 2049 } }).has_value());
+            Assert::IsFalse(grid({ { 8191, 1 }, 1, 1 }).has_value());
+            Assert::IsFalse(grid({ { 1, 8191 }, 1, 1 }).has_value());
+            Assert::IsFalse(grid({ { 1, 1 }, 0, (std::numeric_limits<int>::max)() }).has_value());
+            Assert::IsFalse(grid({ { 512, 512 }, -1 }).has_value());
+            Assert::IsFalse(grid({ { 512, 512 }, 1, -1 }).has_value());
+            Assert::IsFalse(grid({ { 4096, 4096 }, 1, 1 }).has_value());
             Assert::IsFalse(grid({}, 0).has_value());
             Assert::IsFalse(grid({}, std::numeric_limits<double>::quiet_NaN()).has_value());
         }

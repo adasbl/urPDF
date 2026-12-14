@@ -17,9 +17,11 @@ namespace urPDFTests
         constexpr Key Full{ 7, 0, 0, 10 };
         constexpr Key PreviewKey{ 7, 0, 0, 10, Kind::preview };
 
+        constexpr urpdf::PageTileOptions Square{ { 512, 512 }, 1, 1 };
+
         constexpr Key Tile(std::int64_t column, std::int64_t row = 0)
         {
-            return { 7, 0, 0, 10, Kind::tile, column, row, 512, 1 };
+            return urpdf::MakeTileCacheKey(7, 0, 0, 10, column, row, Square);
         }
     }
 
@@ -30,16 +32,38 @@ namespace urPDFTests
         {
             const std::array keys{
                 Full, PreviewKey, Tile(0), Tile(1), Tile(0, 1), Tile(1LL << 33),
-                Key{ 8, 0, 0, 10, Kind::tile, 0, 0, 512, 1 },
-                Key{ 7, 1, 0, 10, Kind::tile, 0, 0, 512, 1 },
-                Key{ 7, 0, 90, 10, Kind::tile, 0, 0, 512, 1 },
-                Key{ 7, 0, 0, 11, Kind::tile, 0, 0, 512, 1 },
-                Key{ 7, 0, 0, 10, Kind::tile, 0, 0, 256, 1 },
-                Key{ 7, 0, 0, 10, Kind::tile, 0, 0, 512, 0 } };
+                urpdf::MakeTileCacheKey(8, 0, 0, 10, 0, 0, Square),
+                urpdf::MakeTileCacheKey(7, 1, 0, 10, 0, 0, Square),
+                urpdf::MakeTileCacheKey(7, 0, 90, 10, 0, 0, Square),
+                urpdf::MakeTileCacheKey(7, 0, 0, 11, 0, 0, Square),
+                urpdf::MakeTileCacheKey(7, 0, 0, 10, 0, 0, { { 256, 512 }, 1, 1 }),
+                urpdf::MakeTileCacheKey(7, 0, 0, 10, 0, 0, { { 512, 256 }, 1, 1 }),
+                urpdf::MakeTileCacheKey(7, 0, 0, 10, 0, 0, {}) };
+            Assert::IsTrue(Full.size == urpdf::TileSize{} && PreviewKey.size == urpdf::TileSize{});
+            Assert::IsTrue(Tile(0) == urpdf::MakeTileCacheKey(7, 0, 0, 10, 0, 0, { { 512, 512 }, 0, 1 }));
             urpdf::BitmapLru<std::size_t> cache;
             for (std::size_t i = 0; i < keys.size(); ++i) { Assert::IsTrue(cache.Store(keys[i], i, 4)); }
             for (std::size_t i = 0; i < keys.size(); ++i) { Assert::IsTrue(cache.Get(keys[i]) == i); }
             Assert::IsTrue(cache.GetMetrics().bytes == keys.size() * 4);
+        }
+
+        TEST_METHOD(ValidatesBothPaddedAxesAndChargesOnlyTheClippedBuffer)
+        {
+            urpdf::TileBufferSlot slot;
+            const auto key = urpdf::MakeTileCacheKey(7, 0, 0, 10, 2, 3, { { 512, 256 }, 1, 1 });
+            Assert::IsFalse(bool(slot.TryReserve(key, { 0, 0, 515, 1 })));
+            Assert::IsFalse(bool(slot.TryReserve(key, { 0, 0, 1, 259 })));
+            Assert::IsTrue(bool(slot.TryReserve(key, { -514, -258, 0, 0 })));
+            Assert::IsFalse(bool(slot.Pending()));
+            for (auto size : { urpdf::TileSize{ 8191, 1 }, urpdf::TileSize{ 1, 8191 },
+                urpdf::TileSize{ 4096, 4096 }, urpdf::TileSize{ 0, 256 }, urpdf::TileSize{ 512, 0 } })
+            {
+                const auto invalid = urpdf::MakeTileCacheKey(7, 0, 0, 10, 0, 0, { size, 0, 1 });
+                Assert::IsFalse(bool(slot.TryReserve(invalid, { 0, 0, 1, 1 })));
+            }
+            const auto edge = slot.TryReserve(key, { 1023, 767, 1300, 900 });
+            Assert::IsTrue(edge && edge->key.size == urpdf::TileSize{ 512, 256 });
+            Assert::IsTrue(edge->bufferBytes == 277 * 133 * 4);
         }
 
         TEST_METHOD(UsesLruWithinUnrequestedEntriesAndReusesTilesOnReturn)

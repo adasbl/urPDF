@@ -53,7 +53,8 @@ namespace urPDFTests
             }
         };
 
-        void CompareTiles(TileFixture const& fixture, render::PdfTilePage const& page, double scale, int rotation)
+        void CompareTiles(TileFixture const& fixture, render::PdfTilePage const& page, double scale, int rotation,
+            urpdf::PageTileOptions options = {})
         {
             const auto ctx = fixture.context.get();
             const int bucket = urpdf::RenderScaleBucket(scale);
@@ -65,7 +66,7 @@ namespace urPDFTests
             const double width = full->w + 2.0;
             const double height = full->h + 2.0;
             const auto grid = urpdf::PageTileGrid::TryCreate({ 0, 0, width, height },
-                { 0, 0, width, height }, geometry, plan);
+                { 0, 0, width, height }, geometry, plan, options);
             Assert::IsTrue(grid.has_value());
             const auto range = grid->Visible();
             std::vector<unsigned char> assembled(static_cast<std::size_t>(full->w) * full->h * 4);
@@ -73,17 +74,20 @@ namespace urPDFTests
             {
                 for (auto x = range.firstColumn; x < range.endColumn; ++x)
                 {
-                    const auto box = grid->Tile(x, y).value().renderBounds;
+                    const auto fragment = grid->Tile(x, y).value();
+                    const auto box = fragment.renderBounds;
+                    const auto content = fragment.contentBounds;
                     const auto tile = fixture.Own(page.Render(ctx, bucket, rotation, box));
                     Assert::IsTrue(tile != nullptr);
                     Assert::AreEqual(box.x0, tile->x);
                     Assert::AreEqual(box.y0, tile->y);
                     Assert::AreEqual(box.x1 - box.x0, tile->w);
                     Assert::AreEqual(box.y1 - box.y0, tile->h);
-                    for (int row = 0; row < tile->h; ++row)
+                    for (int line = content.y0; line < content.y1; ++line)
                     {
-                        const auto offset = (tile->y - full->y + row) * full->w + tile->x - full->x;
-                        std::memcpy(assembled.data() + offset * 4, tile->samples + row * tile->stride, tile->w * 4);
+                        const auto offset = (line - full->y) * full->w + content.x0 - full->x;
+                        const auto source = tile->samples + (line - tile->y) * tile->stride + (content.x0 - tile->x) * 4;
+                        std::memcpy(assembled.data() + offset * 4, source, (content.x1 - content.x0) * 4);
                     }
                 }
             }
@@ -139,6 +143,8 @@ namespace urPDFTests
                 }
             }
             const auto message = std::to_wstring(scale) + L" / " + std::to_wstring(rotation)
+                + L" / " + std::to_wstring(options.size.width) + L"x" + std::to_wstring(options.size.height)
+                + L" overlap=" + std::to_wstring(options.overlap)
                 + L": changed=" + std::to_wstring(changed) + L", stroke peak=" + std::to_wstring(peakStrokeDelta)
                 + L", resampled=" + std::to_wstring(resampled);
             Logger::WriteMessage(message.c_str());
@@ -161,6 +167,24 @@ namespace urPDFTests
                     Assert::IsTrue(fixture.cache.Acquire(fixture.runtime, 0) == page);
                     Assert::IsTrue(page->Record(nullptr)); // Already recorded, no document access.
                     CompareTiles(fixture, *page, scale, rotation);
+                }
+            }
+        }
+
+        TEST_METHOD(ReassemblesRectangularTilesWithoutCopyingOverlap)
+        {
+            TileFixture fixture;
+            auto page = fixture.cache.Acquire(fixture.runtime, 0);
+            Assert::IsTrue(page->Record(fixture.document));
+            for (auto size : { urpdf::TileSize{ 512, 256 }, urpdf::TileSize{ 256, 512 },
+                urpdf::TileSize{ 1024, 512 }, urpdf::TileSize{ 511, 257 } })
+            {
+                for (int rotation : { 0, 90, 180, 270 })
+                {
+                    for (int overlap : { 0, 1 })
+                    {
+                        CompareTiles(fixture, *page, 1.375, rotation, { size, 0, overlap });
+                    }
                 }
             }
         }

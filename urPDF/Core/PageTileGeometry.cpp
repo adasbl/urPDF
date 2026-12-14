@@ -52,11 +52,9 @@ namespace urpdf
         const auto size = TryPageContentSize({ page.width, page.height }, border);
         const auto bounds = target.targetBounds;
         const double scale = RenderScaleForBucket(target.targetBucket);
-        const std::int64_t extent = options.side + 2LL * options.overlap;
-        std::size_t bytes{};
         if (!view || !size || !std::isfinite(page.x) || !std::isfinite(page.y) || scale <= 0
-            || bounds.x1 <= bounds.x0 || bounds.y1 <= bounds.y0 || options.side <= 0
-            || options.prefetch < 0 || options.overlap < 0 || !TryBitmapBufferSize(extent, extent, bytes))
+            || bounds.x1 <= bounds.x0 || bounds.y1 <= bounds.y0
+            || options.prefetch < 0 || !options.size.IsValid(options.overlap))
         {
             return std::nullopt;
         }
@@ -84,8 +82,8 @@ namespace urpdf
         }
 
         PageTileGrid grid;
-        const auto x = IntersectAxis(view->left, view->width, left, image.x, image.width, origin.x, step, width, options.side);
-        const auto y = IntersectAxis(view->top, view->height, top, image.y, image.height, origin.y, step, height, options.side);
+        const auto x = IntersectAxis(view->left, view->width, left, image.x, image.width, origin.x, step, width, options.size.width);
+        const auto y = IntersectAxis(view->top, view->height, top, image.y, image.height, origin.y, step, height, options.size.height);
         if (x.first >= x.end || y.first >= y.end) { return grid; }
 
         grid.m_bounds = bounds;
@@ -103,15 +101,15 @@ namespace urpdf
     std::optional<PageTileGeometry> PageTileGrid::Tile(std::int64_t column, std::int64_t row) const noexcept
     {
         if (!m_requested.Contains(column, row)) { return std::nullopt; }
-        const std::int64_t x = column * m_options.side;
-        const std::int64_t y = row * m_options.side;
+        const std::int64_t x = column * m_options.size.width;
+        const std::int64_t y = row * m_options.size.height;
         const auto clip = [&](int extra) -> PixmapBounds
         {
             return {
                 static_cast<int>(m_bounds.x0 + (std::max)(std::int64_t{ 0 }, x - extra)),
                 static_cast<int>(m_bounds.y0 + (std::max)(std::int64_t{ 0 }, y - extra)),
-                static_cast<int>((std::min<std::int64_t>)(m_bounds.x1, m_bounds.x0 + x + m_options.side + extra)),
-                static_cast<int>((std::min<std::int64_t>)(m_bounds.y1, m_bounds.y0 + y + m_options.side + extra)) };
+                static_cast<int>((std::min<std::int64_t>)(m_bounds.x1, m_bounds.x0 + x + m_options.size.width + extra)),
+                static_cast<int>((std::min<std::int64_t>)(m_bounds.y1, m_bounds.y0 + y + m_options.size.height + extra)) };
         };
         const auto point = [&](std::int64_t px, std::int64_t py) -> ElementPoint
         {

@@ -27,7 +27,7 @@ namespace winrt::urPDF::implementation
     bool PageBitmapCache::StoreTile(PageBitmapCacheKey const& key, TileBitmap const& bitmap)
     {
         const auto& b = bitmap.bounds;
-        if (key.kind != urpdf::PageBitmapKind::tile || !bitmap.source
+        if (!urpdf::FitsTileBuffer(key, b) || !bitmap.source
             || static_cast<std::int64_t>(b.x1) - b.x0 != bitmap.source.PixelWidth()
             || static_cast<std::int64_t>(b.y1) - b.y0 != bitmap.source.PixelHeight()) { return false; }
         return m_cache.Store(key, bitmap, bitmap.source.PixelBuffer().Capacity());

@@ -292,6 +292,9 @@
     <ClInclude Include="Core\PageBitmapCacheKey.h">
       <Filter>Core</Filter>
     </ClInclude>
+    <ClInclude Include="Core\PageTileOptions.h">
+      <Filter>Core</Filter>
+    </ClInclude>
     <ClInclude Include="Core\BitmapLru.h">
       <Filter>Core</Filter>
     </ClInclude>

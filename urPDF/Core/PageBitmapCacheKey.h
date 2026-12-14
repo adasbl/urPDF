@@ -1,5 +1,7 @@
 #pragma once
 
+#include "PageTileOptions.h"
+
 // Standard C++
 #include <cstddef>
 #include <cstdint>
@@ -18,11 +20,19 @@ namespace urpdf
         PageBitmapKind kind{ PageBitmapKind::fullPage };
         std::int64_t column{};
         std::int64_t row{};
-        int side{};
+        TileSize size{};
         int overlap{};
 
         bool operator==(PageBitmapCacheKey const&) const noexcept = default;
     };
+
+    constexpr PageBitmapCacheKey MakeTileCacheKey(std::uint64_t documentId, int pageIndex,
+        int rotation, int renderScaleBucket, std::int64_t column, std::int64_t row,
+        PageTileOptions const& options) noexcept
+    {
+        return { documentId, pageIndex, rotation, renderScaleBucket, PageBitmapKind::tile,
+            column, row, options.size, options.overlap };
+    }
 
     struct PageBitmapCacheKeyHash
     {
@@ -39,7 +49,8 @@ namespace urpdf
             combine(std::hash<PageBitmapKind>{}(key.kind));
             combine(std::hash<std::int64_t>{}(key.column));
             combine(std::hash<std::int64_t>{}(key.row));
-            combine(std::hash<int>{}(key.side));
+            combine(std::hash<int>{}(key.size.width));
+            combine(std::hash<int>{}(key.size.height));
             combine(std::hash<int>{}(key.overlap));
             return hash;
         }

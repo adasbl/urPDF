@@ -106,6 +106,7 @@
     <ClCompile Include="..\urPDF\Core\PageCoordinateMapping.cpp" />
     <ClCompile Include="..\urPDF\Core\PageTileGeometry.cpp" />
     <ClInclude Include="..\urPDF\Core\PageBitmapCacheKey.h" />
+    <ClInclude Include="..\urPDF\Core\PageTileOptions.h" />
     <ClInclude Include="..\urPDF\Core\BitmapLru.h" />
     <ClInclude Include="..\urPDF\Core\TileBufferSlot.h" />
     <ClInclude Include="..\urPDF\Core\PageRenderPlan.h" />
