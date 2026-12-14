@@ -213,6 +213,10 @@ namespace winrt::urPDF::implementation
                 .onPageConfigured = [this](std::shared_ptr<PdfDocumentSession> const& session)
                 {
                     if (m_pageRenderController) { m_pageRenderController->TryRecordFirstVisiblePage(session); }
+                },
+                .onPageResized = [this]
+                {
+                    if (m_pageRenderController) { m_pageRenderController->RequestTileRefresh(); }
                 }
             });
 
@@ -225,6 +229,7 @@ namespace winrt::urPDF::implementation
                 .runtime = m_runtime,
                 .workCancelled = m_workCancelled,
                 .overlayController = m_pageOverlayController.get(),
+                .tileLayerAvailable = true,
                 .isClosed = [this] { return m_isClosed; },
                 .selectedSession = [this] { return SelectedPdfDocument(); },
                 .ownsDocument = [this](std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t documentId)
@@ -1425,6 +1430,7 @@ namespace winrt::urPDF::implementation
         if (m_pageOverlayController)
         {
             m_pageOverlayController->ConfigurePageElement(args.Element(), static_cast<std::size_t>(args.Index()));
+            if (m_pageRenderController) { m_pageRenderController->RequestTileRefresh(); }
         }
     }
 

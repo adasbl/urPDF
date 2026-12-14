@@ -1,0 +1,104 @@
+#include "pch.h"
+#include "Rendering/PageTileLayer.h"
+
+#include <winrt/Microsoft.UI.Xaml.Media.h>
+#include <winrt/Microsoft.UI.Xaml.Automation.h>
+#include <winrt/Microsoft.UI.Xaml.Automation.Peers.h>
+
+namespace winrt::urPDF::implementation
+{
+    namespace media = winrt::Microsoft::UI::Xaml::Media;
+    namespace automation = winrt::Microsoft::UI::Xaml::Automation;
+
+    void PageTileLayer::Recycle(Image const& image)
+    {
+        image.Source(nullptr);
+        if (auto parent = image.Parent().try_as<Canvas>())
+        {
+            uint32_t index{};
+            if (parent.Children().IndexOf(image, index)) { parent.Children().RemoveAt(index); }
+        }
+        Canvas::SetLeft(image, 0);
+        Canvas::SetTop(image, 0);
+        image.Width(0);
+        image.Height(0);
+        image.Clip(nullptr);
+        constexpr std::size_t MaxPooledImages = 32;
+        if (m_pool.size() < MaxPooledImages) { m_pool.push_back(image); }
+    }
+
+    void PageTileLayer::Retain(urpdf::BitmapView const& view)
+    {
+        std::erase_if(m_active, [&](auto const& item)
+        {
+            const auto found = view.find(item.first);
+            if (found != view.end() && found->second == urpdf::BitmapPriority::visibleTile) { return false; }
+            Recycle(item.second);
+            return true;
+        });
+    }
+
+    void PageTileLayer::Release(Canvas const& canvas)
+    {
+        std::erase_if(m_active, [&](auto const& item)
+        {
+            if (item.second.Parent() != canvas) { return false; }
+            Recycle(item.second);
+            return true;
+        });
+    }
+
+    void PageTileLayer::Present(Canvas const& canvas, Key const& key,
+        urpdf::PageTileGeometry const& geometry, TileBitmap const& bitmap)
+    {
+        const auto placement = urpdf::PlaceTile(geometry, bitmap.bounds);
+        if (!placement || !bitmap.source) { return; }
+        auto found = m_active.find(key);
+        if (found != m_active.end() && found->second.Parent() != canvas)
+        {
+            Recycle(found->second);
+            m_active.erase(found);
+            found = m_active.end();
+        }
+
+        Image image{ nullptr };
+        if (found != m_active.end()) { image = found->second; }
+        else if (!m_pool.empty())
+        {
+            image = m_pool.back();
+            m_pool.pop_back();
+        }
+        else
+        {
+            image = Image();
+            image.IsHitTestVisible(false);
+            image.UseLayoutRounding(false);
+            image.Stretch(media::Stretch::Fill);
+            automation::AutomationProperties::SetAccessibilityView(image, automation::Peers::AccessibilityView::Raw);
+        }
+
+        const auto& rect = placement->image;
+        const auto& clip = placement->clip;
+        if (found != m_active.end() && image.Source() == bitmap.source
+            && Canvas::GetLeft(image) == rect.x && Canvas::GetTop(image) == rect.y
+            && image.Width() == rect.width && image.Height() == rect.height) { return; }
+        Canvas::SetLeft(image, rect.x);
+        Canvas::SetTop(image, rect.y);
+        image.Width(rect.width);
+        image.Height(rect.height);
+        if (clip.x || clip.y || clip.width != rect.width || clip.height != rect.height)
+        {
+            media::RectangleGeometry mask;
+            mask.Rect({ static_cast<float>(clip.x), static_cast<float>(clip.y),
+                static_cast<float>(clip.width), static_cast<float>(clip.height) });
+            image.Clip(mask);
+        }
+        else { image.Clip(nullptr); }
+        if (image.Source() != bitmap.source) { image.Source(bitmap.source); }
+        if (found == m_active.end())
+        {
+            canvas.Children().Append(image);
+            m_active.emplace(key, image);
+        }
+    }
+}

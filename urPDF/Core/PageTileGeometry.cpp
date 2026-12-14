@@ -39,6 +39,25 @@ namespace urpdf
         }
     }
 
+    std::optional<TilePlacement> PlaceTile(PageTileGeometry const& tile, PixmapBounds buffer) noexcept
+    {
+        const auto& r = tile.renderBounds;
+        const auto& c = tile.contentBounds;
+        if (buffer.x0 != r.x0 || buffer.y0 != r.y0 || buffer.x1 != r.x1 || buffer.y1 != r.y1
+            || c.x0 < r.x0 || c.y0 < r.y0 || c.x1 > r.x1 || c.y1 > r.y1
+            || c.x1 <= c.x0 || c.y1 <= c.y0) { return {}; }
+
+        const double width = tile.bottomRight.x - tile.topLeft.x;
+        const double height = tile.bottomRight.y - tile.topLeft.y;
+        if (!(width > 0 && height > 0) || !std::isfinite(width) || !std::isfinite(height)) { return {}; }
+        const double dx = width / (double(c.x1) - c.x0);
+        const double dy = height / (double(c.y1) - c.y0);
+        const double left = (double(c.x0) - r.x0) * dx;
+        const double top = (double(c.y0) - r.y0) * dy;
+        return TilePlacement{ { tile.topLeft.x - left, tile.topLeft.y - top,
+            (double(r.x1) - r.x0) * dx, (double(r.y1) - r.y0) * dy }, { left, top, width, height } };
+    }
+
     bool PageTileRange::Contains(std::int64_t column, std::int64_t row) const noexcept
     {
         return column >= firstColumn && column < endColumn && row >= firstRow && row < endRow;

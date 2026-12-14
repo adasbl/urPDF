@@ -623,7 +623,10 @@ namespace winrt::urPDF::implementation
         const bool isOpening = m_host.isOpeningDocument && m_host.isOpeningDocument();
         if (session)
         {
-            if (!isOpening && m_host.renderController) { m_host.renderController->UpdateRenderZoom(session, scrollViewer.ZoomFactor(), false); }
+            // The restore/fit operation has settled. Debouncing here would request
+            // an entire fitted sheet at the previous (possibly much larger) zoom.
+            session->m_renderZoom = scrollViewer.ZoomFactor();
+            if (!isOpening && m_host.renderController) { m_host.renderController->UpdateRenderZoom(session, session->m_renderZoom, false); }
             if (session->m_pagecount == 0)
             {
                 session->m_currentPageIndex = 0;

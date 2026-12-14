@@ -4,8 +4,10 @@
 #include "Core/PageCoordinateMapping.h"
 #include "Core/PageLinks.h"
 #include "Core/PageOverlayState.h"
+#include "Core/PageRenderView.h"
 #include "Pdf/MuPdfRuntime.h"
 #include "Rendering/PageOverlayRenderer.h"
+#include "Rendering/PageTileLayer.h"
 #include "Rendering/PdfDocumentSession.h"
 
 // Standard C++
@@ -50,6 +52,7 @@ namespace winrt::urPDF::implementation
             std::function<void(int32_t)> scrollToPage;
             std::function<void(std::shared_ptr<PdfDocumentSession> const&, int32_t)> ensurePageText;
             std::function<void(std::shared_ptr<PdfDocumentSession> const&)> onPageConfigured;
+            std::function<void()> onPageResized;
         };
 
         explicit PageOverlayController(Host host);
@@ -60,6 +63,8 @@ namespace winrt::urPDF::implementation
 
         void Shutdown() noexcept;
 
+        controls::Canvas TileCanvasFor(urpdf::PageRenderTarget& page, PageBitmap const& base, std::uint64_t generation) const;
+        PageTileLayer& Tiles() noexcept { return m_tiles; }
         void ConfigurePageElement(xaml::UIElement const& element, std::size_t pageIndex);
         void ReleasePageOverlay(xaml::UIElement const& element);
         void ClearPageOverlays(std::uint64_t documentId = 0);
@@ -85,6 +90,7 @@ namespace winrt::urPDF::implementation
             std::shared_ptr<PdfDocumentSession> const& session, urpdf::PageOverlayState::Binding binding);
 
         Host m_host;
+        PageTileLayer m_tiles;
         std::shared_ptr<bool> m_alive{ std::make_shared<bool>(true) };
         std::map<xaml::UIElement, std::shared_ptr<PageOverlayElement>> m_pageOverlays;
         bool m_isPageLinksLoadRunning{ false };

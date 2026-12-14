@@ -27,19 +27,20 @@ namespace winrt::urPDF::implementation
     {
         auto border = element ? element.try_as<controls::Border>() : nullptr;
         auto content = border ? border.Child().try_as<controls::Grid>() : nullptr;
-        if (!content || content.Children().Size() != 3) { return std::nullopt; }
+        if (!content || content.Children().Size() != 4) { return std::nullopt; }
 
         // Keep the template's child order in one place; Image is replaced in
         // this slot without replacing the Grid or the overlay above it.
         auto image = content.Children().GetAt(0).try_as<controls::Image>();
-        auto selection = content.Children().GetAt(1).try_as<winrt::urPDF::TextSelectionLayer>();
-        auto overlay = content.Children().GetAt(2).try_as<controls::Canvas>();
+        auto tiles = content.Children().GetAt(1).try_as<controls::Canvas>();
+        auto selection = content.Children().GetAt(2).try_as<winrt::urPDF::TextSelectionLayer>();
+        auto overlay = content.Children().GetAt(3).try_as<controls::Canvas>();
         const bool hasSelectionCanvases = selection && selection.Children().Size() == 3;
         auto imageAreas = hasSelectionCanvases ? selection.Children().GetAt(0).try_as<controls::Canvas>() : nullptr;
         auto searchHighlights = hasSelectionCanvases ? selection.Children().GetAt(1).try_as<controls::Canvas>() : nullptr;
         auto highlights = hasSelectionCanvases ? selection.Children().GetAt(2).try_as<controls::Canvas>() : nullptr;
-        if (!image || !imageAreas || !searchHighlights || !highlights || !overlay) { return std::nullopt; }
-        return PageElementParts{ border, content, image, selection, imageAreas, searchHighlights, highlights, overlay };
+        if (!image || !tiles || !imageAreas || !searchHighlights || !highlights || !overlay) { return std::nullopt; }
+        return PageElementParts{ border, content, image, tiles, selection, imageAreas, searchHighlights, highlights, overlay };
     }
 
     xaml::UIElement GetPageElementForTextSelectionLayer(winrt::urPDF::TextSelectionLayer const& layer)
@@ -87,6 +88,7 @@ namespace winrt::urPDF::implementation
         {
             winrt::get_self<winrt::urPDF::implementation::TextSelectionLayer>(parts.selection)->SetTextCursor(false);
         }
+        parts.tiles.Clip().as<media::RectangleGeometry>().Rect(bounds);
         parts.selection.Clip().as<media::RectangleGeometry>().Rect(bounds);
         parts.overlay.Clip().as<media::RectangleGeometry>().Rect(bounds);
     }

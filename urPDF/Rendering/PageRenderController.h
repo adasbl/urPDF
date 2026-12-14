@@ -66,6 +66,7 @@ namespace winrt::urPDF::implementation
 
         void RenderVisiblePagesAsync();
         void DetachRenderView();
+        void RequestTileRefresh();
         void ReleaseSlotsOutsideRange(std::shared_ptr<PdfDocumentSession> const& session, PageViewRange range = {});
         void RestoreSlotsFromCache(std::shared_ptr<PdfDocumentSession> const& session);
         void ClearDocumentCache(std::uint64_t documentId);
@@ -116,6 +117,7 @@ namespace winrt::urPDF::implementation
         bool m_dpiRefreshPending{ false };
         dispatching::DispatcherQueueTimer m_zoomRenderTimer{ nullptr };
         std::weak_ptr<PdfDocumentSession> m_pendingZoomSession;
+        bool m_tileRefreshQueued{};
         bool m_zoomIsIntermediate{ false };
         bool m_zoomDebounceElapsed{ false };
     };

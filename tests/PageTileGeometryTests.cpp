@@ -1,5 +1,6 @@
 #include "CppUnitTest.h"
 #include "Core/PageTileGeometry.h"
+#include "Core/PageCoordinateMapping.h"
 #include "Core/PageLayoutGeometry.h"
 
 #include <array>
@@ -242,6 +243,45 @@ namespace urPDFTests
                         CheckBounds(edge.contentBounds, { x, y, b.x1, b.y1 });
                         CheckBounds(edge.renderBounds, { col ? x - overlap : x, row ? y - overlap : y, b.x1, b.y1 });
                     }
+                }
+            }
+        }
+
+        TEST_METHOD(PlacementClipsPaddingWithoutStretchingContent)
+        {
+            const urpdf::PageTileGeometry tile{ { -512, -256, 0, 0 }, { -513, -257, 1, 0 },
+                { 8.25, 16.5 }, { 136.25, 80.5 } };
+            const auto placement = urpdf::PlaceTile(tile, tile.renderBounds).value();
+            Assert::AreEqual(8.0, placement.image.x);
+            Assert::AreEqual(16.25, placement.image.y);
+            Assert::AreEqual(128.5, placement.image.width);
+            Assert::AreEqual(64.25, placement.image.height);
+            Assert::AreEqual(0.25, placement.clip.x);
+            Assert::AreEqual(0.25, placement.clip.y);
+            Assert::AreEqual(128.0, placement.clip.width);
+            Assert::AreEqual(64.0, placement.clip.height);
+            Assert::IsFalse(urpdf::PlaceTile(tile, { -512, -257, 2, 0 }).has_value());
+        }
+
+        TEST_METHOD(PlacementMatchesOverlayAtFractionalZoomAndRoundedPreviewEdges)
+        {
+            const urpdf::PageRasterGeometry preview{ { 0.5, 0.5, 513.5, 513.5 }, {},
+                { 0, 0, 514, 514 }, { 514, 514 } };
+            for (double width : { 670.25, 581.5 })
+            {
+                const auto mapping = urpdf::PageCoordinateMapping::TryCreate(preview, { width, 487.5 }).value();
+                const auto anchor = mapping.PdfToElementPoint({ 256.5, 128.5 }).value();
+                for (int extra : { 0, 1 })
+                {
+                    const auto grid = urpdf::PageTileGrid::TryCreate({ 0, 0, 1200, 900, 1.375 },
+                        { 0, 0, width + 2, 489.5 }, preview, Target({ 1, 1, 1027, 1027 }, 2),
+                        { { 512, 256 }, 0, extra }).value();
+                    const auto tile = grid.Tile(1, 1).value();
+                    const auto placement = urpdf::PlaceTile(tile, tile.renderBounds).value();
+                    Assert::AreEqual(anchor.x, placement.image.x + placement.clip.x, 1e-9);
+                    Assert::AreEqual(anchor.y, placement.image.y + placement.clip.y, 1e-9);
+                    Assert::AreEqual(grid.Tile(2, 1)->topLeft.x, anchor.x + placement.clip.width, 1e-9);
+                    Assert::AreEqual(grid.Tile(1, 2)->topLeft.y, anchor.y + placement.clip.height, 1e-9);
                 }
             }
         }

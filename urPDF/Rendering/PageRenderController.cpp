@@ -18,6 +18,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <unordered_map>
 #include <utility>
 
 // Windows SDK / WinRT
@@ -112,6 +113,7 @@ namespace winrt::urPDF::implementation
     {
         m_queue.Detach();
         m_pageBitmapCache.SetView({});
+        if (m_host.overlayController) { m_host.overlayController->Tiles().Retain({}); }
     }
 
     void PageRenderController::ClearDocumentCache(std::uint64_t documentId)
@@ -128,6 +130,12 @@ namespace winrt::urPDF::implementation
     {
         RenderMemoryMetrics result;
         result.cache = m_pageBitmapCache.GetMetrics();
+        if (m_host.overlayController)
+        {
+            auto const& tiles = m_host.overlayController->Tiles();
+            result.activeTileImages = tiles.ActiveCount();
+            result.pooledTileImages = tiles.PooledCount();
+        }
         result.pendingPageBytes = m_queue.Busy() ? m_pendingPageBytes : 0;
         result.pendingTileBytes = m_pageBitmapCache.PendingTileBytes();
         if (auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr)
@@ -434,6 +442,18 @@ namespace winrt::urPDF::implementation
         }
     }
 
+    void PageRenderController::RequestTileRefresh()
+    {
+        if (IsClosed() || !m_host.tileLayerAvailable || m_tileRefreshQueued) { return; }
+        std::weak_ptr<bool> alive = m_alive;
+        m_tileRefreshQueued = m_host.dispatcher.TryEnqueue([this, alive]
+        {
+            if (alive.expired()) { return; }
+            m_tileRefreshQueued = false;
+            RenderVisiblePagesAsync();
+        });
+    }
+
     void PageRenderController::RenderVisiblePagesAsync()
     {
         try
@@ -449,6 +469,9 @@ namespace winrt::urPDF::implementation
             const auto offset = m_host.pagesRepeater.ActualOffset();
             const urpdf::ViewportGeometry viewport{ scroll.HorizontalOffset(), scroll.VerticalOffset(),
                 scroll.ViewportWidth(), scroll.ViewportHeight(), scroll.ZoomFactor(), offset.x, offset.y };
+            // Keep the existing images during the gesture. In particular, do not
+            // enumerate a newly visible full sheet at the old high render scale.
+            if (m_pendingZoomSession.lock() == session && viewport.zoom != session->m_renderZoom) { return; }
             const auto dpi = GetRasterizationScale();
             PageViewRange range;
             const auto pages = BuildRenderQueue(session->m_pagecount, range, viewport);
@@ -457,23 +480,44 @@ namespace winrt::urPDF::implementation
             ReleaseSlotsOutsideRange(session, range);
 
             urpdf::PageRenderView view;
+            std::unordered_map<int, controls::Canvas> canvases;
             for (auto const& request : pages)
             {
-                const auto page = PlanPage(session, request.pageIndex, request.priority == PageRenderPriority::visible, dpi);
+                auto page = PlanPage(session, request.pageIndex, request.priority == PageRenderPriority::visible, dpi);
                 if (!page) { continue; }
                 RestoreBase(session, page->base);
                 auto const& slot = session->m_renderedPages[request.pageIndex];
-                view.AddPage(viewport, *page, slot.Ready(page->base, generation) ? &slot.bitmap->geometry : nullptr);
+                const bool ready = slot.Ready(page->base, generation);
+                if (ready && page->visible && page->plan.mode == urpdf::PageRenderMode::tiled && m_host.overlayController)
+                {
+                    if (auto canvas = m_host.overlayController->TileCanvasFor(*page, *slot.bitmap, generation))
+                    {
+                        canvases.emplace(request.pageIndex, canvas);
+                    }
+                }
+                view.AddPage(viewport, *page, ready ? &slot.bitmap->geometry : nullptr);
             }
             view.Prioritize();
             m_queue.Update(view.wanted, generation, m_pageBitmapCache.GetMetrics().bytes);
+            if (m_host.overlayController) { m_host.overlayController->Tiles().Retain(view.wanted); }
             m_pageBitmapCache.SetView(std::move(view.wanted));
 
             // Resolve every cache hit before dispatching even the first miss.
             const auto ready = [&](urpdf::BitmapRequest const& request)
             {
-                return request.tile ? m_pageBitmapCache.TryGetTile(request.key).has_value()
-                    : session->m_renderedPages[request.key.pageIndex].Ready(request.key, generation);
+                const auto& key = request.key;
+                if (!request.tile) { return session->m_renderedPages[key.pageIndex].Ready(key, generation); }
+                const auto bitmap = m_pageBitmapCache.TryGetTile(key);
+                if (!bitmap) { return false; }
+                if (request.priority == urpdf::BitmapPriority::visibleTile)
+                {
+                    const auto canvas = canvases.find(key.pageIndex);
+                    if (canvas != canvases.end())
+                    {
+                        m_host.overlayController->Tiles().Present(canvas->second, key, *request.tile, *bitmap);
+                    }
+                }
+                return true;
             };
             m_queue.Dispatch(view, ready, [&](Ticket const& job, urpdf::BitmapRequest const& request)
             {

@@ -23,6 +23,14 @@ namespace urpdf
         ElementPoint bottomRight;
     };
 
+    struct TilePlacement
+    {
+        ElementRect image; // Entire render buffer, in page-local DIPs.
+        ElementRect clip;  // Content only, relative to the image.
+    };
+
+    std::optional<TilePlacement> PlaceTile(PageTileGeometry const& tile, PixmapBounds buffer) noexcept;
+
     class PageTileGrid
     {
     public:

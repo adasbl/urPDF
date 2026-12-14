@@ -61,6 +61,7 @@ namespace winrt::urPDF::implementation
         std::size_t pendingPageBytes{};
         std::size_t pendingTileBytes{};
         std::size_t displayListCount{};
+        std::size_t activeTileImages{}, pooledTileImages{};
         std::uint64_t workingSetBytes{};
         std::uint64_t privateBytes{};
     };

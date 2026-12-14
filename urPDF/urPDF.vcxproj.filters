@@ -218,6 +218,9 @@
     <ClCompile Include="Rendering\PageOverlayRenderer.cpp">
       <Filter>Rendering</Filter>
     </ClCompile>
+    <ClCompile Include="Rendering\PageTileLayer.cpp">
+      <Filter>Rendering</Filter>
+    </ClCompile>
     <ClCompile Include="Rendering\PageRenderController.cpp">
       <Filter>Rendering</Filter>
     </ClCompile>
@@ -419,6 +422,9 @@
       <Filter>Rendering</Filter>
     </ClInclude>
     <ClInclude Include="Rendering\PageOverlayRenderer.h">
+      <Filter>Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="Rendering\PageTileLayer.h">
       <Filter>Rendering</Filter>
     </ClInclude>
     <ClInclude Include="Rendering\PageRenderController.h">
