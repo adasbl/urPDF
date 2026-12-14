@@ -20,7 +20,7 @@ Pure native C++ unit tests using the Microsoft Native Unit Test Framework. They 
 - `PageCoordinateGeometryTests.cpp` — coordinate input contract: separate coordinate spaces, offset page/pixmap bounds, bitmap-size consistency, measured inner DIPs, asymmetric border/padding insets, `Uniform` margins and edges, and rejection of invalid geometry and noninvertible transforms.
 - `PageCoordinateMappingTests.cpp` — bidirectional PDF/element point and rectangle conversions across all quarter turns, negative and rounded pixmap origins, raster translations, four-corner bounds under shear, `Uniform` margins, DPI/zoom independence in local DIPs, outside points, and invalid inputs (`1e-9` tolerance for point and quarter-turn rectangle comparisons).
 - `PageLayoutGeometryTests.cpp` — pure layout math shared with the WinUI `PdfPageLayout` adapter: page scaling, alignment, row spacing, mixed page sizes, rotated dimensions, book-view rows, zoom, horizontal scrolling, centered content, and capturing/restoring view anchors across column changes.
-- `PageTileGeometryTests.cpp` — visible and prefetched tile ranges, scrolling, fractional zoom at large offsets, book spreads, Uniform margins, rotated raster origins, preview rounding, overlap and partial edge tiles for square and rectangular grids.
+- `PageTileGeometryTests.cpp` — visible and prefetched tile ranges, scrolling, fractional zoom at large offsets, book spreads, Uniform margins, rotated raster origins, preview rounding, overlap and partial edge tiles for square and rectangular grids. Placement tests check padding, mismatched buffers and alignment with the overlay mapping at fractional zoom.
 - `PageRenderViewTests.cpp` — exercises the view planner and single-job queue with controlled completions. Covers cached and newly rendered previews, center-first ordering, horizontal panning, grid changes, stale generations, tab switches, memory pressure, failure recovery and releasing the pending tile buffer before scheduling more work.
 - `PageOverlayStateTests.cpp` — realized page overlay lifecycle: binding to a document/page/generation, waiting for bitmap and layout, retaining displayed raster geometry during replacement, resizing, clearing, recycling, and rejecting callbacks from earlier bindings.
 - `PdfRenderScaleTests.cpp` — canonical render scale bucketing, cache reuse across equivalent DPI/zoom combinations, supersampling, book-view layout reduction, and quarter-turn dimension swaps.
@@ -110,6 +110,13 @@ powershell -ExecutionPolicy Bypass -File tests\smoke\DragSmoke.ps1 -CheckPresent
 ```
 
 The smoke scripts take over the mouse/keyboard and require an interactive desktop session, so they do not run in CI.
+
+### Tiled rendering checks in the desktop app
+
+1. Open a large sheet, fit the page, then zoom to 100%. Pan horizontally and vertically, revisit an area and rotate. The preview should remain visible while details arrive. Fit again and check that all detail images disappear.
+2. Open a mixed A4/A0 document in book view. Check that the ordinary page remains sharp while the other page loads tiles. Move the tab to a new window and between monitors with different DPI settings. Check the restored page, offset and zoom.
+3. At high zoom, search for a word crossing a tile edge, select text and an image, and follow an internal link. Repeat at fractional zoom. Compare the overlays with the page before and after the detail layer settles.
+4. Inspect `PageRenderController::GetMemoryMetrics()` during repeated scrolling. Only visible tiles should have active images. The pool holds at most 32 images without sources per window. Prefetch belongs only in the cache.
 
 ## Build outputs
 

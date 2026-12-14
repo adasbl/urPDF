@@ -1,5 +1,7 @@
 #include "CppUnitTest.h"
 #include "Rendering/PageRasterBounds.h"
+#include "Core/PageCoordinateMapping.h"
+#include "Core/PageTileGeometry.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -35,6 +37,38 @@ namespace urPDFTests
             Assert::IsTrue(zoomed->previewBucket == highDpi->previewBucket);
             const auto closer = plan(a0, 4, 1);
             Assert::IsTrue(closer && large->previewBucket && large->previewBucket == closer->previewBucket);
+        }
+
+        TEST_METHOD(DpiChangesKeepTheSameOverlayAnchorAcrossTileGrids)
+        {
+            constexpr fz_rect sheet{ 0, 0, 2384, 3370 };
+            const double w = sheet.x1 * urpdf::DipPerPdfPoint;
+            const double h = sheet.y1 * urpdf::DipPerPdfPoint;
+            const auto plan = [&](double dpi) { return MakePageRenderPlan(sheet, 0, w + 2, h + 2, 1, dpi).value(); };
+            const auto initial = plan(1);
+            const int preview = initial.previewBucket.value();
+            fz_matrix transform;
+            fz_irect box;
+            Assert::IsTrue(winrt::urPDF::implementation::MeasurePageRaster(sheet, 0, preview, transform, box));
+            const urpdf::PageRasterGeometry displayed{ { 0, 0, sheet.x1, sheet.y1 },
+                { transform.a, transform.b, transform.c, transform.d, transform.e, transform.f },
+                { box.x0, box.y0, box.x1, box.y1 }, { box.x1 - box.x0, box.y1 - box.y0 } };
+            const auto mapping = urpdf::PageCoordinateMapping::TryCreate(displayed, { w, h }).value();
+            const auto anchor = mapping.PdfToElementPoint({ 1000, 1200 }).value();
+            for (double dpi : { 1.0, 1.5, 2.0, 1.0 })
+            {
+                const auto target = plan(dpi);
+                Assert::IsTrue(target.previewBucket == preview);
+                Assert::IsTrue((target.targetBucket == initial.targetBucket) == (dpi == 1.0));
+                const auto grid = urpdf::PageTileGrid::TryCreate({ anchor.x, anchor.y, 100, 100 },
+                    { 0, 0, w + 2, h + 2 }, displayed, target).value();
+                const auto scale = urpdf::RenderScaleForBucket(target.targetBucket);
+                const auto tile = grid.Tile(static_cast<int>(1000 * scale / 512), static_cast<int>(1200 * scale / 512)).value();
+                const auto rect = urpdf::PlaceTile(tile, tile.renderBounds).value().image;
+                const auto& b = tile.renderBounds;
+                Assert::AreEqual(anchor.x, rect.x + (1000 * scale - b.x0) * rect.width / (b.x1 - b.x0), 1e-8);
+                Assert::AreEqual(anchor.y, rect.y + (1200 * scale - b.y0) * rect.height / (b.y1 - b.y0), 1e-8);
+            }
         }
 
         TEST_METHOD(RoundsOffsetBoundsAfterRotation)

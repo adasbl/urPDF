@@ -207,6 +207,43 @@ namespace urPDFTests
             Assert::AreEqual(5, attempts);
         }
 
+        TEST_METHOD(NavigationRetiresDetailsWhenRecyclingPagesOrReturningToFullPage)
+        {
+            const urpdf::ViewportGeometry viewport{ 513, 513, 256, 256 };
+            const auto tiled = ViewAt(513, 256);
+            const auto detail = tiled.requests[1].key;
+            urpdf::PageRenderQueue queue;
+            queue.Update(tiled.wanted, 1, 0);
+            auto job = queue.Start(detail);
+            Assert::IsTrue(queue.Current(job));
+            auto moved = ViewAt(769, 256);
+            Assert::IsTrue(moved.wanted.at(detail) == urpdf::BitmapPriority::prefetch);
+            queue.Update(moved.wanted, 1, 0);
+            Assert::IsTrue(queue.Current(job)); // Still useful to the cache, no longer visible.
+
+            auto page = TargetPage();
+            page.plan = { urpdf::PageRenderMode::fullPage, page.base.renderScaleBucket,
+                { 0, 0, 4096, 4096 }, std::nullopt };
+            page.base.kind = urpdf::PageBitmapKind::fullPage;
+            urpdf::PageRenderView fitted;
+            fitted.AddPage(viewport, page, &PreviewGeometry);
+            queue.Update(fitted.wanted, 1, 0);
+            Assert::IsTrue(job->cancelled->load());
+            Assert::IsTrue(fitted.requests.size() == 1 && !fitted.requests.front().tile);
+            queue.Finish(job, urpdf::RenderCompletion::cancelled);
+
+            queue.Update(tiled.wanted, 1, 0);
+            auto restored = queue.Start(detail);
+            auto other = TargetPage();
+            other.base.documentId = 2;
+            urpdf::PageRenderView reused;
+            reused.AddPage(viewport, other, nullptr);
+            queue.Update(reused.wanted, 1, 0);
+            Assert::IsFalse(queue.Current(restored));
+            Assert::IsFalse(reused.wanted.contains(detail));
+            Assert::IsTrue(reused.requests.size() == 1 && reused.requests.front().key == other.base);
+        }
+
         TEST_METHOD(OneReservationUntilUiConsumesOrDiscardsResult)
         {
             urpdf::PageRenderQueue queue;
