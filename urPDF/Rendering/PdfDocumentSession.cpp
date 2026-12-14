@@ -19,6 +19,7 @@ namespace winrt::urPDF::implementation
     PdfDocumentSession::~PdfDocumentSession()
     {
         CancelActiveSearch();
+        m_tilePages.Clear();
         fz_drop_document(m_ctx.get(), m_doc);
     }
 
@@ -49,6 +50,7 @@ namespace winrt::urPDF::implementation
     {
         CancelActiveSearch();
         ++m_renderGeneration;
+        m_tilePages.Clear();
         if (clearBitmaps)
         {
             for (auto& slot : m_renderedPages)

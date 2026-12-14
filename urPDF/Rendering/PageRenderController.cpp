@@ -191,6 +191,7 @@ namespace winrt::urPDF::implementation
 
     void PageRenderController::ReleaseSlotsOutsideRange(std::shared_ptr<PdfDocumentSession> const& session, int32_t keepFirst, int32_t keepLast)
     {
+        session->m_tilePages.Retain(keepFirst, keepLast);
         auto activeSession = m_host.selectedSession ? m_host.selectedSession() : nullptr;
         const bool isCurrentTab = activeSession == session;
 
@@ -417,6 +418,7 @@ namespace winrt::urPDF::implementation
             const int rotation = NormalizeRotation(session->m_viewState.rotation);
             PageViewRange viewRange;
             const auto renderQueue = BuildRenderQueue(session->m_pagecount, viewRange);
+            session->m_tilePages.Retain(viewRange.firstVisible, viewRange.lastVisible);
             session->m_retainedPageFirst = viewRange.keepFirst;
             session->m_retainedPageLast = viewRange.keepLast;
             ReleaseSlotsOutsideRange(session, viewRange.keepFirst, viewRange.keepLast);

@@ -221,6 +221,9 @@
     <ClCompile Include="Rendering\PdfDocumentSession.cpp">
       <Filter>Rendering</Filter>
     </ClCompile>
+    <ClCompile Include="Rendering\PdfPixmap.cpp">
+      <Filter>Rendering</Filter>
+    </ClCompile>
     <ClCompile Include="Rendering\PdfPageRasterizer.cpp">
       <Filter>Rendering</Filter>
     </ClCompile>
@@ -410,6 +413,9 @@
       <Filter>Rendering</Filter>
     </ClInclude>
     <ClInclude Include="Rendering\PageRasterBounds.h">
+      <Filter>Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="Rendering\PdfPixmap.h">
       <Filter>Rendering</Filter>
     </ClInclude>
     <ClInclude Include="Rendering\PdfPageRasterizer.h">
