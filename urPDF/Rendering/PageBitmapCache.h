@@ -14,6 +14,8 @@ namespace winrt::urPDF::implementation
     class PageBitmapCache
     {
     public:
+        explicit PageBitmapCache(std::size_t budget = urpdf::BitmapCacheBudget) : m_cache(budget) {}
+
         std::optional<PageBitmap> TryGetBitmap(PageBitmapCacheKey const& key);
         std::optional<TileBitmap> TryGetTile(PageBitmapCacheKey const& key);
         bool StoreBitmap(PageBitmapCacheKey const& key, PageBitmap const& bitmap);

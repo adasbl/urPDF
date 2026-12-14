@@ -25,6 +25,8 @@ namespace winrt::urPDF::implementation
         urpdf::PixmapBounds bounds{};
         // Keep the reservation until the UI has consumed or discarded the copy.
         urpdf::TileBufferSlot::Ticket reservation;
+        double queueMs{}, renderMs{}, copyMs{};
+        bool recordedList{};
     };
 
     // Called on the UI thread. Completion runs on the worker, with no native
@@ -40,7 +42,7 @@ namespace winrt::urPDF::implementation
         int pageIndex,
         fz_rect pageBounds,
         int renderScaleBucket,
-        int rotation);
+        int rotation, double* copyMs = nullptr);
     // Renders an opaque page at up to requestedScale, reduced to fit the bitmap limits.
     // Returns an empty buffer when the page cannot be rendered.
     std::vector<std::uint8_t> RenderPagePng(

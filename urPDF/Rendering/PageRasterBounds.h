@@ -35,7 +35,8 @@ namespace winrt::urPDF::implementation
     }
 
     inline std::optional<urpdf::PageRenderPlan> MakePageRenderPlan(fz_rect page, int rotation,
-        double layoutWidth, double layoutHeight, double zoom, double dpiScale)
+        double layoutWidth, double layoutHeight, double zoom, double dpiScale,
+        std::uint64_t threshold = urpdf::MaxBitmapPixels, std::uint64_t previewBudget = urpdf::MaxPreviewPixels)
     {
         const double scale = urpdf::PageRenderScale(static_cast<double>(page.x1) - page.x0,
             static_cast<double>(page.y1) - page.y0, rotation, layoutWidth, layoutHeight, zoom, dpiScale);
@@ -45,6 +46,6 @@ namespace winrt::urPDF::implementation
             fz_irect box;
             if (!MeasurePageRaster(page, rotation, bucket, transform, box)) { return std::nullopt; }
             return urpdf::PixmapBounds{ box.x0, box.y0, box.x1, box.y1 };
-        });
+        }, threshold, previewBudget);
     }
 }

@@ -120,6 +120,7 @@
     <ClInclude Include="..\urPDF\Core\PageCoordinateMapping.h" />
     <ClInclude Include="..\urPDF\Core\PageTileGeometry.h" />
     <ClInclude Include="..\urPDF\Core\PageRenderView.h" />
+    <ClInclude Include="..\urPDF\Core\RenderCoverage.h" />
     <ClInclude Include="..\urPDF\Core\PageRenderQueue.h" />
     <ClInclude Include="..\urPDF\Core\PageOverlayState.h" />
     <ClInclude Include="..\urPDF\Core\BackgroundWork.h" />

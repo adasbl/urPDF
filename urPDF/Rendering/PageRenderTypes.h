@@ -3,6 +3,7 @@
 // Project
 #include "Core/PageCoordinateGeometry.h"
 #include "Core/BitmapLru.h"
+#include "Core/RenderCoverage.h"
 
 // External libraries
 extern "C" {
@@ -37,6 +38,11 @@ namespace winrt::urPDF::implementation
 
     struct PageRenderMetrics
     {
+        urpdf::PageBitmapKind kind{};
+        double queueMs{}, copyMs{}, requestedScale{}, canonicalScale{}, dpi{}, effectiveZoom{};
+        double viewportWidth{}, viewportHeight{}, outsidePixels{};
+        int prefetch{}, overlap{};
+        bool recordedList{};
         double elapsedMs{ 0.0 };
         std::uint64_t generation{ 0 };
         double zoom{ 1.0 };
@@ -68,6 +74,10 @@ namespace winrt::urPDF::implementation
 
     struct DocumentRenderMetrics
     {
+        urpdf::ViewTiming viewTiming;
+        urpdf::RenderCoverage coverage;
+        std::uint64_t tilesRendered{}, listsRecorded{}, partialSwaps{};
+        double outsideTilePixels{};
         std::optional<std::chrono::steady_clock::time_point> openStartedAt;
         std::optional<double> firstPageAttachedMs;
         std::optional<int32_t> firstVisiblePageIndex;

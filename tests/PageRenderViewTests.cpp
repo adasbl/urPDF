@@ -1,5 +1,6 @@
 #include "CppUnitTest.h"
 #include "Core/PageRenderQueue.h"
+#include "Core/RenderCoverage.h"
 #include "Core/TileBufferSlot.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -35,6 +36,59 @@ namespace urPDFTests
     TEST_CLASS(PageRenderViewTests)
     {
     public:
+        TEST_METHOD(CoverageNeedsEveryAttachedBaseAndVisibleTileButNoPrefetch)
+        {
+            using namespace urpdf;
+            using namespace std::chrono_literals;
+            ViewTiming timing;
+            const auto start = ViewTiming::Clock::time_point{};
+            timing.Begin(start);
+            RenderCoverage c;
+            timing.Sample(c, start);
+            Assert::IsFalse(timing.completeMs.has_value());
+            c.pages = 2;
+            c.missingPages = 1;
+            c.Observe(true, 64);
+            c.Observe(false, 128);
+            timing.Sample(c, start + 35ms);
+            Assert::AreEqual(35.0, timing.firstTileMs.value());
+            Assert::AreEqual(128.0, c.missingPixels);
+            c.missingPages = 0;
+            timing.Sample(c, start + 40ms);
+            Assert::IsFalse(timing.completeMs.has_value());
+            timing.Begin(start + 50ms);
+            Assert::AreEqual(1u, timing.interrupted);
+            Assert::IsFalse(timing.firstTileMs.has_value());
+            timing.Sample({ 2, 0, 3, 0 }, start + 100ms);
+            timing.Sample({ 2, 0, 3, 0 }, start + 130ms);
+            Assert::AreEqual(50.0, timing.completeMs.value());
+            timing.Begin(start + 140ms);
+            timing.Sample({ 1, 0 }, start + 141ms);
+            Assert::AreEqual(1.0, timing.completeMs.value());
+            Assert::IsFalse(timing.firstTileMs.has_value());
+            Assert::AreEqual(1u, timing.interrupted);
+        }
+
+        TEST_METHOD(VisiblePixelsExcludeClippedMarginsAndOverlap)
+        {
+            using namespace urpdf;
+            PageTileGeometry tile{ { -512, 0, 0, 256 }, { -513, -1, 1, 257 }, { 10, 20 }, { 266, 148 } };
+            Assert::AreEqual(512.0 * 256, VisibleTilePixels(tile, { 0, 0, 300, 300 }));
+            Assert::AreEqual(256.0 * 128, VisibleTilePixels(tile, { 138, 84, 300, 300 }));
+            Assert::AreEqual(0.0, VisibleTilePixels(tile, { 266, 20, 300, 300 }));
+        }
+
+        TEST_METHOD(AdaptiveExperimentUsesOnlyCandidateGridsAndKeepsTies)
+        {
+            using namespace urpdf;
+            const TileSize square{ 512, 512 };
+            Assert::IsTrue(CompareTileSizes(4096, 1024, square) == TileSize{ 1024, 256 });
+            Assert::IsTrue(CompareTileSizes(1024, 4096, square) == TileSize{ 256, 1024 });
+            Assert::IsTrue(CompareTileSizes(2048, 2048, square) == square);
+            Assert::IsTrue(CompareTileSizes(0, 0, square) == square);
+            Assert::IsTrue(CompareTileSizes(1536, 1536, square) == square);
+        }
+
         TEST_METHOD(SwapsAllVisibleTilesTogetherWithoutWaitingForTheMargin)
         {
             using namespace urpdf;

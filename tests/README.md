@@ -120,6 +120,48 @@ Record the same text and lines at 96 and 144 DPI while zooming from a single bit
 3. At high zoom, search for a word crossing a tile edge, select text and an image, and follow an internal link. Repeat at fractional zoom. Compare the overlays with the page before and after the detail layer settles.
 4. Inspect `PageRenderController::GetMemoryMetrics()` during repeated scrolling. Only visible tiles should have active images. The pool holds at most 32 images without sources per window. Prefetch belongs only in the cache.
 
+### Optional renderer benchmark (interactive Windows desktop)
+
+Build the unpackaged Release x64 app as in `docs/building.md`, adding `/p:RenderBenchmark=true`.
+This build uses `%LOCALAPPDATA%\urPDF-RenderBenchmark` for settings. Run the script in a separate
+PowerShell process with no other urPDF windows. It opens and closes real windows and replaces
+only the benchmark settings. Rebuild without the flag before distributing the app.
+
+Provide one row per new process. Use a unique id ending in the repetition number, an existing
+PDF, the monitor device name and physical window dimensions. Zoom is in thousandths (0 keeps
+the initial fit). Save this as `out\matrix.csv` after adjusting the file and monitor.
+
+```csv
+id,pdf,zoom,width,height,adaptive,ring,threshold,preview,overlap,fail,pressure,windowW,windowH,monitor,mode,positions
+sheet-1,out\sheet.pdf,4000,512,512,0,1,16,4,0,0,0,1360,820,\\.\DISPLAY1,route,0
+```
+
+```powershell
+powershell -NoProfile -File tests\Measure-Render.ps1 -Matrix out\matrix.csv -Output out\run
+python tests\summarize_render.py out\run
+```
+
+Use `open` for a working set sample about 1.5 s after attachment, `route` for two viewport
+steps, a diagonal sweep and return, `stress` for eight sweeps, `book` for the book layout,
+`rotate` for spread and edge snapshots, `zoom` for repeated scale changes and resizing, and
+`shots` for local screenshots at semicolon-separated vertical percentages (0 keeps the origin).
+Keep private PDFs, screenshots and input paths outside version control.
+Compare fixed sizes with `adaptive=1`, ring and overlap 0/1, threshold 8/16 and preview 2/4
+in Mi pixels. `fail=1` rejects the first tile submission and `pressure=1` limits the LRU to 20 MiB.
+
+- `views.csv` samples XAML source bindings, exact visible keys, memory and cumulative cache
+  counters per UI pass. Times start at document open or a changed target, including zoom debounce.
+  A negative time is unavailable. The first tile can be a cache hit. `swap` is 0 for progressive,
+  1 for waiting, 2 for complete and 3 for partial. Missing pixels cover clipped target tiles
+  once the grid exists. Missing bases are counted separately.
+- `jobs.csv` records full pages (0), previews (1) and tiles (2). Outside pixels are measured
+  against the viewport at submission, including work discarded later. Worker queue time includes
+  the document lock. Copy time includes the transfer to XAML bitmap storage. Cache hits count
+  lookups, including repeated passes for the same key.
+- `frames.csv` records CompositionTarget callbacks. The summary uses the nearest-rank 95th
+  percentile during the diagonal sweep and counts gaps over 33.33 ms. This measures UI pacing.
+  `runs.csv` and `summary.csv` retain failed and interrupted counts.
+
 ## Build outputs
 
 All test build outputs, logs, and temporary results go to the ignored `out\` directory. Commit test sources, project files, and this README; do not commit generated DLL, PDB, or object files.

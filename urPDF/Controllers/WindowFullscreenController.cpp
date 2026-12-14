@@ -381,6 +381,10 @@ namespace winrt::urPDF::implementation
         }
 
         const auto& bounds = placement.normalBounds;
+#ifdef URPDF_RENDER_BENCHMARK
+        // Complete the monitor DPI transition before requesting physical pixels.
+        appWindow.Move({ static_cast<int32_t>(bounds.left), static_cast<int32_t>(bounds.top) });
+#endif
         appWindow.MoveAndResize({ static_cast<int32_t>(bounds.left), static_cast<int32_t>(bounds.top),
             static_cast<int32_t>(bounds.right - bounds.left), static_cast<int32_t>(bounds.bottom - bounds.top) });
         const auto size = appWindow.Size();

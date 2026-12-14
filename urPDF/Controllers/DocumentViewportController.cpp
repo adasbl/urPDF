@@ -538,6 +538,15 @@ namespace winrt::urPDF::implementation
                     m_pendingPageFit = PendingPageFit{ 1, target.bookView };
                 }
             }
+#ifdef URPDF_RENDER_BENCHMARK
+            wchar_t percent[16]{};
+            const auto length = GetEnvironmentVariableW(L"URPDF_BENCH_ZOOM", percent, 16);
+            if (length && length < 16 && _wtoi(percent) > 0)
+            {
+                zoom = _wtoi(percent) / (1000.0 * session->m_baseLayoutScale);
+                m_pendingPageFit.reset();
+            }
+#endif
             m_pendingLayoutViewZoom = static_cast<float>(std::clamp(zoom, minZoom, maxZoom));
             m_viewRestorePhase = ViewRestorePhase::Zoom;
             m_pendingViewSnapshot.reset();

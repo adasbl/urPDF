@@ -319,6 +319,9 @@
     <ClInclude Include="Core\PageRenderView.h">
       <Filter>Core</Filter>
     </ClInclude>
+    <ClInclude Include="Core\RenderCoverage.h">
+      <Filter>Core</Filter>
+    </ClInclude>
     <ClInclude Include="Core\PageRenderQueue.h">
       <Filter>Core</Filter>
     </ClInclude>
@@ -431,6 +434,9 @@
       <Filter>Rendering</Filter>
     </ClInclude>
     <ClInclude Include="Rendering\PageRenderTypes.h">
+      <Filter>Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="Rendering\RenderBenchmark.h">
       <Filter>Rendering</Filter>
     </ClInclude>
     <ClInclude Include="Rendering\PdfDocumentSession.h">

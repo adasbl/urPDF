@@ -30,13 +30,14 @@ namespace urpdf
 
     // Measure using the rasterizer's rounding rules, without allocating a bitmap.
     template<typename Measure>
-    std::optional<PageRenderPlan> PlanPageRender(double requestedScale, Measure measure)
+    std::optional<PageRenderPlan> PlanPageRender(double requestedScale, Measure measure,
+        std::uint64_t threshold = MaxBitmapPixels, std::uint64_t previewBudget = MaxPreviewPixels)
     {
         const int target = RenderScaleBucket(requestedScale);
         if (target < MinRasterBucket) { return std::nullopt; }
         const auto bounds = measure(target);
         if (!bounds || bounds->x1 <= bounds->x0 || bounds->y1 <= bounds->y0) { return std::nullopt; }
-        if (FitsPageBitmap(*bounds, MaxBitmapPixels))
+        if (FitsPageBitmap(*bounds, threshold))
         {
             return PageRenderPlan{ PageRenderMode::fullPage, target, *bounds, std::nullopt };
         }
@@ -44,7 +45,7 @@ namespace urpdf
         const int preview = SelectLimitedRenderScaleBucket(target, [&](int bucket)
         {
             const auto candidate = measure(bucket);
-            return candidate && FitsPageBitmap(*candidate, MaxPreviewPixels);
+            return candidate && FitsPageBitmap(*candidate, previewBudget);
         }, MinRasterBucket);
         if (preview <= 0) { return std::nullopt; }
         return PageRenderPlan{ PageRenderMode::tiled, target, *bounds, preview };

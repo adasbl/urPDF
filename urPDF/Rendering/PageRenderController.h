@@ -6,6 +6,9 @@
 #include "PdfPageLayout.h"
 #include "Rendering/PageBitmapCache.h"
 #include "Rendering/PageRenderTypes.h"
+#ifdef URPDF_RENDER_BENCHMARK
+#include "Rendering/RenderBenchmark.h"
+#endif
 #include "Rendering/PdfDocumentSession.h"
 
 // Standard C++
@@ -106,7 +109,12 @@ namespace winrt::urPDF::implementation
 
         Host m_host;
         std::shared_ptr<bool> m_alive{ std::make_shared<bool>(true) };
+#ifdef URPDF_RENDER_BENCHMARK
+        RenderBenchmark m_benchmark;
+        PageBitmapCache m_pageBitmapCache{ m_benchmark.budget };
+#else
         PageBitmapCache m_pageBitmapCache;
+#endif
         urpdf::PageRenderQueue m_queue;
         urpdf::TileSwap m_tileSwap;
         dispatching::DispatcherQueueTimer m_swapTimer{ nullptr };

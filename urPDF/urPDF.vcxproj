@@ -116,6 +116,11 @@
     <Import Project="$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.props" Condition="'$(VcpkgPropsImported)' != 'true' and Exists('$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.props')" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
+  <ItemDefinitionGroup Condition="'$(RenderBenchmark)'=='true'">
+    <ClCompile>
+      <PreprocessorDefinitions>URPDF_RENDER_BENCHMARK;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
   <ItemDefinitionGroup>
     <Midl>
       <!-- C++/WinRT props are imported before IntDir is assigned. -->
@@ -194,6 +199,7 @@
     <ClInclude Include="Core\PageCoordinateMapping.h" />
     <ClInclude Include="Core\PageTileGeometry.h" />
     <ClInclude Include="Core\PageRenderView.h" />
+    <ClInclude Include="Core\RenderCoverage.h" />
     <ClInclude Include="Core\PageRenderQueue.h" />
     <ClInclude Include="Core\PageOverlayState.h" />
     <ClInclude Include="Core\ExternalUriPolicy.h" />
@@ -267,6 +273,7 @@
     <ClInclude Include="Rendering\PageTileLayer.h" />
     <ClInclude Include="Rendering\PageRenderController.h" />
     <ClInclude Include="Rendering\PageRenderTypes.h" />
+    <ClInclude Include="Rendering\RenderBenchmark.h" />
     <ClInclude Include="Rendering\PdfDocumentSession.h" />
     <ClInclude Include="Rendering\PageRasterBounds.h" />
     <ClInclude Include="Rendering\PdfPixmap.h" />

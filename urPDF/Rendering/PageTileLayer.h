@@ -22,6 +22,7 @@ namespace winrt::urPDF::implementation
             std::unordered_map<int, urpdf::LayoutViewport> const& visiblePages);
         void Retain(urpdf::BitmapView const& view);
         void Release(Canvas const& canvas);
+        bool Attached(Key const& key) const { return m_active.contains(key); }
         void Present(Canvas const& canvas, Key const& key, urpdf::PageTileGeometry const& geometry,
             TileBitmap const& bitmap);
         std::size_t ActiveCount() const noexcept { return m_active.size(); }

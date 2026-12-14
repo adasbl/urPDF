@@ -75,32 +75,50 @@ namespace winrt::urPDF::implementation
         const auto generation = session->m_renderGeneration.load();
         auto page = session->m_tilePages.Acquire(session->m_runtime, key.pageIndex);
         QueueMuPdfWork(std::move(registration),
-            [session, cancelled, generation, page = std::move(page), ticket = std::move(ticket), bounds]
+            [session, cancelled, generation, page = std::move(page), ticket = std::move(ticket), bounds,
+                queued = std::chrono::steady_clock::now()]
             {
                 SoftwareTileBitmap result;
                 if (cancelled->load()) { return result; }
                 urpdf::RunDocumentOperation(session->m_documentMutex, session->m_renderGeneration, generation, [&]
                 {
+                    using Clock = std::chrono::steady_clock;
+                    using Millis = std::chrono::duration<double, std::milli>;
+                    const auto start = Clock::now();
+                    result.queueMs = Millis(start - queued).count();
+                    const bool recorded = page->IsRecorded();
                     if (cancelled->load() || !page->Record(session->m_doc)) { return; }
+                    result.recordedList = !recorded;
                     if (cancelled->load() || generation != session->m_renderGeneration.load()) { return; }
                     auto context = session->m_runtime->CloneContext();
                     auto* pix = page->Render(context.get(), ticket->key.renderScaleBucket, ticket->key.rotation, bounds);
+                    const auto rendered = Clock::now();
+                    result.renderMs = Millis(rendered - start).count();
                     if (!pix) { return; }
                     result.bounds = { pix->x, pix->y, pix->x + pix->w, pix->y + pix->h };
                     result.source = CopyAndDropPixmap(context.get(), pix);
+                    result.copyMs = Millis(Clock::now() - rendered).count();
                     if (result.source) { result.reservation = ticket; }
                 });
-                if (cancelled->load() || generation != session->m_renderGeneration.load()) { return SoftwareTileBitmap{}; }
+                // Keep the cost and bounds even when this work became obsolete.
+                if (cancelled->load() || generation != session->m_renderGeneration.load())
+                {
+                    result.source = nullptr;
+                    result.reservation.reset();
+                }
                 return result;
             }, std::move(complete));
         return true;
     }
 
     std::optional<SoftwarePageBitmap> RenderPageToSoftwareBitmap(
-        fz_context* ctx, fz_document* doc, int pageIndex, fz_rect pageBounds, int renderScaleBucket, int rotation)
+        fz_context* ctx, fz_document* doc, int pageIndex, fz_rect pageBounds, int renderScaleBucket, int rotation, double* copyMs)
     {
         urpdf::PageRasterGeometry geometry;
-        auto bitmap = CopyAndDropPixmap(ctx, RenderPagePixmap(ctx, doc, pageIndex, pageBounds, renderScaleBucket, rotation, geometry));
+        auto pix = RenderPagePixmap(ctx, doc, pageIndex, pageBounds, renderScaleBucket, rotation, geometry);
+        const auto start = std::chrono::steady_clock::now();
+        auto bitmap = CopyAndDropPixmap(ctx, pix);
+        if (copyMs) { *copyMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(); }
         if (!bitmap) { return std::nullopt; }
         return SoftwarePageBitmap{ bitmap, geometry };
     }
