@@ -131,6 +131,9 @@
     <ClCompile Include="Core\PageCoordinateMapping.cpp">
       <Filter>Core</Filter>
     </ClCompile>
+    <ClCompile Include="Core\PageTileGeometry.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
     <ClCompile Include="Core\PageImages.cpp">
       <Filter>Core</Filter>
     </ClCompile>
@@ -290,6 +293,9 @@
       <Filter>Core</Filter>
     </ClInclude>
     <ClInclude Include="Core\PageCoordinateMapping.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\PageTileGeometry.h">
       <Filter>Core</Filter>
     </ClInclude>
     <ClInclude Include="Core\PageImages.h">

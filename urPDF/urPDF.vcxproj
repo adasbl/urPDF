@@ -189,6 +189,7 @@
     <ClInclude Include="Core\PrintLayout.h" />
     <ClInclude Include="Core\PageCoordinateGeometry.h" />
     <ClInclude Include="Core\PageCoordinateMapping.h" />
+    <ClInclude Include="Core\PageTileGeometry.h" />
     <ClInclude Include="Core\PageOverlayState.h" />
     <ClInclude Include="Core\ExternalUriPolicy.h" />
     <ClInclude Include="Core\PageLinks.h" />
@@ -364,6 +365,9 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="Core\PageCoordinateMapping.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="Core\PageTileGeometry.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="pch.cpp">

@@ -92,6 +92,17 @@ namespace urpdf
         double scrollableHeight{ 0.0 };
     };
 
+    struct LayoutViewport
+    {
+        double left{ 0.0 };
+        double top{ 0.0 };
+        double width{ 0.0 };
+        double height{ 0.0 };
+    };
+
+    // Unzoomed DIPs relative to the repeater, including its layout offset.
+    std::optional<LayoutViewport> ToLayoutViewport(ViewportGeometry const& viewport) noexcept;
+
     struct ScrollOffsets
     {
         double x{ 0.0 };
