@@ -57,6 +57,7 @@ Native C++ tests that link against the same `vcpkg` MuPDF installation as the ap
 - `PageLinksTests.cpp` — external, explicit, and named internal link extraction on cloned contexts, rotated link bounds, and error recovery.
 - `PageImagesTests.cpp` — image block detection in page space, rotated bounds, PNG encoding (RGB, CMYK, and soft-masked images), and error recovery.
 - `PrintRasterizerTests.cpp` — multi-page print rasterization and band joining. `TileBoundaryPdf.h` generates a deterministic 896 × 768 pt PDF entirely in memory. At 72 dpi, strokes, text and a four-color image cross 512 px tile boundaries. The test compares two bands with the full raster, allowing small antialiasing differences on diagonal strokes. No external PDF files are required.
+- `PdfTileRasterizerTests.cpp` — reassembles 512 px tiles from a single display list at 1, 1.375 and 2 px/pt for all four quarter turns. Also checks transparent fill over white, partial tiles, invalid requests, stale generations and list lifetime across eviction. On MuPDF 1.26.10, fewer than 0.56% of pixels differed from direct full-page rendering. The test requires fewer than 1% and identical alpha. Only diagonal antialiasing (measured peak 35, limit 36 per color channel) and a one-pixel sampling difference at the internal edges of the enlarged 2×2 image are allowed. At their intersection the test compares stroke coverage across the two possible background colors.
 
 ## Running unit and runtime tests
 
