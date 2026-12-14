@@ -163,6 +163,41 @@ in Mi pixels. `fail=1` rejects the first tile submission and `pressure=1` limits
   percentile during the diagonal sweep and counts gaps over 33.33 ms. This measures UI pacing.
   `runs.csv` and `summary.csv` retain failed and interrupted counts.
 
+### Tile defaults from the December 2026 measurements
+
+Keep 512 × 512 px, one prefetch ring, zero overlap, a 4 Mi-pixel preview and the 16 Mi-pixel
+activation threshold. Keep the 250 ms fallback for visible swaps. No adaptive grid is enabled.
+Release x64, MuPDF 1.26.10, Ryzen 5 7535U, 16 GiB RAM. Each row below pools five fresh processes
+for each of three layouts (A4, A0, long sheet) at 400%, 2160 × 1186 px and 144 DPI.
+Opening and movement times are medians to full visible XAML coverage. The cache column is
+the largest sampled LRU size for the entire route. These grid comparisons preceded the
+optimization that skips redundant view changes during open.
+
+| Grid | Ring | Open ms | Right ms | Down ms | Return ms | Incomplete diagonal views / 360 | Cache MiB |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 256 × 256 | 0 | 320.4 | 62.6 | 77.8 | 2.35 | 60 | 104.5 |
+| 512 × 512 | 0 | 271.5 | 43.1 | 31.8 | 0.61 | 32 | 111.7 |
+| 1024 × 1024 | 0 | 272.6 | 40.4 | 30.2 | 0.36 | 16 | 127.7 |
+| 1024 × 256 | 0 | 251.9 | 39.4 | 54.1 | 0.66 | 12 | 110.7 |
+| 256 × 1024 | 0 | 288.0 | 54.9 | 29.1 | 1.03 | 26 | 119.7 |
+| Adaptive | 0 | 286.4 | 43.8 | 55.2 | 0.72 | 11 | 110.7 |
+| 512 × 512 | 1 | 267.8 | 35.3 | 21.8 | 0.73 | 0 | 146.7 |
+| 1024 × 1024 | 1 | 275.3 | 30.1 | 0.43 | 0.39 | 0 | 195.7 |
+| 1024 × 256 | 1 | 276.7 | 30.6 | 47.1 | 0.83 | 0 | 146.7 |
+
+All 135 routes finished at the original position. Three individual axis steps without prefetch
+were superseded before full coverage and excluded from step medians. A diagonal view counts
+as incomplete when a newer destination arrives before all its tiles. The 1024 px square
+improved vertical steps but used 255 MiB in book view and took 5.59 ms on return versus
+205 MiB and 0.91 ms for the 512 px square. Adaptive resizing caused 40 extra submissions on
+the first narrower view where the fixed grid reused every tile.
+
+At 200% on A4, lowering the threshold to 8 Mi pixels saved cache space but increased median
+full coverage from 243 to 269 ms. On A0, a 2 Mi-pixel preview reached coverage sooner in
+one five-run series (264 vs 300 ms). Keeping 4 Mi pixels preserves 1714 × 2423 instead of
+1192 × 1685 while waiting or recovering from an error. One pixel of overlap changed color
+sampling along an image edge. Neither setting showed a visible gap. Keep private source documents and raw captures local.
+
 ## Build outputs
 
 All test build outputs, logs, and temporary results go to the ignored `out\` directory. Commit test sources, project files, and this README; do not commit generated DLL, PDB, or object files.
