@@ -1,6 +1,7 @@
 #pragma once
 
 // Project
+#include "Core/PageRenderQueue.h"
 #include "Pdf/MuPdfRuntime.h"
 #include "PdfPageLayout.h"
 #include "Rendering/PageBitmapCache.h"
@@ -29,6 +30,7 @@ namespace winrt::urPDF::implementation
     namespace dispatching = winrt::Microsoft::UI::Dispatching;
 
     class PageOverlayController;
+    struct SoftwareTileBitmap;
 
     class PageRenderController final
     {
@@ -42,6 +44,8 @@ namespace winrt::urPDF::implementation
             std::shared_ptr<urpdf::MuPdfRuntime> runtime;
             std::shared_ptr<std::atomic<bool>> workCancelled;
             PageOverlayController* overlayController{ nullptr };
+            // Enable only when the page template can present the detail layer.
+            bool tileLayerAvailable{ false };
 
             std::function<bool()> isClosed;
             std::function<std::shared_ptr<PdfDocumentSession>()> selectedSession;
@@ -61,6 +65,7 @@ namespace winrt::urPDF::implementation
         void Shutdown() noexcept;
 
         void RenderVisiblePagesAsync();
+        void DetachRenderView();
         void ReleaseSlotsOutsideRange(std::shared_ptr<PdfDocumentSession> const& session, PageViewRange range = {});
         void RestoreSlotsFromCache(std::shared_ptr<PdfDocumentSession> const& session);
         void ClearDocumentCache(std::uint64_t documentId);
@@ -79,19 +84,30 @@ namespace winrt::urPDF::implementation
 
     private:
         bool IsClosed() const;
-        std::vector<PageRenderRequest> BuildRenderQueue(int32_t pageCount, PageViewRange& viewRange);
+        std::vector<PageRenderRequest> BuildRenderQueue(int32_t pageCount, PageViewRange& viewRange,
+            urpdf::ViewportGeometry const& viewport);
         void ApplyPendingDpiRefresh();
         void ApplyPendingRenderZoom();
-        int GetPageRenderScaleBucket(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex);
-        bool ApplyPageBitmap(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex,
-            PageBitmap const& bitmap, int renderScaleBucket);
+        using Ticket = urpdf::PageRenderQueue::Ticket;
+        std::optional<urpdf::PageRenderTarget> PlanPage(std::shared_ptr<PdfDocumentSession> const& session,
+            int pageIndex, bool visible, double dpi);
+        void ApplyPageBitmap(std::shared_ptr<PdfDocumentSession> const& session,
+            PageBitmapCacheKey const& key, PageBitmap const& bitmap);
+        void RestoreBase(std::shared_ptr<PdfDocumentSession> const& session, PageBitmapCacheKey const& key);
         void RecordPageRenderMetrics(std::shared_ptr<PdfDocumentSession> const& session, PageRenderMetrics const& metrics) noexcept;
-        void CompletePageRender(std::weak_ptr<PdfDocumentSession> const& weakSession, PageRenderMetrics metrics,
-            std::optional<SoftwarePageBitmap> const& bitmap, bool rendered, std::exception_ptr error, bool scheduleNext = true);
+        bool QueueBase(std::shared_ptr<PdfDocumentSession> const& session, Ticket const& job);
+        bool QueueTile(std::shared_ptr<PdfDocumentSession> const& session, Ticket const& job, urpdf::PixmapBounds bounds);
+        bool Current(std::shared_ptr<PdfDocumentSession> const& session, Ticket const& job);
+        void CompletePageRender(std::shared_ptr<PdfDocumentSession> const& session, Ticket const& job,
+            PageRenderMetrics metrics, std::optional<SoftwarePageBitmap> bitmap, std::exception_ptr error);
+        void CompleteTile(std::shared_ptr<PdfDocumentSession> const& session, Ticket const& job,
+            SoftwareTileBitmap& bitmap, std::exception_ptr error);
 
         Host m_host;
         std::shared_ptr<bool> m_alive{ std::make_shared<bool>(true) };
         PageBitmapCache m_pageBitmapCache;
+        urpdf::PageRenderQueue m_queue;
+        xaml::FrameworkElement::SizeChanged_revoker m_sizeChanged;
         std::size_t m_pendingPageBytes{};
         xaml::XamlRoot m_observedXamlRoot{ nullptr };
         xaml::XamlRoot::Changed_revoker m_xamlRootChangedRevoker;

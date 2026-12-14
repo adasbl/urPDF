@@ -254,7 +254,11 @@ namespace winrt::urPDF::implementation
             }
         }
         if (m_host.overlayController) { m_host.overlayController->ClearPageOverlays(); }
-        if (m_host.renderController) { m_host.renderController->CancelPendingZoomRender(); }
+        if (m_host.renderController)
+        {
+            m_host.renderController->DetachRenderView();
+            m_host.renderController->CancelPendingZoomRender();
+        }
         auto currentTab = tabView.SelectedItem().try_as<controls::TabViewItem>();
         auto currentEntry = m_openedTabs.find(currentTab);
         auto session = currentEntry != m_openedTabs.end() ? currentEntry->second : nullptr;

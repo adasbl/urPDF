@@ -11,6 +11,7 @@
 #include "Rendering/PageOverlayController.h"
 #include "Rendering/PageOverlayRenderer.h"
 #include "Rendering/PdfPageRasterizer.h"
+#include "Rendering/PageRasterBounds.h"
 
 // Standard C++
 #include <algorithm>
@@ -36,7 +37,6 @@ namespace
     {
         std::optional<winrt::urPDF::implementation::SoftwarePageBitmap> bitmap;
         winrt::urPDF::implementation::PageRenderMetrics metrics;
-        bool rendered{ false };
     };
 }
 
@@ -48,6 +48,14 @@ namespace winrt::urPDF::implementation
         if (m_host.dispatcher)
         {
             std::weak_ptr<bool> weakAlive = m_alive;
+
+            if (m_host.pdfScrollViewer)
+            {
+                m_sizeChanged = m_host.pdfScrollViewer.SizeChanged(winrt::auto_revoke, [this, weakAlive](auto const&, auto const&)
+                {
+                    if (!weakAlive.expired()) { RenderVisiblePagesAsync(); }
+                });
+            }
 
             m_zoomRenderTimer = m_host.dispatcher.CreateTimer();
             m_zoomRenderTimer.IsRepeating(false);
@@ -88,6 +96,8 @@ namespace winrt::urPDF::implementation
     {
         if (!m_alive) { return; }
         m_alive.reset();
+        m_queue.Detach();
+        m_sizeChanged.revoke();
         try { DetachDpiObserver(); } catch (...) {}
         try { CancelPendingZoomRender(); } catch (...) {}
         m_dpiRenderTimer = nullptr;
@@ -98,8 +108,19 @@ namespace winrt::urPDF::implementation
         m_host.workCancelled.reset();
     }
 
+    void PageRenderController::DetachRenderView()
+    {
+        m_queue.Detach();
+        m_pageBitmapCache.SetView({});
+    }
+
     void PageRenderController::ClearDocumentCache(std::uint64_t documentId)
     {
+        if (m_host.selectedSession)
+        {
+            auto session = m_host.selectedSession();
+            if (session && session->m_documentId == documentId) { DetachRenderView(); }
+        }
         m_pageBitmapCache.ClearDocumentEntries(documentId);
     }
 
@@ -107,7 +128,7 @@ namespace winrt::urPDF::implementation
     {
         RenderMemoryMetrics result;
         result.cache = m_pageBitmapCache.GetMetrics();
-        result.pendingPageBytes = m_pendingPageBytes;
+        result.pendingPageBytes = m_queue.Busy() ? m_pendingPageBytes : 0;
         result.pendingTileBytes = m_pageBitmapCache.PendingTileBytes();
         if (auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr)
         {
@@ -122,7 +143,8 @@ namespace winrt::urPDF::implementation
         return result;
     }
 
-    std::vector<PageRenderRequest> PageRenderController::BuildRenderQueue(int32_t pageCount, PageViewRange& viewRange)
+    std::vector<PageRenderRequest> PageRenderController::BuildRenderQueue(int32_t pageCount, PageViewRange& viewRange,
+        urpdf::ViewportGeometry const& viewport)
     {
         std::vector<PageRenderRequest> renderQueue;
         viewRange = PageViewRange{};
@@ -134,11 +156,10 @@ namespace winrt::urPDF::implementation
         auto const& pageRects = winrt::get_self<winrt::urPDF::implementation::PdfPageLayout>(m_host.pagesLayout)->PageRects();
         const int32_t knownPages = (std::min)(pageCount, static_cast<int32_t>(pageRects.size()));
 
-        auto scrollViewer = m_host.pdfScrollViewer;
-        const double zoom = (std::max)(0.01, static_cast<double>(scrollViewer.ZoomFactor()));
-        const double repeaterTop = m_host.pagesRepeater.ActualOffset().y;
-        const double viewportTop = scrollViewer.VerticalOffset() / zoom - repeaterTop;
-        const double viewportBottom = (scrollViewer.VerticalOffset() + scrollViewer.ViewportHeight()) / zoom - repeaterTop;
+        const auto view = urpdf::ToLayoutViewport(viewport);
+        if (!view || !knownPages) { return {}; }
+        const double viewportTop = view->top;
+        const double viewportBottom = view->top + view->height;
 
         int32_t firstVisible = -1;
         int32_t lastVisible = -1;
@@ -175,7 +196,10 @@ namespace winrt::urPDF::implementation
 
         for (int32_t i = firstVisible; i <= lastVisible; ++i)
         {
-            renderQueue.push_back(PageRenderRequest{ i, PageRenderPriority::visible, i - firstVisible });
+            const auto& rect = pageRects[i];
+            const bool visible = rect.X < view->left + view->width && rect.X + rect.Width > view->left
+                && rect.Y < viewportBottom && rect.Y + rect.Height > viewportTop;
+            renderQueue.push_back({ i, visible ? PageRenderPriority::visible : PageRenderPriority::prefetch, i - firstVisible });
         }
 
         const int32_t prefetchPages = PrefetchPageCount * (std::max)(1, m_host.pagesLayout.ColumnCount());
@@ -212,7 +236,6 @@ namespace winrt::urPDF::implementation
     void PageRenderController::ReleaseSlotsOutsideRange(std::shared_ptr<PdfDocumentSession> const& session, PageViewRange range)
     {
         session->m_tilePages.Retain(range.firstVisible, range.lastVisible);
-        const auto rotation = NormalizeRotation(session->m_viewState.rotation);
         auto activeSession = m_host.selectedSession ? m_host.selectedSession() : nullptr;
         const bool isCurrentTab = activeSession == session;
 
@@ -223,18 +246,18 @@ namespace winrt::urPDF::implementation
             if (i >= range.firstVisible && i <= range.lastVisible) { continue; }
             // A retained slot must not keep an evicted offscreen image alive.
             if (i >= range.keepFirst && i <= range.keepLast
-                && (!slot.bitmap || m_pageBitmapCache.Contains({ session->m_documentId, i, rotation, slot.renderScaleBucket })))
+                && (!slot.bitmap || m_pageBitmapCache.Contains(slot.bitmapKey)))
             {
                 continue;
             }
-            if (!slot.bitmap && slot.state != PageRenderState::error)
+            if (!slot.bitmap && slot.state == PageRenderState::unloaded)
             {
                 continue;
             }
 
             slot.bitmap.reset();
             slot.state = PageRenderState::unloaded;
-            slot.renderScaleBucket = 0;
+            slot.bitmapKey = {};
 
             if (isCurrentTab && m_host.overlayController)
             {
@@ -251,27 +274,23 @@ namespace winrt::urPDF::implementation
         const int32_t slotCount = static_cast<int32_t>(session->m_renderedPages.size());
         const int32_t first = (std::max)(0, session->m_retainedPageFirst);
         const int32_t last = (std::min)(slotCount - 1, session->m_retainedPageLast);
-        const int rotation = NormalizeRotation(session->m_viewState.rotation);
-
+        const double dpi = GetRasterizationScale();
         for (int32_t i = first; i <= last; ++i)
         {
-            const int renderScaleBucket = GetPageRenderScaleBucket(session, i);
-            if (renderScaleBucket == 0) { continue; }
-            auto& slot = session->m_renderedPages[i];
-            if (slot.bitmap)
-            {
-                if (slot.state == PageRenderState::ready && slot.renderScaleBucket == renderScaleBucket)
-                {
-                    ++session->m_slotBitmapReuses;
-                }
-                continue;
-            }
-
-            if (auto cachedBitmap = m_pageBitmapCache.TryGetBitmap(PageBitmapCacheKey{ session->m_documentId, i, rotation, renderScaleBucket }))
-            {
-                ApplyPageBitmap(session, i, *cachedBitmap, renderScaleBucket);
-            }
+            if (auto page = PlanPage(session, i, false, dpi)) { RestoreBase(session, page->base); }
         }
+    }
+
+    void PageRenderController::RestoreBase(std::shared_ptr<PdfDocumentSession> const& session,
+        PageBitmapCacheKey const& key)
+    {
+        auto& slot = session->m_renderedPages[key.pageIndex];
+        if (slot.Ready(key, session->m_renderGeneration.load()))
+        {
+            ++session->m_slotBitmapReuses;
+            return;
+        }
+        if (auto cached = m_pageBitmapCache.TryGetBitmap(key)) { ApplyPageBitmap(session, key, *cached); }
     }
 
     void PageRenderController::AttachDpiObserver()
@@ -343,58 +362,52 @@ namespace winrt::urPDF::implementation
         return std::isfinite(scale) && scale > 0.0 ? scale : 1.0;
     }
 
-    int PageRenderController::GetPageRenderScaleBucket(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex)
+    std::optional<urpdf::PageRenderTarget> PageRenderController::PlanPage(
+        std::shared_ptr<PdfDocumentSession> const& session, int pageIndex, bool visible, double dpi)
     {
-        auto activeSession = m_host.selectedSession ? m_host.selectedSession() : nullptr;
-        const int layoutRotation = m_host.layoutRotation ? m_host.layoutRotation() : 0;
-        if (activeSession != session || layoutRotation != NormalizeRotation(session->m_viewState.rotation)
-            || pageIndex < 0 || static_cast<std::size_t>(pageIndex) >= session->m_renderedPages.size())
-        {
-            return 0;
-        }
-
+        const int rotation = NormalizeRotation(session->m_viewState.rotation);
+        if (!m_host.selectedSession || m_host.selectedSession() != session
+            || (m_host.layoutRotation && m_host.layoutRotation() != rotation)
+            || static_cast<std::size_t>(pageIndex) >= session->m_renderedPages.size()) { return {}; }
         auto const& rects = winrt::get_self<winrt::urPDF::implementation::PdfPageLayout>(m_host.pagesLayout)->PageRects();
-        if (static_cast<std::size_t>(pageIndex) >= rects.size()) { return 0; }
-        auto const& rect = rects[pageIndex];
-        auto const& bounds = session->m_renderedPages[pageIndex].pdfBounds;
-        return LimitedPageRenderScaleBucket(bounds, session->m_viewState.rotation,
-            urpdf::PageRenderScale(std::abs(static_cast<double>(bounds.x1) - bounds.x0),
-                std::abs(static_cast<double>(bounds.y1) - bounds.y0),
-                session->m_viewState.rotation, rect.Width, rect.Height, session->m_renderZoom, GetRasterizationScale()));
+        if (static_cast<std::size_t>(pageIndex) >= rects.size()) { return {}; }
+        const auto& rect = rects[pageIndex];
+        const auto bounds = session->m_renderedPages[pageIndex].pdfBounds;
+        auto plan = MakePageRenderPlan(bounds, rotation, rect.Width, rect.Height, session->m_renderZoom, dpi);
+        // Keep the existing full-page resolution until a tile presenter is attached.
+        // Also fall back when the requested raster exceeds MuPDF's coordinate range.
+        if (!plan || (plan->mode == urpdf::PageRenderMode::tiled && !m_host.tileLayerAvailable))
+        {
+            const auto scale = urpdf::PageRenderScale(static_cast<double>(bounds.x1) - bounds.x0,
+                static_cast<double>(bounds.y1) - bounds.y0, rotation, rect.Width, rect.Height, session->m_renderZoom, dpi);
+            const int bucket = LimitedPageRenderScaleBucket(bounds, rotation, scale);
+            fz_matrix transform;
+            fz_irect box;
+            if (!bucket || !TryPageRasterBounds(bounds, rotation, bucket, transform, box)) { return {}; }
+            plan = urpdf::PageRenderPlan{ urpdf::PageRenderMode::fullPage, bucket,
+                { box.x0, box.y0, box.x1, box.y1 }, std::nullopt };
+        }
+        const PageBitmapCacheKey base{ session->m_documentId, pageIndex, rotation,
+            plan->previewBucket.value_or(plan->targetBucket),
+            plan->previewBucket ? urpdf::PageBitmapKind::preview : urpdf::PageBitmapKind::fullPage };
+        return urpdf::PageRenderTarget{ base, { rect.X, rect.Y, rect.Width, rect.Height }, *plan, {}, visible };
     }
 
-    bool PageRenderController::ApplyPageBitmap(std::shared_ptr<PdfDocumentSession> const& session, int32_t pageIndex,
-        PageBitmap const& bitmap, int renderScaleBucket)
+    void PageRenderController::ApplyPageBitmap(std::shared_ptr<PdfDocumentSession> const& session,
+        PageBitmapCacheKey const& key, PageBitmap const& bitmap)
     {
-        if (IsClosed() || renderScaleBucket <= 0 || GetPageRenderScaleBucket(session, pageIndex) != renderScaleBucket)
-        {
-            return false;
-        }
-        if (pageIndex < 0 || static_cast<std::size_t>(pageIndex) >= session->m_renderedPages.size())
-        {
-            return false;
-        }
-
-        auto activeSession = m_host.selectedSession ? m_host.selectedSession() : nullptr;
-        if (activeSession != session)
-        {
-            return false;
-        }
-
-        auto& slot = session->m_renderedPages[pageIndex];
+        auto& slot = session->m_renderedPages[key.pageIndex];
         slot.bitmap = bitmap;
         slot.state = PageRenderState::ready;
-        slot.renderScaleBucket = renderScaleBucket;
-        slot.generation = session->m_renderGeneration.load(std::memory_order_acquire);
-
+        slot.bitmapKey = key;
+        slot.generation = session->m_renderGeneration.load();
         if (m_host.overlayController)
         {
-            if (auto element = m_host.pagesRepeater.TryGetElement(pageIndex))
+            if (auto element = m_host.pagesRepeater.TryGetElement(key.pageIndex))
             {
-                m_host.overlayController->ConfigurePageElement(element, static_cast<std::size_t>(pageIndex));
+                m_host.overlayController->ConfigurePageElement(element, static_cast<std::size_t>(key.pageIndex));
             }
         }
-        return true;
     }
 
     void PageRenderController::RecordPageRenderMetrics(std::shared_ptr<PdfDocumentSession> const& session, PageRenderMetrics const& metrics) noexcept
@@ -425,199 +438,223 @@ namespace winrt::urPDF::implementation
     {
         try
         {
-            if (IsClosed() || (m_host.isOpeningDocument && m_host.isOpeningDocument())
-                || !m_host.workCancelled || m_host.workCancelled->load(std::memory_order_acquire)
-                || !m_host.runtime)
-            {
-                return;
-            }
-            if (m_pendingPageBytes)
-            {
-                return;
-            }
+            if (IsClosed() || !m_host.runtime || !m_host.workCancelled || m_host.workCancelled->load()
+                || (m_host.isOpeningDocument && m_host.isOpeningDocument())
+                || (m_host.isViewStatePending && m_host.isViewStatePending())) { return; }
             auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr;
-            if (!session) { return; }
-            const auto generation = session->m_renderGeneration.load(std::memory_order_acquire);
-            const int rotation = NormalizeRotation(session->m_viewState.rotation);
-            PageViewRange viewRange;
-            const auto renderQueue = BuildRenderQueue(session->m_pagecount, viewRange);
-            session->m_retainedPageFirst = viewRange.keepFirst;
-            session->m_retainedPageLast = viewRange.keepLast;
-            ReleaseSlotsOutsideRange(session, viewRange);
-            urpdf::BitmapView view;
-            for (auto const& request : renderQueue)
-            {
-                const int bucket = GetPageRenderScaleBucket(session, request.pageIndex);
-                if (!bucket) { continue; }
-                const PageBitmapCacheKey key{ session->m_documentId, request.pageIndex, rotation, bucket };
-                view.emplace(key, request.priority == PageRenderPriority::visible
-                    ? urpdf::VisibleBitmapPriority(key) : urpdf::BitmapPriority::prefetch);
-            }
-            m_pageBitmapCache.SetView(std::move(view));
+            if (!session) { DetachRenderView(); return; }
 
-            for (auto const& request : renderQueue)
+            const auto generation = session->m_renderGeneration.load();
+            const auto scroll = m_host.pdfScrollViewer;
+            const auto offset = m_host.pagesRepeater.ActualOffset();
+            const urpdf::ViewportGeometry viewport{ scroll.HorizontalOffset(), scroll.VerticalOffset(),
+                scroll.ViewportWidth(), scroll.ViewportHeight(), scroll.ZoomFactor(), offset.x, offset.y };
+            const auto dpi = GetRasterizationScale();
+            PageViewRange range;
+            const auto pages = BuildRenderQueue(session->m_pagecount, range, viewport);
+            session->m_retainedPageFirst = range.keepFirst;
+            session->m_retainedPageLast = range.keepLast;
+            ReleaseSlotsOutsideRange(session, range);
+
+            urpdf::PageRenderView view;
+            for (auto const& request : pages)
             {
-                const int32_t pageIndex = request.pageIndex;
-                if (pageIndex < 0 || static_cast<std::size_t>(pageIndex) >= session->m_renderedPages.size()) { continue; }
-                const int bucket = GetPageRenderScaleBucket(session, pageIndex);
-                if (bucket == 0) { continue; }
-                auto& slot = session->m_renderedPages[pageIndex];
-                if (slot.generation == generation && slot.renderScaleBucket == bucket
-                    && ((slot.state == PageRenderState::ready && slot.bitmap) || slot.state == PageRenderState::error))
+                const auto page = PlanPage(session, request.pageIndex, request.priority == PageRenderPriority::visible, dpi);
+                if (!page) { continue; }
+                RestoreBase(session, page->base);
+                auto const& slot = session->m_renderedPages[request.pageIndex];
+                view.AddPage(viewport, *page, slot.Ready(page->base, generation) ? &slot.bitmap->geometry : nullptr);
+            }
+            view.Prioritize();
+            m_queue.Update(view.wanted, generation, m_pageBitmapCache.GetMetrics().bytes);
+            m_pageBitmapCache.SetView(std::move(view.wanted));
+
+            // Resolve every cache hit before dispatching even the first miss.
+            const auto ready = [&](urpdf::BitmapRequest const& request)
+            {
+                return request.tile ? m_pageBitmapCache.TryGetTile(request.key).has_value()
+                    : session->m_renderedPages[request.key.pageIndex].Ready(request.key, generation);
+            };
+            m_queue.Dispatch(view, ready, [&](Ticket const& job, urpdf::BitmapRequest const& request)
+            {
+                using enum urpdf::DispatchResult;
+                const auto& key = job->key;
+                if (request.tile)
                 {
-                    if (slot.state == PageRenderState::ready && slot.bitmap) { ++session->m_slotBitmapReuses; }
-                    continue;
+                    const auto bounds = request.tile->renderBounds;
+                    if (!m_pageBitmapCache.CanStore(key, urpdf::RasterBufferBytes(bounds))) { return noSpace; }
+                    m_pendingPageBytes = 0;
+                    return QueueTile(session, job, bounds) ? queued : failed;
                 }
-                const PageBitmapCacheKey key{ session->m_documentId, pageIndex, rotation, bucket };
-                if (auto cached = m_pageBitmapCache.TryGetBitmap(key))
-                {
-                    ApplyPageBitmap(session, pageIndex, *cached, bucket);
-                    continue;
-                }
-                if (slot.IsRequestInFlight(generation, bucket, rotation)) { continue; }
                 fz_matrix transform;
                 fz_irect box;
-                if (!TryPageRasterBounds(slot.pdfBounds, rotation, bucket, transform, box)) { continue; }
+                if (!TryPageRasterBounds(session->m_renderedPages[key.pageIndex].pdfBounds, key.rotation,
+                    key.renderScaleBucket, transform, box)) { return failed; }
                 const auto bytes = urpdf::RasterBufferBytes({ box.x0, box.y0, box.x1, box.y1 });
-                if (request.priority == PageRenderPriority::prefetch && !m_pageBitmapCache.CanStore(key, bytes)) { continue; }
-                auto registration = m_host.runtime->Work().TryRegister();
-                if (!registration) { return; }
-                PageRenderMetrics metrics;
-                metrics.documentId = session->m_documentId;
-                metrics.pageNumber = pageIndex + 1;
-                metrics.generation = generation;
-                metrics.zoom = session->m_renderZoom;
-                metrics.renderScale = urpdf::RenderScaleForBucket(bucket);
-                metrics.renderScaleBucket = bucket;
-                metrics.rotation = rotation;
-                if (!slot.bitmap) { slot.state = PageRenderState::loading; }
-                slot.requestInFlight = true;
-                slot.requestGeneration = generation;
-                slot.requestRenderScaleBucket = bucket;
-                slot.requestRotation = rotation;
+                if (request.priority == urpdf::BitmapPriority::prefetch && !m_pageBitmapCache.CanStore(key, bytes))
+                {
+                    return noSpace;
+                }
+                if (!QueueBase(session, job)) { return failed; }
                 m_pendingPageBytes = bytes;
-                auto weakSession = std::weak_ptr<PdfDocumentSession>(session);
-                std::weak_ptr<bool> weakAlive = m_alive;
-                try
-                {
-                    auto context = session->m_runtime->CloneContext();
-                    const auto bounds = slot.pdfBounds;
-                    auto cancelled = m_host.workCancelled;
-                    auto dispatcher = m_host.dispatcher;
-                    QueueMuPdfWork(std::move(registration),
-                        [session = std::move(session), context = std::move(context), cancelled, metrics, bounds, pageIndex]() mutable
-                        {
-                            PageRenderResult result;
-                            result.metrics = metrics;
-                            if (cancelled->load(std::memory_order_acquire)) { return result; }
-                            urpdf::RunDocumentOperation(session->m_documentMutex, session->m_renderGeneration, metrics.generation, [&]
-                                {
-                                    if (cancelled->load(std::memory_order_acquire)) { return; }
-                                    const auto start = std::chrono::steady_clock::now();
-                                    result.bitmap = RenderPageToSoftwareBitmap(context.get(), session->m_doc, pageIndex,
-                                        bounds, metrics.renderScaleBucket, metrics.rotation);
-                                    result.metrics.elapsedMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-                                    result.rendered = true;
-                                });
-                            result.metrics.bitmapCreated = static_cast<bool>(result.bitmap);
-                            if (result.bitmap)
-                            {
-                                result.metrics.pixelWidth = result.bitmap->source.PixelWidth();
-                                result.metrics.pixelHeight = result.bitmap->source.PixelHeight();
-                                result.metrics.pixelCount = static_cast<std::uint64_t>(result.metrics.pixelWidth) * result.metrics.pixelHeight;
-                                result.metrics.estimatedBufferBytes = result.metrics.pixelCount * 4ull;
-                            }
-                            return result;
-                        },
-                        [this, weakAlive, weakSession, cancelled, dispatcher, metrics]
-                        (std::optional<PageRenderResult> result, std::exception_ptr error)
-                        {
-                            PageRenderResult completed;
-                            completed.metrics = metrics;
-                            if (result) { completed = std::move(*result); }
-                            TryPublishResult(dispatcher, cancelled,
-                                [this, weakAlive, weakSession, cancelled, completed = std::move(completed), error]
-                                {
-                                    if (weakAlive.expired() || cancelled->load(std::memory_order_acquire)) { return; }
-                                    CompletePageRender(weakSession, completed.metrics, completed.bitmap, completed.rendered, error);
-                                });
-                        });
-                }
-                catch (...)
-                {
-                    CompletePageRender(weakSession, metrics, std::nullopt, false, std::current_exception(), false);
-                }
-                return;
-            }
+                return queued;
+            });
         }
-        catch (...)
-        {
-            m_pendingPageBytes = 0;
-        }
+        catch (...) { m_queue.Detach(); }
     }
 
-    void PageRenderController::CompletePageRender(std::weak_ptr<PdfDocumentSession> const& weakSession, PageRenderMetrics metrics,
-        std::optional<SoftwarePageBitmap> const& bitmap, bool rendered, std::exception_ptr error, bool scheduleNext)
+    bool PageRenderController::Current(std::shared_ptr<PdfDocumentSession> const& session, Ticket const& job)
     {
+        if (IsClosed() || !session || !m_queue.Current(job) || m_host.workCancelled->load()
+            || (m_host.isViewStatePending && m_host.isViewStatePending())
+            || session->m_renderGeneration.load() != job->generation
+            || !m_host.ownsDocument || !m_host.ownsDocument(session, job->key.documentId)) { return false; }
+        // DPI or layout can change before the debounced view refresh runs.
+        const auto page = PlanPage(session, job->key.pageIndex, true, GetRasterizationScale());
+        return page && page->Matches(job->key);
+    }
+
+    bool PageRenderController::QueueBase(std::shared_ptr<PdfDocumentSession> const& session, Ticket const& job)
+    {
+        auto registration = m_host.runtime->Work().TryRegister();
+        if (!registration) { return false; }
+        const auto& key = job->key;
+        PageRenderMetrics metrics;
+        metrics.documentId = key.documentId;
+        metrics.pageNumber = key.pageIndex + 1;
+        metrics.generation = job->generation;
+        metrics.zoom = session->m_renderZoom;
+        metrics.renderScale = urpdf::RenderScaleForBucket(key.renderScaleBucket);
+        metrics.renderScaleBucket = key.renderScaleBucket;
+        metrics.rotation = key.rotation;
+        auto& slot = session->m_renderedPages[key.pageIndex];
+        auto weakSession = std::weak_ptr<PdfDocumentSession>(session);
+        std::weak_ptr<bool> weakAlive = m_alive;
+        auto cancelled = m_host.workCancelled;
+        auto dispatcher = m_host.dispatcher;
+        QueueMuPdfWork(std::move(registration),
+            [session, job, cancelled, metrics, bounds = slot.pdfBounds]
+            {
+                PageRenderResult result;
+                result.metrics = metrics;
+                if (cancelled->load() || job->cancelled->load()) { return result; }
+                urpdf::RunDocumentOperation(session->m_documentMutex, session->m_renderGeneration, metrics.generation, [&]
+                {
+                    if (cancelled->load() || job->cancelled->load()) { return; }
+                    auto context = session->m_runtime->CloneContext();
+                    const auto start = std::chrono::steady_clock::now();
+                    result.bitmap = RenderPageToSoftwareBitmap(context.get(), session->m_doc, job->key.pageIndex,
+                        bounds, metrics.renderScaleBucket, metrics.rotation);
+                    result.metrics.elapsedMs = std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - start).count();
+                });
+                result.metrics.bitmapCreated = static_cast<bool>(result.bitmap);
+                if (result.bitmap)
+                {
+                    result.metrics.pixelWidth = result.bitmap->source.PixelWidth();
+                    result.metrics.pixelHeight = result.bitmap->source.PixelHeight();
+                    result.metrics.pixelCount = static_cast<std::uint64_t>(result.metrics.pixelWidth) * result.metrics.pixelHeight;
+                    result.metrics.estimatedBufferBytes = result.metrics.pixelCount * 4ull;
+                }
+                return result;
+            },
+            [this, weakAlive, weakSession, cancelled, dispatcher, metrics, job]
+            (std::optional<PageRenderResult> result, std::exception_ptr error)
+            {
+                TryPublishResult(dispatcher, cancelled,
+                    [this, weakAlive, weakSession, job, metrics, result = std::move(result), error]() mutable
+                    {
+                        if (weakAlive.expired()) { return; }
+                        CompletePageRender(weakSession.lock(), job, result ? result->metrics : metrics,
+                            result ? std::move(result->bitmap) : std::nullopt, error);
+                    });
+            });
+        if (!slot.bitmap) { slot.state = PageRenderState::loading; }
+        return true;
+    }
+
+    bool PageRenderController::QueueTile(std::shared_ptr<PdfDocumentSession> const& session,
+        Ticket const& job, urpdf::PixmapBounds bounds)
+    {
+        std::weak_ptr<bool> weakAlive = m_alive;
+        auto weakSession = std::weak_ptr<PdfDocumentSession>(session);
+        return QueuePageTileRender(session, job->cancelled, m_pageBitmapCache, job->key, bounds,
+            [this, weakAlive, weakSession, job, dispatcher = m_host.dispatcher, cancelled = m_host.workCancelled]
+            (std::optional<SoftwareTileBitmap> result, std::exception_ptr error)
+            {
+                TryPublishResult(dispatcher, cancelled,
+                    [this, weakAlive, weakSession, job, bitmap = std::move(result).value_or(SoftwareTileBitmap{}), error]() mutable
+                    {
+                        if (weakAlive.expired()) { return; }
+                        CompleteTile(weakSession.lock(), job, bitmap, error);
+                    });
+            });
+    }
+
+    void PageRenderController::CompleteTile(std::shared_ptr<PdfDocumentSession> const& session,
+        Ticket const& job, SoftwareTileBitmap& bitmap, std::exception_ptr error)
+    {
+        using enum urpdf::RenderCompletion;
+        auto outcome = job->cancelled->load() ? cancelled : stale;
         try
         {
-            m_pendingPageBytes = 0;
-            if (IsClosed()) { return; }
-            auto session = weakSession.lock();
-            const bool belongsToWindow = session && m_host.ownsDocument && m_host.ownsDocument(session, session->m_documentId);
-            if (belongsToWindow && metrics.pageNumber > 0
-                && static_cast<std::size_t>(metrics.pageNumber - 1) < session->m_renderedPages.size())
+            if (Current(session, job))
             {
-                const int pageIndex = metrics.pageNumber - 1;
-                auto& slot = session->m_renderedPages[pageIndex];
-                if (slot.IsRequestInFlight(metrics.generation, metrics.renderScaleBucket, metrics.rotation))
+                outcome = failed;
+                if (!error && bitmap.source && bitmap.reservation && bitmap.reservation->key == job->key)
                 {
-                    slot.requestInFlight = false;
+                    imaging::WriteableBitmap writeable(bitmap.source.PixelWidth(), bitmap.source.PixelHeight());
+                    bitmap.source.CopyToBuffer(writeable.PixelBuffer());
+                    writeable.Invalidate();
+                    outcome = m_pageBitmapCache.StoreTile(job->key, { writeable, bitmap.bounds }) ? applied : rejected;
                 }
-                const bool current = session->m_renderGeneration.load(std::memory_order_acquire) == metrics.generation
-                    && NormalizeRotation(session->m_viewState.rotation) == metrics.rotation
-                    && GetPageRenderScaleBucket(session, pageIndex) == metrics.renderScaleBucket;
-                metrics.status = PageRenderOutcome::discarded;
-                if (current)
-                {
-                    try
-                    {
-                        if (error) { std::rethrow_exception(error); }
-                        if (rendered && bitmap)
-                        {
-                            imaging::WriteableBitmap writeable(bitmap->source.PixelWidth(), bitmap->source.PixelHeight());
-                            bitmap->source.CopyToBuffer(writeable.PixelBuffer());
-                            writeable.Invalidate();
-                            const PageBitmap pageBitmap{ writeable, bitmap->geometry };
-                            m_pageBitmapCache.StoreBitmap(PageBitmapCacheKey{ session->m_documentId, pageIndex,
-                                metrics.rotation, metrics.renderScaleBucket }, pageBitmap);
-                            metrics.status = ApplyPageBitmap(session, pageIndex, pageBitmap, metrics.renderScaleBucket)
-                                ? PageRenderOutcome::applied : PageRenderOutcome::discarded;
-                        }
-                        else if (rendered)
-                        {
-                            metrics.status = PageRenderOutcome::error;
-                        }
-                    }
-                    catch (...)
-                    {
-                        metrics.status = PageRenderOutcome::error;
-                    }
-                    if (metrics.status == PageRenderOutcome::error)
-                    {
-                        slot.generation = metrics.generation;
-                        slot.renderScaleBucket = metrics.renderScaleBucket;
-                        slot.state = PageRenderState::error;
-                    }
-                }
-                RecordPageRenderMetrics(session, metrics);
             }
-            if (scheduleNext) { RenderVisiblePagesAsync(); }
         }
-        catch (...)
+        catch (...) { outcome = failed; }
+        bitmap = {};
+        m_queue.Finish(job, outcome);
+        RenderVisiblePagesAsync();
+    }
+
+    void PageRenderController::CompletePageRender(std::shared_ptr<PdfDocumentSession> const& session, Ticket const& job,
+        PageRenderMetrics metrics, std::optional<SoftwarePageBitmap> bitmap, std::exception_ptr error)
+    {
+        using enum urpdf::RenderCompletion;
+        m_pendingPageBytes = 0;
+        auto outcome = job->cancelled->load() ? cancelled : stale;
+        metrics.status = PageRenderOutcome::discarded;
+        try
         {
-            m_pendingPageBytes = 0;
+            if (Current(session, job))
+            {
+                outcome = failed;
+                if (!error && bitmap)
+                {
+                    imaging::WriteableBitmap writeable(bitmap->source.PixelWidth(), bitmap->source.PixelHeight());
+                    bitmap->source.CopyToBuffer(writeable.PixelBuffer());
+                    writeable.Invalidate();
+                    const PageBitmap pageBitmap{ writeable, bitmap->geometry };
+                    const bool stored = m_pageBitmapCache.StoreBitmap(job->key, pageBitmap);
+                    ApplyPageBitmap(session, job->key, pageBitmap);
+                    outcome = stored ? applied : rejected;
+                    metrics.status = PageRenderOutcome::applied;
+                }
+            }
         }
+        catch (...) { outcome = failed; }
+        bitmap.reset();
+        m_queue.Finish(job, outcome);
+        if (session && m_host.ownsDocument && m_host.ownsDocument(session, job->key.documentId))
+        {
+            if (outcome == failed && static_cast<std::size_t>(job->key.pageIndex) < session->m_renderedPages.size())
+            {
+                metrics.status = PageRenderOutcome::error;
+                auto& slot = session->m_renderedPages[job->key.pageIndex];
+                if (!slot.bitmap) { slot.state = PageRenderState::error; }
+            }
+            RecordPageRenderMetrics(session, metrics);
+        }
+        RenderVisiblePagesAsync();
     }
 
     void PageRenderController::TryRecordFirstVisiblePage(std::shared_ptr<PdfDocumentSession> const& session)

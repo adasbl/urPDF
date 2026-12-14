@@ -409,6 +409,7 @@ namespace winrt::urPDF::implementation
     urpdf::ViewStateGuard::Operation DocumentViewportController::DeferViewStateSave(std::shared_ptr<PdfDocumentSession> const& session)
     {
         CancelPendingViewStateSave();
+        if (m_host.renderController) { m_host.renderController->DetachRenderView(); }
         m_pendingLayoutViewSaveSession = session;
         return m_viewStateGuard.Begin(session ? session->m_documentId : 0);
     }

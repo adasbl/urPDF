@@ -102,18 +102,12 @@ namespace winrt::urPDF::implementation
         PageRenderState state{ PageRenderState::unloaded };
         std::optional<PageBitmap> bitmap;
         std::uint64_t generation{ 0 };
-        int renderScaleBucket{ 0 };
-
+        urpdf::PageBitmapCacheKey bitmapKey{};
         std::optional<PageRenderMetrics> lastRenderMetrics;
 
-        bool requestInFlight{ false };
-        std::uint64_t requestGeneration{ 0 };
-        int requestRenderScaleBucket{ 0 };
-        int requestRotation{ 0 };
-
-        bool IsRequestInFlight(std::uint64_t generationValue, int scaleBucket, int rotation) const noexcept
+        bool Ready(urpdf::PageBitmapCacheKey const& key, std::uint64_t current) const noexcept
         {
-            return requestInFlight && requestGeneration == generationValue && requestRenderScaleBucket == scaleBucket && requestRotation == rotation;
+            return bitmap && state == PageRenderState::ready && generation == current && bitmapKey == key;
         }
     };
 

@@ -14,6 +14,13 @@ namespace urpdf
         PageRenderPlan plan;
         PageTileOptions options;
         bool visible;
+
+        bool Matches(PageBitmapCacheKey const& key) const noexcept
+        {
+            if (key.kind != PageBitmapKind::tile) { return key == base; }
+            return plan.mode == PageRenderMode::tiled && key == MakeTileCacheKey(base.documentId,
+                base.pageIndex, base.rotation, plan.targetBucket, key.column, key.row, options);
+        }
     };
 
     struct BitmapRequest
