@@ -27,7 +27,9 @@ namespace urpdf
         {
             if (generation != m_generation || wanted != m_wanted)
             {
-                m_failed.clear();
+                // A pan can change priorities without invalidating a failed render.
+                if (generation != m_generation) { m_failed.clear(); }
+                else { std::erase_if(m_failed, [&](auto const& key) { return !wanted.contains(key); }); }
                 m_blocked.clear();
                 m_wanted = wanted;
                 m_generation = generation;

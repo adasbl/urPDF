@@ -89,6 +89,11 @@ namespace urpdf
         std::stable_sort(requests.begin(), requests.end(), [](auto const& a, auto const& b)
         {
             if (a.priority != b.priority) { return a.priority > b.priority; }
+            // Prefetch the tile ring before neighboring pages, which have no tile distance.
+            if (a.priority == BitmapPriority::prefetch && a.tile.has_value() != b.tile.has_value())
+            {
+                return a.tile.has_value();
+            }
             return a.distance < b.distance;
         });
     }

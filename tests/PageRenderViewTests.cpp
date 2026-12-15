@@ -421,6 +421,15 @@ namespace urPDFTests
             Assert::IsTrue(view.requests[1].key == ordinary.base);
             Assert::IsTrue(view.requests[2].priority == urpdf::BitmapPriority::visibleTile);
             Assert::IsTrue(view.wanted.at(neighbor.base) == urpdf::BitmapPriority::prefetch);
+            Assert::IsTrue(view.requests.back().key == neighbor.base);
+            double distance = 0;
+            for (size_t i = 3; i + 1 < view.requests.size(); ++i)
+            {
+                auto const& request = view.requests[i];
+                Assert::IsTrue(request.tile && request.priority == urpdf::BitmapPriority::prefetch);
+                Assert::IsTrue(request.distance >= distance);
+                distance = request.distance;
+            }
         }
 
         TEST_METHOD(HorizontalPanAndResizeReuseOnlyMatchingGridKeys)
@@ -523,6 +532,34 @@ namespace urPDFTests
             Assert::IsTrue(queue.Current(current));
             current.reset(); // Dropped dispatcher callback.
             Assert::IsFalse(queue.Busy());
+        }
+
+        TEST_METHOD(FailedTileSurvivesPanAndMemoryRecoveryUntilItLeavesTheRing)
+        {
+            using namespace urpdf;
+            const auto view = ViewAt(513, 256);
+            const auto tile = view.requests[1].key;
+            const auto moved = ViewAt(769, 256);
+            Assert::IsTrue(moved.wanted.at(tile) == BitmapPriority::prefetch);
+            PageRenderQueue queue;
+            queue.Update(view.wanted, 1, 100);
+            queue.Finish(queue.Start(tile), RenderCompletion::failed);
+            queue.Update(moved.wanted, 1, 100);
+            Assert::IsTrue(queue.Start(tile) == nullptr);
+            queue.Update(view.wanted, 1, 90);
+            queue.RetryAfterSwap();
+            Assert::IsTrue(queue.Blocked(tile));
+
+            const auto away = ViewAt(1537, 256);
+            Assert::IsFalse(away.wanted.contains(tile));
+            queue.Update(away.wanted, 1, 90);
+            queue.Update(view.wanted, 1, 90);
+            auto retry = queue.Start(tile);
+            Assert::IsTrue(queue.Current(retry));
+            queue.Finish(retry, RenderCompletion::failed);
+            Assert::IsTrue(queue.Blocked(tile));
+            queue.Update(view.wanted, 2, 90);
+            Assert::IsTrue(queue.Start(tile) != nullptr);
         }
 
         TEST_METHOD(FailedOrBlockedRequestsDoNotStarveOtherVisiblePages)
