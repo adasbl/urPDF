@@ -2,6 +2,9 @@
 
 #include "PdfRenderScale.h"
 
+#include <cstddef>
+#include <cstdint>
+
 namespace urpdf
 {
     struct TileSize

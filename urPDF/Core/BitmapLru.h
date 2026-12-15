@@ -2,6 +2,8 @@
 
 #include "PageBitmapCacheKey.h"
 
+#include <cstddef>
+#include <cstdint>
 #include <iterator>
 #include <list>
 #include <optional>

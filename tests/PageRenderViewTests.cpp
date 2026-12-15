@@ -1,8 +1,13 @@
 #include "CppUnitTest.h"
-#include <limits>
 #include "Core/PageRenderQueue.h"
 #include "Core/RenderDiagnostics.h"
 #include "Core/TileBufferSlot.h"
+
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <optional>
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 

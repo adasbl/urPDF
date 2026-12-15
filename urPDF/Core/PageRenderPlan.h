@@ -3,6 +3,9 @@
 #include "Core/PageCoordinateGeometry.h"
 #include "Core/PdfRenderScale.h"
 
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <optional>
 

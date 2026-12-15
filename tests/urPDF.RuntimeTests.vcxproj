@@ -65,6 +65,17 @@
     <ClCompile Include="..\urPDF\Core\PageCoordinateMapping.cpp" />
     <ClCompile Include="..\urPDF\Core\DocumentViewState.cpp" />
     <ClCompile Include="PrintRasterizerTests.cpp" />
+    <ClInclude Include="TemporaryPdf.h" />
+    <ClInclude Include="..\urPDF\Core\DocumentViewState.h" />
+    <ClInclude Include="..\urPDF\Core\PageCoordinateGeometry.h" />
+    <ClInclude Include="..\urPDF\Core\PageCoordinateMapping.h" />
+    <ClInclude Include="..\urPDF\Core\PageLayoutGeometry.h" />
+    <ClInclude Include="..\urPDF\Core\PageRenderPlan.h" />
+    <ClInclude Include="..\urPDF\Core\PageTileGeometry.h" />
+    <ClInclude Include="..\urPDF\Core\PageTileOptions.h" />
+    <ClInclude Include="..\urPDF\Core\PdfRenderScale.h" />
+    <ClInclude Include="..\urPDF\Core\ZoomScale.h" />
+    <ClInclude Include="..\urPDF\Rendering\PageRasterBounds.h" />
     <ClInclude Include="TileBoundaryPdf.h" />
     <ClCompile Include="..\urPDF\Core\PrintLayout.cpp" />
     <ClCompile Include="..\urPDF\Rendering\PdfPixmap.cpp" />

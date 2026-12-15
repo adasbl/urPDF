@@ -2,6 +2,11 @@
 
 #include "Core/PageRenderPlan.h"
 
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <optional>
+
 extern "C" {
 #include <mupdf/fitz.h>
 }

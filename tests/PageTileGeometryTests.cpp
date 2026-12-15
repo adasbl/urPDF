@@ -4,6 +4,9 @@
 #include "Core/PageLayoutGeometry.h"
 
 #include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <limits>
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;

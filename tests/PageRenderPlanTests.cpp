@@ -3,6 +3,10 @@
 #include "Core/PageCoordinateMapping.h"
 #include "Core/PageTileGeometry.h"
 
+#include <cmath>
+#include <cstddef>
+#include <limits>
+
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 namespace urPDFTests

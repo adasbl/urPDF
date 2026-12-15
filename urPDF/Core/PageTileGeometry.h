@@ -4,6 +4,9 @@
 #include "PageRenderPlan.h"
 #include "PageTileOptions.h"
 
+#include <cstdint>
+#include <optional>
+
 namespace urpdf
 {
     // Half-open ranges, indexed from the top left of the rotated target raster.

@@ -1,13 +1,14 @@
 #include "CppUnitTest.h"
 #include "Printing/PrintRasterizer.h"
+#include "TemporaryPdf.h"
 #include "TileBoundaryPdf.h"
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
+#include <string>
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -20,43 +21,18 @@ namespace urPDFTests
             return "<< /Length " + std::to_string(content.size()) + " >>\nstream\n" + content + "endstream";
         }
 
-        struct PrintFixture
+        std::string TwoPagePdf()
         {
-            std::filesystem::path path;
-
-            static std::string TwoPagePdf()
-            {
-                const std::array<std::string, 6> objects{
-                    "<< /Type /Catalog /Pages 2 0 R >>",
-                    "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
-                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Resources << >> /Contents 5 0 R >>",
-                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 160 400] /Rotate 90 /Resources << >> /Contents 6 0 R >>",
-                    PdfStream("1 0 0 rg 10 10 90 280 re f\n0 0 1 rg 100 0 80 300 re f\n"),
-                    PdfStream("0 1 0 rg 0 0 160 400 re f\n")
-                };
-                return BuildRasterTestPdf(objects);
-            }
-
-            explicit PrintFixture(std::string const& bytes = TwoPagePdf(), const char* name = "urPDF-print-rasterizer-tests.pdf")
-                : path(std::filesystem::temp_directory_path() / name)
-            {
-                std::ofstream file(path, std::ios::binary | std::ios::trunc);
-                file.exceptions(std::ios::failbit | std::ios::badbit);
-                file << bytes;
-            }
-
-            ~PrintFixture()
-            {
-                std::error_code error;
-                std::filesystem::remove(path, error);
-            }
-
-            std::string Utf8Path() const
-            {
-                const auto text = path.u8string();
-                return { reinterpret_cast<char const*>(text.data()), text.size() };
-            }
-        };
+            const std::array<std::string, 6> objects{
+                "<< /Type /Catalog /Pages 2 0 R >>",
+                "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Resources << >> /Contents 5 0 R >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 160 400] /Rotate 90 /Resources << >> /Contents 6 0 R >>",
+                PdfStream("1 0 0 rg 10 10 90 280 re f\n0 0 1 rg 100 0 80 300 re f\n"),
+                PdfStream("0 1 0 rg 0 0 160 400 re f\n")
+            };
+            return BuildRasterTestPdf(objects);
+        }
 
         void CheckPixel(fz_pixmap const& pixmap, int x, int y, std::array<unsigned char, 4> expected)
         {
@@ -75,7 +51,7 @@ namespace urPDFTests
         {
             const auto bytes = TileBoundaryPdf();
             Assert::IsTrue(bytes == TileBoundaryPdf());
-            const PrintFixture fixture(bytes, "urPDF-tile-boundary-tests.pdf");
+            const TemporaryPdf fixture(bytes);
             urpdf::MuPdfRuntime runtime;
             urpdf::PrintRasterDocument document(runtime, fixture.Utf8Path());
             const auto page = document.LoadPage(1);
@@ -115,7 +91,7 @@ namespace urPDFTests
 
         TEST_METHOD(RendersDifferentPagesAndJoinsBandsWithoutSeams)
         {
-            const PrintFixture fixture;
+            const TemporaryPdf fixture{ TwoPagePdf() };
             urpdf::MuPdfRuntime runtime;
             urpdf::PrintRasterDocument document(runtime, fixture.Utf8Path());
             Assert::AreEqual(2, document.PageCount());
