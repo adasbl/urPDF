@@ -1,6 +1,7 @@
 #include "Rendering/PdfPixmap.h"
 #include "Rendering/PageRasterBounds.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace winrt::urPDF::implementation
@@ -35,18 +36,17 @@ namespace winrt::urPDF::implementation
     }
 
     PdfTilePage::PdfTilePage(std::shared_ptr<urpdf::MuPdfRuntime> runtime, int pageIndex)
-        : m_runtime(std::move(runtime)), m_context(m_runtime->CloneContext()), m_pageIndex(pageIndex)
+        : m_runtime(std::move(runtime)), m_pageIndex(pageIndex)
     {
     }
 
     PdfTilePage::~PdfTilePage()
     {
-        fz_drop_display_list(m_context.get(), m_list);
+        if (m_list) { fz_drop_display_list(m_context.get(), m_list); }
     }
 
     bool PdfTilePage::Record(fz_document* document)
     {
-        if (m_list) { return true; }
         if (!document || m_pageIndex < 0) { return false; }
         auto* ctx = m_context.get();
         fz_page* page = nullptr;
@@ -76,7 +76,7 @@ namespace winrt::urPDF::implementation
             return false;
         }
         m_list = list;
-        m_recorded.store(true, std::memory_order_relaxed);
+        m_recorded.store(true, std::memory_order_release);
         return true;
     }
 
@@ -87,11 +87,6 @@ namespace winrt::urPDF::implementation
         auto page = std::make_shared<PdfTilePage>(runtime, pageIndex);
         m_pages.emplace(pageIndex, page);
         return page;
-    }
-
-    void PageDisplayListCache::Retain(int first, int last) noexcept
-    {
-        std::erase_if(m_pages, [=](auto const& entry) { return entry.first < first || entry.first > last; });
     }
 
     std::size_t PageDisplayListCache::RecordedCount() const noexcept
@@ -140,7 +135,7 @@ namespace winrt::urPDF::implementation
     {
         fz_matrix transform;
         fz_irect page;
-        if (!m_list || !MeasurePageRaster(m_bounds, rotation, bucket, transform, page)) { return nullptr; }
+        if (!IsRecorded() || !MeasurePageRaster(m_bounds, rotation, bucket, transform, page)) { return nullptr; }
         // Intersect in absolute raster coordinates. The pixmap origin handles
         // translation, including negative origins after a quarter turn.
         const fz_irect box{ (std::max)(page.x0, tile.x0), (std::max)(page.y0, tile.y0),

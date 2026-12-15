@@ -1,10 +1,12 @@
 #include "CppUnitTest.h"
 #include "Core/PageTileGeometry.h"
 #include "Rendering/PdfPixmap.h"
+#include "Pdf/MuPdfDocument.h"
 #include "TileBoundaryPdf.h"
 
 #include <algorithm>
 #include <cstdlib>
+#include <future>
 #include <cstring>
 #include <stdexcept>
 #include <vector>
@@ -39,6 +41,12 @@ namespace urPDFTests
             urpdf::MuPdfRuntime::Context context = runtime->CloneContext();
             fz_document* document = OpenFixture(context.get(), bytes);
             render::PageDisplayListCache cache;
+            std::mutex documentMutex;
+
+            bool Record(std::shared_ptr<render::PdfTilePage> const& page, fz_document* doc)
+            {
+                return page->WithDisplayList(documentMutex, doc, [] { return false; }, [](auto*, bool, auto) {});
+            }
 
             ~TileFixture()
             {
@@ -159,13 +167,13 @@ namespace urPDFTests
         {
             TileFixture fixture;
             auto page = fixture.cache.Acquire(fixture.runtime, 0);
-            Assert::IsTrue(page->Record(fixture.document));
+            Assert::IsTrue(fixture.Record(page, fixture.document));
             for (double scale : { 1.0, 1.375, 2.0 })
             {
                 for (int rotation : { 0, 90, 180, 270 })
                 {
                     Assert::IsTrue(fixture.cache.Acquire(fixture.runtime, 0) == page);
-                    Assert::IsTrue(page->Record(nullptr)); // Already recorded, no document access.
+                    Assert::IsTrue(fixture.Record(page, nullptr)); // Already recorded, no document access.
                     CompareTiles(fixture, *page, scale, rotation);
                 }
             }
@@ -175,7 +183,7 @@ namespace urPDFTests
         {
             TileFixture fixture;
             auto page = fixture.cache.Acquire(fixture.runtime, 0);
-            Assert::IsTrue(page->Record(fixture.document));
+            Assert::IsTrue(fixture.Record(page, fixture.document));
             for (auto size : { urpdf::TileSize{ 512, 256 }, urpdf::TileSize{ 256, 512 },
                 urpdf::TileSize{ 1024, 512 }, urpdf::TileSize{ 511, 257 } })
             {
@@ -193,7 +201,7 @@ namespace urPDFTests
         {
             TileFixture fixture;
             auto page = fixture.cache.Acquire(fixture.runtime, 0);
-            Assert::IsTrue(page->Record(fixture.document));
+            Assert::IsTrue(fixture.Record(page, fixture.document));
             const auto tile = fixture.Own(page->Render(fixture.context.get(), urpdf::RenderScaleBucket(1),
                 0, { 512, 512, 1024, 1024 }));
             Assert::IsTrue(tile != nullptr);
@@ -210,8 +218,8 @@ namespace urPDFTests
             auto page = fixture.cache.Acquire(fixture.runtime, 0);
             auto* ctx = fixture.context.get();
             const int bucket = urpdf::RenderScaleBucket(16);
-            Assert::IsFalse(page->Record(nullptr));
-            Assert::IsTrue(page->Record(fixture.document));
+            Assert::IsFalse(fixture.Record(page, nullptr));
+            Assert::IsTrue(fixture.Record(page, fixture.document));
             Assert::IsTrue(fixture.Own(page->Render(ctx, bucket, 0, { 0, 0, 14336, 12288 })) == nullptr);
             Assert::IsTrue(fixture.Own(page->Render(ctx, bucket, 0, { -512, -512, 0, 0 })) == nullptr);
             const auto valid = fixture.Own(page->Render(ctx, bucket, 90, { -12288, 0, -11776, 512 }));
@@ -223,10 +231,10 @@ namespace urPDFTests
             TileFixture fixture;
             auto job = fixture.cache.Acquire(fixture.runtime, 0);
             Assert::IsTrue(fixture.cache.RecordedCount() == 0);
-            Assert::IsTrue(job->Record(fixture.document));
+            Assert::IsTrue(fixture.Record(job, fixture.document));
             Assert::IsTrue(fixture.cache.RecordedCount() == 1);
             std::weak_ptr<render::PdfTilePage> weak = job;
-            fixture.cache.Retain(1, 2);
+            fixture.cache.Retain([](int index) { return index == 1 || index == 2; });
             Assert::IsTrue(fixture.cache.RecordedCount() == 0);
             Assert::IsTrue(fixture.cache.Acquire(fixture.runtime, 0) != job);
             fixture.cache.Clear();
@@ -236,23 +244,110 @@ namespace urPDFTests
             Assert::IsTrue(weak.expired());
         }
 
+        TEST_METHOD(ReplayReusesOneContextAndLeavesDocumentAvailableForSearchLinksAndExport)
+        {
+            TileFixture fixture;
+            auto page = fixture.cache.Acquire(fixture.runtime, 0);
+            fz_context* first{};
+            auto replay = [&](fz_context* ctx, bool recorded, auto)
+            {
+                Assert::IsTrue(recorded == (first == nullptr));
+                if (!first) { first = ctx; }
+                Assert::IsTrue(ctx == first && ctx != fixture.context.get());
+                auto reader = std::async(std::launch::async, [&]
+                {
+                    std::unique_lock lock(fixture.documentMutex, std::try_to_lock);
+                    if (!lock) { return false; }
+                    auto worker = fixture.runtime->CloneContext();
+                    return !urpdf::SearchPage(worker.get(), fixture.document, 0, "Across").empty()
+                        && urpdf::CollectPageLinks(worker.get(), fixture.document, 0).empty()
+                        && !urpdf::ExtractPageImagePng(worker.get(), fixture.document, 0, 0).empty();
+                });
+                auto* pix = page->Render(ctx, urpdf::RenderScaleBucket(1), 0, { 0, 0, 512, 512 });
+                Assert::IsNotNull(pix);
+                fz_drop_pixmap(ctx, pix);
+                Assert::IsTrue(reader.get());
+            };
+            Assert::IsTrue(page->WithDisplayList(fixture.documentMutex, fixture.document, [] { return false; }, replay));
+            Assert::IsTrue(page->WithDisplayList(fixture.documentMutex, nullptr, [] { return false; }, replay));
+        }
+
+        TEST_METHOD(RecordedTileDoesNotQueueBehindAnotherDocumentOperation)
+        {
+            TileFixture fixture;
+            auto page = fixture.cache.Acquire(fixture.runtime, 0);
+            Assert::IsTrue(fixture.Record(page, fixture.document));
+            std::unique_lock lock(fixture.documentMutex);
+            auto worker = std::async(std::launch::async, [&, page]
+            {
+                return fixture.Record(page, nullptr);
+            });
+            const auto status = worker.wait_for(std::chrono::seconds(5));
+            lock.unlock();
+            Assert::IsTrue(worker.get() && status == std::future_status::ready);
+        }
+
+        TEST_METHOD(RetirementHandsOffOnlyIdleRecordingsAndSurvivesDispatchFailure)
+        {
+            TileFixture fixture;
+            std::shared_ptr<render::PdfTilePage> retired;
+            render::PageDisplayListCache cache([&](auto page) { retired = std::move(page); });
+            auto active = cache.Acquire(fixture.runtime, 0);
+            Assert::IsTrue(fixture.Record(active, fixture.document));
+            cache.Retain([](int index) { return index == 0; });
+            Assert::IsTrue(cache.RecordedCount() == 1);
+            cache.Clear();
+            Assert::IsTrue(!retired && active->IsRecorded());
+            cache.Acquire(fixture.runtime, 1);
+            cache.Clear();
+            Assert::IsTrue(!retired);
+            Assert::IsTrue(fixture.Record(cache.Acquire(fixture.runtime, 0), fixture.document));
+            cache.Clear();
+            Assert::IsTrue(retired && retired->IsRecorded() && cache.RecordedCount() == 0);
+
+            render::PageDisplayListCache stopping([](auto) { throw std::runtime_error("pool stopped"); });
+            auto page = stopping.Acquire(fixture.runtime, 0);
+            Assert::IsTrue(fixture.Record(page, fixture.document));
+            std::weak_ptr<render::PdfTilePage> weak = page;
+            page.reset();
+            stopping.Clear();
+            Assert::IsTrue(weak.expired());
+        }
+
+        TEST_METHOD(CancellationAfterRecordingSkipsReplayAndKeepsTheListReusable)
+        {
+            TileFixture fixture;
+            auto page = fixture.cache.Acquire(fixture.runtime, 0);
+            bool replayed{};
+            Assert::IsFalse(page->WithDisplayList(fixture.documentMutex, fixture.document,
+                [&] { return page->IsRecorded(); }, [&](auto*, bool, auto) { replayed = true; }));
+            Assert::IsFalse(replayed);
+            Assert::IsTrue(fixture.Record(page, nullptr));
+            fixture.cache.Retain([](int) { return false; });
+            Assert::IsTrue(fixture.cache.RecordedCount() == 0);
+            Assert::IsTrue(fixture.cache.Acquire(fixture.runtime, 0) != page);
+        }
+
         TEST_METHOD(RecordingErrorsAndStaleJobsLeaveOtherSessionsIndependent)
         {
             TileFixture fixture;
             auto missing = fixture.cache.Acquire(fixture.runtime, 1);
-            Assert::IsFalse(missing->Record(fixture.document));
+            Assert::IsFalse(fixture.Record(missing, fixture.document));
             auto page = fixture.cache.Acquire(fixture.runtime, 0);
             render::PageDisplayListCache other;
             auto otherPage = other.Acquire(fixture.runtime, 0);
             Assert::IsTrue(page != otherPage);
-            std::mutex mutex;
             std::atomic<std::uint64_t> generation{ 2 };
-            const auto record = [&] { Assert::IsTrue(page->Record(fixture.document)); };
-            Assert::IsFalse(urpdf::RunDocumentOperation(mutex, generation, 1, record));
-            Assert::IsFalse(page->Record(nullptr));
-            Assert::IsTrue(urpdf::RunDocumentOperation(mutex, generation, 2, record));
-            Assert::IsTrue(page->Record(nullptr));
-            Assert::IsFalse(otherPage->Record(nullptr));
+            auto run = [&](std::uint64_t expected)
+            {
+                return page->WithDisplayList(fixture.documentMutex, fixture.document,
+                    [&] { return generation.load() != expected; }, [](auto*, bool, auto) {});
+            };
+            Assert::IsFalse(run(1));
+            Assert::IsFalse(fixture.Record(page, nullptr));
+            Assert::IsTrue(run(2));
+            Assert::IsTrue(fixture.Record(page, nullptr));
+            Assert::IsFalse(fixture.Record(otherPage, nullptr));
         }
     };
 }

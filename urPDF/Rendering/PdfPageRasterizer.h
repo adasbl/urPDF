@@ -3,6 +3,7 @@
 // Project
 #include "Rendering/PdfPixmap.h"
 #include "Rendering/PageRenderTypes.h"
+#include "Core/PageRenderQueue.h"
 #include "Core/TileBufferSlot.h"
 
 // Standard C++
@@ -32,8 +33,8 @@ namespace winrt::urPDF::implementation
     // Called on the UI thread. Completion runs on the worker, with no native
     // document resources in the result. A false return means no work was queued.
     bool QueuePageTileRender(std::shared_ptr<PdfDocumentSession> const& session,
-        std::shared_ptr<std::atomic<bool>> const& cancelled, PageBitmapCache& cache,
-        urpdf::PageBitmapCacheKey const& key, urpdf::PixmapBounds bounds,
+        urpdf::PageRenderQueue::Ticket const& job, std::shared_ptr<std::atomic<bool>> const& workCancelled,
+        PageBitmapCache& cache, urpdf::PixmapBounds bounds,
         std::function<void(std::optional<SoftwareTileBitmap>, std::exception_ptr)> complete);
 
     std::optional<SoftwarePageBitmap> RenderPageToSoftwareBitmap(

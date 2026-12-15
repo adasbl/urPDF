@@ -274,7 +274,7 @@ namespace winrt::urPDF::implementation
 
     void PageRenderController::ReleaseSlotsOutsideRange(std::shared_ptr<PdfDocumentSession> const& session, PageViewRange range)
     {
-        session->m_tilePages.Retain(range.firstVisible, range.lastVisible);
+        if (range.lastVisible < range.firstVisible) { session->m_tilePages.Clear(); }
         auto activeSession = m_host.selectedSession ? m_host.selectedSession() : nullptr;
         const bool isCurrentTab = activeSession == session;
 
@@ -619,6 +619,15 @@ namespace winrt::urPDF::implementation
                 if (page->visible) { ++coverage.pages; }
 #endif
             }
+            // The vertical page range also includes offscreen book neighbors and
+            // sheets that switched back to a full-page bitmap after zooming out.
+            session->m_tilePages.Retain([&](int index)
+            {
+                return std::any_of(view.requests.begin(), view.requests.end(), [index](auto const& request)
+                {
+                    return request.key.pageIndex == index && request.priority == urpdf::BitmapPriority::preview;
+                });
+            });
             view.Prioritize();
 #ifdef URPDF_RENDER_BENCHMARK
             const auto observed = view.requests;
@@ -834,7 +843,7 @@ namespace winrt::urPDF::implementation
     {
         std::weak_ptr<bool> weakAlive = m_alive;
         auto weakSession = std::weak_ptr<PdfDocumentSession>(session);
-        return QueuePageTileRender(session, job->cancelled, m_pageBitmapCache, job->key, bounds,
+        return QueuePageTileRender(session, job, m_host.workCancelled, m_pageBitmapCache, bounds,
             [this, weakAlive, weakSession, job, dispatcher = m_host.dispatcher, cancelled = m_host.workCancelled]
             (std::optional<SoftwareTileBitmap> result, std::exception_ptr error)
             {

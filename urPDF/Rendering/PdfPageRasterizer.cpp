@@ -61,47 +61,49 @@ namespace winrt::urPDF::implementation
     }
 
     bool QueuePageTileRender(std::shared_ptr<PdfDocumentSession> const& session,
-        std::shared_ptr<std::atomic<bool>> const& cancelled, PageBitmapCache& cache,
-        urpdf::PageBitmapCacheKey const& key, urpdf::PixmapBounds bounds,
+        urpdf::PageRenderQueue::Ticket const& job, std::shared_ptr<std::atomic<bool>> const& workCancelled,
+        PageBitmapCache& cache, urpdf::PixmapBounds bounds,
         std::function<void(std::optional<SoftwareTileBitmap>, std::exception_ptr)> complete)
     {
-        if (!session || !cancelled || cancelled->load() || !complete
-            || key.documentId != session->m_documentId || key.pageIndex < 0
+        if (!session || !session->m_runtime || !job || !workCancelled || !complete) { return false; }
+        const auto cancelled = [session, job, workCancelled]
+        {
+            return workCancelled->load() || job->cancelled->load()
+                || job->generation != session->m_renderGeneration.load();
+        };
+        const auto& key = job->key;
+        if (cancelled() || key.documentId != session->m_documentId || key.pageIndex < 0
             || key.pageIndex >= session->m_pagecount) { return false; }
         auto ticket = cache.TryReserveTile(key, bounds);
         if (!ticket) { return false; }
         auto registration = session->m_runtime->Work().TryRegister();
         if (!registration) { return false; }
-        const auto generation = session->m_renderGeneration.load();
         auto page = session->m_tilePages.Acquire(session->m_runtime, key.pageIndex);
         QueueMuPdfWork(std::move(registration),
-            [session, cancelled, generation, page = std::move(page), ticket = std::move(ticket), bounds,
+            [session, cancelled, page = std::move(page), ticket = std::move(ticket), bounds,
                 queued = std::chrono::steady_clock::now()]
             {
+                using Clock = std::chrono::steady_clock;
+                using Millis = std::chrono::duration<double, std::milli>;
                 SoftwareTileBitmap result;
-                if (cancelled->load()) { return result; }
-                urpdf::RunDocumentOperation(session->m_documentMutex, session->m_renderGeneration, generation, [&]
-                {
-                    using Clock = std::chrono::steady_clock;
-                    using Millis = std::chrono::duration<double, std::milli>;
-                    const auto start = Clock::now();
-                    result.queueMs = Millis(start - queued).count();
-                    const bool recorded = page->IsRecorded();
-                    if (cancelled->load() || !page->Record(session->m_doc)) { return; }
-                    result.recordedList = !recorded;
-                    if (cancelled->load() || generation != session->m_renderGeneration.load()) { return; }
-                    auto context = session->m_runtime->CloneContext();
-                    auto* pix = page->Render(context.get(), ticket->key.renderScaleBucket, ticket->key.rotation, bounds);
-                    const auto rendered = Clock::now();
-                    result.renderMs = Millis(rendered - start).count();
-                    if (!pix) { return; }
-                    result.bounds = { pix->x, pix->y, pix->x + pix->w, pix->y + pix->h };
-                    result.source = CopyAndDropPixmap(context.get(), pix);
-                    result.copyMs = Millis(Clock::now() - rendered).count();
-                    if (result.source) { result.reservation = ticket; }
-                });
+                page->WithDisplayList(session->m_documentMutex, session->m_doc, cancelled,
+                    [&](fz_context* context, bool recorded, Clock::time_point start)
+                    {
+                        result.queueMs = Millis(start - queued).count();
+                        result.recordedList = recorded;
+                        auto* pix = page->Render(context, ticket->key.renderScaleBucket, ticket->key.rotation, bounds);
+                        const auto rendered = Clock::now();
+                        result.renderMs = Millis(rendered - start).count();
+                        if (!pix) { return; }
+                        const auto box = fz_pixmap_bbox(context, pix);
+                        result.bounds = { box.x0, box.y0, box.x1, box.y1 };
+                        if (cancelled()) { fz_drop_pixmap(context, pix); return; }
+                        result.source = CopyAndDropPixmap(context, pix);
+                        result.copyMs = Millis(Clock::now() - rendered).count();
+                        if (result.source) { result.reservation = ticket; }
+                    });
                 // Keep the cost and bounds even when this work became obsolete.
-                if (cancelled->load() || generation != session->m_renderGeneration.load())
+                if (cancelled())
                 {
                     result.source = nullptr;
                     result.reservation.reset();
