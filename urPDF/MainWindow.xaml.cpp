@@ -213,6 +213,10 @@ namespace winrt::urPDF::implementation
                 .onPageConfigured = [this](std::shared_ptr<PdfDocumentSession> const& session)
                 {
                     if (m_pageRenderController) { m_pageRenderController->TryRecordFirstVisiblePage(session); }
+                },
+                .onPageResized = [this]
+                {
+                    if (m_pageRenderController) { m_pageRenderController->RequestTileRefresh(); }
                 }
             });
 
@@ -225,6 +229,7 @@ namespace winrt::urPDF::implementation
                 .runtime = m_runtime,
                 .workCancelled = m_workCancelled,
                 .overlayController = m_pageOverlayController.get(),
+                .tileLayerAvailable = true,
                 .isClosed = [this] { return m_isClosed; },
                 .selectedSession = [this] { return SelectedPdfDocument(); },
                 .ownsDocument = [this](std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t documentId)
@@ -253,6 +258,7 @@ namespace winrt::urPDF::implementation
                 .runtime = m_runtime,
                 .workCancelled = m_workCancelled,
                 .overlayController = m_pageOverlayController.get(),
+                .notifyNavigation = [this] { m_pageRenderController->NotifyNavigation(); },
                 .isClosed = [this] { return m_isClosed; },
                 .selectedSession = [this] { return SelectedPdfDocument(); },
                 .ownsDocument = [this](std::shared_ptr<PdfDocumentSession> const& session, std::uint64_t documentId)
@@ -331,7 +337,8 @@ namespace winrt::urPDF::implementation
                 .scrollToPage = [this](int32_t page)
                 {
                     if (m_documentViewportController) { m_documentViewportController->ScrollToPage(page); }
-                }
+                },
+                .notifyNavigation = [this] { m_pageRenderController->NotifyNavigation(); }
             });
 
         m_documentViewportController = std::make_unique<DocumentViewportController>(
@@ -439,6 +446,27 @@ namespace winrt::urPDF::implementation
             });
         m_documentOpenController->SetTabController(m_tabController.get());
         m_documentOpenController->QueueInitialDocument(options);
+
+        // ScrollViewer can consume the input and emit only a final ViewChanged.
+        // Observe handled events too, so DPI restoration never undoes navigation.
+        const auto navigate = [weakThis = get_weak()](auto const&, auto const&)
+        {
+            if (auto self = weakThis.get()) { self->m_pageRenderController->NotifyNavigation(); }
+        };
+        const xaml::Input::PointerEventHandler pointerNavigation{ navigate };
+        PdfScrollViewer().AddHandler(xaml::UIElement::PointerWheelChangedEvent(), winrt::box_value(pointerNavigation), true);
+        PdfScrollViewer().AddHandler(xaml::UIElement::PointerPressedEvent(), winrt::box_value(pointerNavigation), true);
+        PdfScrollViewer().PreviewKeyDown([navigate](auto const& sender, auto const& args)
+        {
+            using Key = winrt::Windows::System::VirtualKey;
+            switch (args.Key())
+            {
+            case Key::Home: case Key::End: case Key::PageUp: case Key::PageDown:
+            case Key::Up: case Key::Down: case Key::Left: case Key::Right: case Key::Space:
+                navigate(sender, args);
+                break;
+            }
+        });
 
         PdfScrollViewer().Loaded([weakThis = get_weak()](auto const&, auto const&)
         {
@@ -1425,6 +1453,7 @@ namespace winrt::urPDF::implementation
         if (m_pageOverlayController)
         {
             m_pageOverlayController->ConfigurePageElement(args.Element(), static_cast<std::size_t>(args.Index()));
+            if (m_pageRenderController) { m_pageRenderController->RequestTileRefresh(); }
         }
     }
 

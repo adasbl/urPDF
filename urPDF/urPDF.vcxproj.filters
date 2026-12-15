@@ -131,6 +131,12 @@
     <ClCompile Include="Core\PageCoordinateMapping.cpp">
       <Filter>Core</Filter>
     </ClCompile>
+    <ClCompile Include="Core\PageTileGeometry.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
+    <ClCompile Include="Core\PageRenderView.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
     <ClCompile Include="Core\PageImages.cpp">
       <Filter>Core</Filter>
     </ClCompile>
@@ -212,10 +218,16 @@
     <ClCompile Include="Rendering\PageOverlayRenderer.cpp">
       <Filter>Rendering</Filter>
     </ClCompile>
+    <ClCompile Include="Rendering\PageTileLayer.cpp">
+      <Filter>Rendering</Filter>
+    </ClCompile>
     <ClCompile Include="Rendering\PageRenderController.cpp">
       <Filter>Rendering</Filter>
     </ClCompile>
     <ClCompile Include="Rendering\PdfDocumentSession.cpp">
+      <Filter>Rendering</Filter>
+    </ClCompile>
+    <ClCompile Include="Rendering\PdfPixmap.cpp">
       <Filter>Rendering</Filter>
     </ClCompile>
     <ClCompile Include="Rendering\PdfPageRasterizer.cpp">
@@ -286,10 +298,34 @@
     <ClInclude Include="Core\PageBitmapCacheKey.h">
       <Filter>Core</Filter>
     </ClInclude>
+    <ClInclude Include="Core\PageTileOptions.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\BitmapLru.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\TileBufferSlot.h">
+      <Filter>Core</Filter>
+    </ClInclude>
     <ClInclude Include="Core\PageCoordinateGeometry.h">
       <Filter>Core</Filter>
     </ClInclude>
     <ClInclude Include="Core\PageCoordinateMapping.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\PageTileGeometry.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\PageRenderView.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\RenderDiagnostics.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\RenderCoverage.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\PageRenderQueue.h">
       <Filter>Core</Filter>
     </ClInclude>
     <ClInclude Include="Core\PageImages.h">
@@ -311,6 +347,9 @@
       <Filter>Core</Filter>
     </ClInclude>
     <ClInclude Include="Core\PageText.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\PageRenderPlan.h">
       <Filter>Core</Filter>
     </ClInclude>
     <ClInclude Include="Core\PdfRenderScale.h">
@@ -391,13 +430,25 @@
     <ClInclude Include="Rendering\PageOverlayRenderer.h">
       <Filter>Rendering</Filter>
     </ClInclude>
+    <ClInclude Include="Rendering\PageTileLayer.h">
+      <Filter>Rendering</Filter>
+    </ClInclude>
     <ClInclude Include="Rendering\PageRenderController.h">
       <Filter>Rendering</Filter>
     </ClInclude>
     <ClInclude Include="Rendering\PageRenderTypes.h">
       <Filter>Rendering</Filter>
     </ClInclude>
+    <ClInclude Include="Rendering\RenderBenchmark.h">
+      <Filter>Rendering</Filter>
+    </ClInclude>
     <ClInclude Include="Rendering\PdfDocumentSession.h">
+      <Filter>Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="Rendering\PageRasterBounds.h">
+      <Filter>Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="Rendering\PdfPixmap.h">
       <Filter>Rendering</Filter>
     </ClInclude>
     <ClInclude Include="Rendering\PdfPageRasterizer.h">

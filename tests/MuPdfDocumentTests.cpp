@@ -1,17 +1,20 @@
 #include "CppUnitTest.h"
+#include "TemporaryPdf.h"
 #include "Core/BackgroundWork.h"
 #include "Pdf/MuPdfDocument.h"
 #include "Pdf/MuPdfRuntime.h"
 
 #include <atomic>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
-#include <fstream>
 #include <future>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -45,29 +48,14 @@ namespace urPDFTests
             fz_document* document{ nullptr };
         };
 
-        std::string Utf8Path(std::filesystem::path const& path)
-        {
-            auto text = path.u8string();
-            return { reinterpret_cast<char const*>(text.data()), text.size() };
-        }
-
-        std::filesystem::path WriteTestPdf()
-        {
-            static constexpr char pdf[] =
-                "%PDF-1.4\n"
-                "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
-                "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
-                "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> >>\nendobj\n"
-                "xref\n0 4\n0000000000 65535 f \n0000000009 00000 n \n"
-                "0000000058 00000 n \n0000000115 00000 n \n"
-                "trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n203\n%%EOF\n";
-            auto directory = std::filesystem::temp_directory_path() / L"urPDF runtime tests \u0105\u0119\u0142\u00f3\u017c";
-            std::filesystem::create_directories(directory);
-            auto path = directory / L"Dokument \u017ad\u017ab\u0142o.pdf";
-            std::ofstream file(path, std::ios::binary | std::ios::trunc);
-            file.write(pdf, sizeof(pdf) - 1);
-            return path;
-        }
+        constexpr std::string_view TestPdf =
+            "%PDF-1.4\n"
+            "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+            "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> >>\nendobj\n"
+            "xref\n0 4\n0000000000 65535 f \n0000000009 00000 n \n"
+            "0000000058 00000 n \n0000000115 00000 n \n"
+            "trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n203\n%%EOF\n";
 
         // Runs the same steps as a tab's loading task: open, count pages and read their bounds
         // in one document operation.
@@ -120,10 +108,24 @@ namespace urPDFTests
     TEST_CLASS(MuPdfDocumentTests)
     {
     public:
+        TEST_METHOD(TemporaryDocumentsHaveIndependentLifetimes)
+        {
+            const TemporaryPdf first(TestPdf);
+            std::filesystem::path secondPath;
+            {
+                const TemporaryPdf second(TestPdf);
+                secondPath = second.Path();
+                Assert::IsTrue(first.Path() != secondPath && std::filesystem::exists(secondPath));
+            }
+            Assert::IsTrue(std::filesystem::exists(first.Path()));
+            Assert::IsFalse(std::filesystem::exists(secondPath.parent_path()));
+        }
+
         TEST_METHOD(BackgroundLoadOpensDocumentWithUnicodePath)
         {
             auto runtime = std::make_shared<urpdf::MuPdfRuntime>();
-            auto tab = std::make_shared<TestTab>(runtime, Utf8Path(WriteTestPdf()));
+            const TemporaryPdf fixture(TestPdf);
+            auto tab = std::make_shared<TestTab>(runtime, fixture.Utf8Path());
             Assert::IsNull(tab->document);
 
             auto outcome = StartLoad(runtime, tab).get();
@@ -141,9 +143,8 @@ namespace urPDFTests
             auto runtime = std::make_shared<urpdf::MuPdfRuntime>();
             auto reference = runtime->CloneContext();
             const int initialCount = reference->master->context_count;
-            auto missing = WriteTestPdf().parent_path() / L"missing.pdf";
-            std::filesystem::remove(missing);
-            auto tab = std::make_shared<TestTab>(runtime, Utf8Path(missing));
+            const TemporaryPdf missing;
+            auto tab = std::make_shared<TestTab>(runtime, missing.Utf8Path());
 
             auto outcome = StartLoad(runtime, std::move(tab)).get();
             Assert::IsFalse(outcome.layout.has_value());
@@ -159,7 +160,8 @@ namespace urPDFTests
             auto runtime = std::make_shared<urpdf::MuPdfRuntime>();
             std::weak_ptr<urpdf::MuPdfRuntime> runtimeLifetime = runtime;
             auto windowOwner = runtime;
-            auto tab = std::make_shared<TestTab>(windowOwner, Utf8Path(WriteTestPdf()));
+            const TemporaryPdf fixture(TestPdf);
+            auto tab = std::make_shared<TestTab>(windowOwner, fixture.Utf8Path());
             std::weak_ptr<TestTab> tabLifetime = tab;
             std::promise<void> finish;
             std::shared_future<void> gate = finish.get_future().share();

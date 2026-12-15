@@ -1,13 +1,14 @@
 #include "CppUnitTest.h"
 #include "Printing/PrintRasterizer.h"
+#include "TemporaryPdf.h"
+#include "TileBoundaryPdf.h"
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
+#include <cstdlib>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
-#include <iomanip>
-#include <sstream>
+#include <string>
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -20,52 +21,18 @@ namespace urPDFTests
             return "<< /Length " + std::to_string(content.size()) + " >>\nstream\n" + content + "endstream";
         }
 
-        struct PrintFixture
+        std::string TwoPagePdf()
         {
-            std::filesystem::path path = std::filesystem::temp_directory_path() / "urPDF-print-rasterizer-tests.pdf";
-
-            PrintFixture()
-            {
-                const std::array<std::string, 6> objects{
-                    "<< /Type /Catalog /Pages 2 0 R >>",
-                    "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
-                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Resources << >> /Contents 5 0 R >>",
-                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 160 400] /Rotate 90 /Resources << >> /Contents 6 0 R >>",
-                    PdfStream("1 0 0 rg 10 10 90 280 re f\n0 0 1 rg 100 0 80 300 re f\n"),
-                    PdfStream("0 1 0 rg 0 0 160 400 re f\n")
-                };
-                std::ostringstream pdf;
-                pdf << "%PDF-1.4\n";
-                std::array<std::streamoff, objects.size()> offsets{};
-                for (std::size_t i = 0; i < objects.size(); ++i)
-                {
-                    offsets[i] = pdf.tellp();
-                    pdf << i + 1 << " 0 obj\n" << objects[i] << "\nendobj\n";
-                }
-                const auto xref = pdf.tellp();
-                pdf << "xref\n0 " << offsets.size() + 1 << "\n0000000000 65535 f \n";
-                for (const auto offset : offsets)
-                {
-                    pdf << std::setw(10) << std::setfill('0') << offset << " 00000 n \n";
-                }
-                pdf << "trailer\n<< /Size " << offsets.size() + 1 << " /Root 1 0 R >>\nstartxref\n" << xref << "\n%%EOF\n";
-                std::ofstream file(path, std::ios::binary | std::ios::trunc);
-                file.exceptions(std::ios::failbit | std::ios::badbit);
-                file << pdf.str();
-            }
-
-            ~PrintFixture()
-            {
-                std::error_code error;
-                std::filesystem::remove(path, error);
-            }
-
-            std::string Utf8Path() const
-            {
-                const auto text = path.u8string();
-                return { reinterpret_cast<char const*>(text.data()), text.size() };
-            }
-        };
+            const std::array<std::string, 6> objects{
+                "<< /Type /Catalog /Pages 2 0 R >>",
+                "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Resources << >> /Contents 5 0 R >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 160 400] /Rotate 90 /Resources << >> /Contents 6 0 R >>",
+                PdfStream("1 0 0 rg 10 10 90 280 re f\n0 0 1 rg 100 0 80 300 re f\n"),
+                PdfStream("0 1 0 rg 0 0 160 400 re f\n")
+            };
+            return BuildRasterTestPdf(objects);
+        }
 
         void CheckPixel(fz_pixmap const& pixmap, int x, int y, std::array<unsigned char, 4> expected)
         {
@@ -80,9 +47,51 @@ namespace urPDFTests
     TEST_CLASS(PrintRasterizerTests)
     {
     public:
+        TEST_METHOD(TileBoundaryFixtureMatchesFullRasterAcrossHorizontalSeam)
+        {
+            const auto bytes = TileBoundaryPdf();
+            Assert::IsTrue(bytes == TileBoundaryPdf());
+            const TemporaryPdf fixture(bytes);
+            urpdf::MuPdfRuntime runtime;
+            urpdf::PrintRasterDocument document(runtime, fixture.Utf8Path());
+            const auto page = document.LoadPage(1);
+            const urpdf::PrintDeviceMetrics printer{ 72, 72, 896, 768, 0, 0, 896, 768 };
+            const auto layout = urpdf::CalculatePrintPageLayout(page.Bounds(), printer, urpdf::PrintScale::actual);
+            Assert::AreEqual(896, layout.rasterWidth);
+            Assert::AreEqual(768, layout.rasterHeight);
+            const auto full = page.RenderBand(layout, { 0, 768 });
+            CheckPixel(*full, 480, 480, { 0, 0, 255, 255 });
+            CheckPixel(*full, 544, 480, { 0, 255, 0, 255 });
+            CheckPixel(*full, 480, 544, { 255, 0, 0, 255 });
+            CheckPixel(*full, 544, 544, { 0, 255, 255, 255 });
+            for (const auto band : { urpdf::PrintBand{ 0, 512 }, urpdf::PrintBand{ 512, 256 } })
+            {
+                const auto part = page.RenderBand(layout, band);
+                Assert::IsTrue(part->stride == full->stride);
+                // Clipping diagonal strokes changes edge antialiasing slightly.
+                // MuPDF 1.26.10 differed by up to 23 in the blue channel.
+                int changed = 0;
+                for (int y = 0; y < part->h; ++y)
+                {
+                    const auto row = part->samples + y * part->stride;
+                    const auto expected = full->samples + (y + part->y) * full->stride;
+                    for (int x = 0; x < part->w * 4; x += 4)
+                    {
+                        if (std::memcmp(row + x, expected + x, 4) == 0) { continue; }
+                        ++changed;
+                        for (int channel = x; channel < x + 4; ++channel)
+                        {
+                            Assert::IsTrue(std::abs(row[channel] - expected[channel]) <= 24);
+                        }
+                    }
+                }
+                Assert::IsTrue(changed * 100 < part->w * part->h);
+            }
+        }
+
         TEST_METHOD(RendersDifferentPagesAndJoinsBandsWithoutSeams)
         {
-            const PrintFixture fixture;
+            const TemporaryPdf fixture{ TwoPagePdf() };
             urpdf::MuPdfRuntime runtime;
             urpdf::PrintRasterDocument document(runtime, fixture.Utf8Path());
             Assert::AreEqual(2, document.PageCount());

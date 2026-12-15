@@ -1202,7 +1202,11 @@ namespace winrt::urPDF::implementation
 
         const foundation::IReference<double> scrollX = targetX && *targetX != offsetX ? foundation::IReference<double>{ *targetX } : nullptr;
         const foundation::IReference<double> scrollY = targetY && *targetY != offsetY ? foundation::IReference<double>{ *targetY } : nullptr;
-        if ((scrollX || scrollY) && viewer.ChangeView(scrollX, scrollY, nullptr, true)) { return; }
+        if (scrollX || scrollY)
+        {
+            if (m_host.notifyNavigation) { m_host.notifyNavigation(); }
+            if (viewer.ChangeView(scrollX, scrollY, nullptr, true)) { return; }
+        }
 
         // ViewChanged tracks the caret while scrolling. At a limit a newly rendered
         // page can still move the caret after the last offset change.

@@ -2,6 +2,8 @@
 
 // Project
 #include "Core/PageCoordinateGeometry.h"
+#include "Core/BitmapLru.h"
+#include "Core/RenderDiagnostics.h"
 
 // External libraries
 extern "C" {
@@ -27,41 +29,22 @@ namespace winrt::urPDF::implementation
         error
     };
 
-    enum class PageRenderOutcome
-    {
-        applied,
-        discarded,
-        error
-    };
+    using urpdf::PageRenderMetrics;
+    using urpdf::PageRenderOutcome;
+    using urpdf::DocumentRenderMetrics;
 
-    struct PageRenderMetrics
+    struct RenderMemoryMetrics
     {
-        double elapsedMs{ 0.0 };
-        std::uint64_t generation{ 0 };
-        double zoom{ 1.0 };
-        double renderScale{ 0.0 };
-        int renderScaleBucket{ 0 };
-        int rotation{ 0 };
-        bool bitmapCreated{ false };
-        int32_t pixelWidth{ 0 };
-        int32_t pixelHeight{ 0 };
-        std::uint64_t pixelCount{ 0 };
-        std::uint64_t estimatedBufferBytes{ 0 };
-        std::uint64_t documentId{ 0 };
-        int32_t pageNumber{ 0 };
-        PageRenderOutcome status{ PageRenderOutcome::discarded };
-    };
-
-    struct DocumentRenderMetrics
-    {
-        std::optional<std::chrono::steady_clock::time_point> openStartedAt;
-        std::optional<double> firstPageAttachedMs;
-        std::optional<int32_t> firstVisiblePageIndex;
-        std::optional<PageRenderMetrics> lastRenderAttempt;
-        double totalRenderMs{ 0.0 };
-        std::uint64_t appliedRenderCount{ 0 };
-        std::uint64_t discardedRenderCount{ 0 };
-        std::uint64_t failedRenderCount{ 0 };
+        urpdf::BitmapCacheMetrics cache;
+        // Estimated BGRA bytes for one buffer per pending request. MuPDF and
+        // the UI may temporarily own two copies during conversion.
+        std::size_t pendingPageBytes{};
+        std::size_t pendingTileBytes{};
+        std::size_t uncachedSlotBytes{}, uncachedTileBytes{};
+        std::size_t displayListCount{};
+        std::size_t activeTileImages{}, pooledTileImages{};
+        std::uint64_t workingSetBytes{};
+        std::uint64_t privateBytes{};
     };
 
     // A bitmap and the exact raster geometry that produced it travel together.
@@ -69,6 +52,12 @@ namespace winrt::urPDF::implementation
     {
         winrt::Microsoft::UI::Xaml::Media::Imaging::WriteableBitmap source{ nullptr };
         urpdf::PageRasterGeometry geometry;
+    };
+
+    struct TileBitmap
+    {
+        winrt::Microsoft::UI::Xaml::Media::Imaging::WriteableBitmap source{ nullptr };
+        urpdf::PixmapBounds bounds;
     };
 
     struct SoftwarePageBitmap
@@ -83,18 +72,11 @@ namespace winrt::urPDF::implementation
         PageRenderState state{ PageRenderState::unloaded };
         std::optional<PageBitmap> bitmap;
         std::uint64_t generation{ 0 };
-        int renderScaleBucket{ 0 };
+        urpdf::PageBitmapCacheKey bitmapKey{};
 
-        std::optional<PageRenderMetrics> lastRenderMetrics;
-
-        bool requestInFlight{ false };
-        std::uint64_t requestGeneration{ 0 };
-        int requestRenderScaleBucket{ 0 };
-        int requestRotation{ 0 };
-
-        bool IsRequestInFlight(std::uint64_t generationValue, int scaleBucket, int rotation) const noexcept
+        bool Ready(urpdf::PageBitmapCacheKey const& key, std::uint64_t current) const noexcept
         {
-            return requestInFlight && requestGeneration == generationValue && requestRenderScaleBucket == scaleBucket && requestRotation == rotation;
+            return bitmap && state == PageRenderState::ready && generation == current && bitmapKey == key;
         }
     };
 

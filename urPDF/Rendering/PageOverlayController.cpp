@@ -70,6 +70,7 @@ namespace winrt::urPDF::implementation
             }
             m_pageOverlays.clear();
         }
+        m_tiles.Shutdown();
         m_host.runtime.reset();
         m_host.workCancelled.reset();
     }
@@ -86,6 +87,26 @@ namespace winrt::urPDF::implementation
         return m_pageOverlays;
     }
 
+    controls::Canvas PageOverlayController::TileCanvasFor(urpdf::PageRenderTarget& page,
+        PageBitmap const& base, std::uint64_t generation) const
+    {
+        const auto element = m_host.pagesRepeater.TryGetElement(page.base.pageIndex);
+        const auto entry = TryGetOverlay(element);
+        if (!entry || !entry->state.Mapping()) { return nullptr; }
+        const auto binding = entry->state.CurrentBinding();
+        if (!binding || binding->documentId != page.base.documentId || binding->generation != generation
+            || binding->pageIndex != page.base.pageIndex) { return nullptr; }
+        const auto parts = TryGetPageElementParts(element);
+        if (!parts || parts->image.Source() != base.source) { return nullptr; }
+
+        // Match the exact arranged size used by the overlay mapping, including
+        // layout rounding. The grid removes the page border before mapping.
+        const auto size = entry->state.DisplaySize();
+        page.rect.width = size.width + page.border.left + page.border.right;
+        page.rect.height = size.height + page.border.top + page.border.bottom;
+        return parts->tiles;
+    }
+
     void PageOverlayController::ReleasePageOverlay(xaml::UIElement const& element)
     {
         auto found = m_pageOverlays.find(element);
@@ -98,7 +119,11 @@ namespace winrt::urPDF::implementation
             entry.session.reset();
             m_pageOverlays.erase(found);
         }
-        if (auto parts = TryGetPageElementParts(element)) { ClearPageElement(*parts); }
+        if (auto parts = TryGetPageElementParts(element))
+        {
+            m_tiles.Release(parts->tiles);
+            ClearPageElement(*parts);
+        }
     }
 
     void PageOverlayController::ClearPageOverlays(std::uint64_t documentId)
@@ -138,6 +163,7 @@ namespace winrt::urPDF::implementation
         if (!parts) { ReleasePageOverlay(element); return; }
         if (!entry.bitmap || parts->image.Source() != entry.bitmap->source)
         {
+            m_tiles.Release(parts->tiles);
             entry.bitmap.reset();
             entry.state.ClearRaster(binding);
             ClearPageOverlay(*parts, &entry);
@@ -233,6 +259,7 @@ namespace winrt::urPDF::implementation
         if (previousBinding != binding)
         {
             entry->sizeChangedRevoker.revoke();
+            m_tiles.Release(parts->tiles);
             ClearPageElement(*parts, entry.get());
             entry->bitmap.reset();
             entry->session = session;
@@ -248,6 +275,7 @@ namespace winrt::urPDF::implementation
                     const auto found = m_pageOverlays.find(element);
                     if (found == m_pageOverlays.end() || found->second != entry) { return; }
                     RefreshPageOverlay(element, binding);
+                    if (m_host.onPageResized) { m_host.onPageResized(); }
                 });
         }
 
@@ -257,11 +285,16 @@ namespace winrt::urPDF::implementation
         {
             entry->bitmap.reset();
             entry->state.ClearRaster(*binding);
+            m_tiles.Release(parts->tiles);
             ClearPageElement(*parts, entry.get());
             return;
         }
         const bool bitmapChanged = !entry->bitmap || entry->bitmap->source != page.bitmap->source;
-        if (bitmapChanged) { ClearPageOverlay(*parts, entry.get()); }
+        if (bitmapChanged)
+        {
+            m_tiles.Release(parts->tiles);
+            ClearPageOverlay(*parts, entry.get());
+        }
         if (parts->image.Source() != page.bitmap->source)
         {
             controls::Image freshImage;

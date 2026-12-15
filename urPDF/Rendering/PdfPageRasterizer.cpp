@@ -4,15 +4,16 @@
 #include "Rendering/PdfPageRasterizer.h"
 
 // Project
-#include "Core/PdfRenderScale.h"
+#include "Rendering/MuPdfWorkQueue.h"
+#include "Rendering/PageBitmapCache.h"
+#include "Rendering/PdfDocumentSession.h"
 
 // Standard C++
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <limits>
 #include <memory>
+#include <utility>
 
 // Windows SDK / WinRT
 #include <MemoryBuffer.h>
@@ -24,114 +25,23 @@ namespace graphics   = winrt::Windows::Graphics::Imaging;
 
 namespace winrt::urPDF::implementation
 {
-    int NormalizeRotation(int rotation) noexcept
+    static graphics::SoftwareBitmap CopyAndDropPixmap(fz_context* ctx, fz_pixmap* pix)
     {
-        rotation %= 360;
-        return rotation < 0 ? rotation + 360 : rotation;
-    }
-
-    bool ValidPageBounds(fz_rect bounds) noexcept
-    {
-        return std::isfinite(bounds.x0) && std::isfinite(bounds.y0) && std::isfinite(bounds.x1) && std::isfinite(bounds.y1)
-            && bounds.x1 > bounds.x0 && bounds.y1 > bounds.y0 && !fz_is_infinite_rect(bounds);
-    }
-
-    bool TryPageRasterBounds(fz_rect pageBounds, int rotation, int bucket, fz_matrix& transform, fz_irect& bbox, bool allowEmpty)
-    {
-        if (!ValidPageBounds(pageBounds)) { return false; }
-        const double scale = urpdf::RenderScaleForBucket(bucket);
-        if (scale <= 0.0 || scale > (std::numeric_limits<float>::max)()) { return false; }
-        const float rasterScale = static_cast<float>(scale);
-        if (rasterScale == 0.0f) { return allowEmpty; }
-        transform = fz_concat(fz_scale(rasterScale, rasterScale), fz_rotate(NormalizeRotation(rotation)));
-        const fz_rect rect = fz_transform_rect(pageBounds, transform);
-        for (float coordinate : { rect.x0, rect.y0, rect.x1, rect.y1 })
-        {
-            if (!std::isfinite(coordinate) || coordinate <= static_cast<float>(FZ_MIN_INF_RECT) || coordinate >= static_cast<float>(FZ_MAX_INF_RECT)) { return false; }
-        }
-        bbox = fz_round_rect(rect);
-        if (bbox.x1 == bbox.x0) { ++bbox.x1; }
-        if (bbox.y1 == bbox.y0) { ++bbox.y1; }
-        const std::int64_t width = static_cast<std::int64_t>(bbox.x1) - bbox.x0;
-        const std::int64_t height = static_cast<std::int64_t>(bbox.y1) - bbox.y0;
-        std::size_t bufferBytes = 0;
-        return urpdf::TryBitmapBufferSize(width, height, bufferBytes);
-    }
-
-    int LimitedPageRenderScaleBucket(fz_rect pageBounds, int rotation, double requestedScale)
-    {
-        if (!ValidPageBounds(pageBounds)) { return 0; }
-        const int bucket = urpdf::SelectLimitedRenderScaleBucket(urpdf::RenderScaleBucket(requestedScale), [&](int candidate)
-            {
-                fz_matrix transform;
-                fz_irect bbox;
-                return TryPageRasterBounds(pageBounds, rotation, candidate, transform, bbox, true);
-            });
-        fz_matrix transform;
-        fz_irect bbox;
-        return TryPageRasterBounds(pageBounds, rotation, bucket, transform, bbox) ? bucket : 0;
-    }
-
-    fz_pixmap* RenderPagePixmap(fz_context* ctx, fz_document* doc, int pageIndex, fz_rect pageBounds, int bucket, int rotation,
-        urpdf::PageRasterGeometry& geometry)
-    {
-        fz_matrix transform;
-        fz_irect bbox;
-        if (!TryPageRasterBounds(pageBounds, rotation, bucket, transform, bbox)) { return nullptr; }
-        fz_page* page = nullptr;
-        fz_device* dev = nullptr;
-        fz_pixmap* pix = nullptr;
-
-        fz_var(page);
-        fz_var(dev);
-        fz_var(pix);
-
-        fz_try(ctx)
-        {
-            page = fz_load_page(ctx, doc, pageIndex);
-            pix = fz_new_pixmap_with_bbox(ctx, fz_device_bgr(ctx), bbox, nullptr, 1);
-            fz_clear_pixmap_with_value(ctx, pix, 255);
-            dev = fz_new_draw_device(ctx, fz_identity, pix);
-            fz_run_page(ctx, page, dev, transform, nullptr);
-            fz_close_device(ctx, dev);
-        }
-        fz_always(ctx)
-        {
-            fz_drop_device(ctx, dev);
-            fz_drop_page(ctx, page);
-        }
-        fz_catch(ctx)
-        {
-            fz_drop_pixmap(ctx, pix);
-            fz_report_error(ctx);
-            pix = nullptr;
-        }
-
-        if (pix)
-        {
-            geometry = { { pageBounds.x0, pageBounds.y0, pageBounds.x1, pageBounds.y1 },
-                { transform.a, transform.b, transform.c, transform.d, transform.e, transform.f },
-                { bbox.x0, bbox.y0, bbox.x1, bbox.y1 },
-                { fz_pixmap_width(ctx, pix), fz_pixmap_height(ctx, pix) } };
-        }
-        return pix;
-    }
-
-    std::optional<SoftwarePageBitmap> RenderPageToSoftwareBitmap(
-        fz_context* ctx, fz_document* doc, int pageIndex, fz_rect pageBounds, int renderScaleBucket, int rotation)
-    {
-        const double renderScale = urpdf::RenderScaleForBucket(renderScaleBucket);
-        if (renderScale <= 0.0) { return std::nullopt; }
-
         graphics::SoftwareBitmap bitmap{ nullptr };
-        urpdf::PageRasterGeometry geometry;
-        fz_pixmap* pix = RenderPagePixmap(ctx, doc, pageIndex, pageBounds, renderScaleBucket, rotation, geometry);
         if (pix)
         {
             const int width = fz_pixmap_width(ctx, pix);
             const int height = fz_pixmap_height(ctx, pix);
-            const std::size_t sourceStride = static_cast<std::size_t>(fz_pixmap_stride(ctx, pix));
+            const auto sourceStride = fz_pixmap_stride(ctx, pix);
             const unsigned char* samples = fz_pixmap_samples(ctx, pix);
+
+            std::size_t bytes{};
+            if (!samples || fz_pixmap_components(ctx, pix) != 4
+                || !urpdf::TryBitmapBufferSize(width, height, bytes) || sourceStride < width * 4)
+            {
+                fz_drop_pixmap(ctx, pix);
+                return nullptr;
+            }
 
             try
             {
@@ -142,10 +52,17 @@ namespace winrt::urPDF::implementation
                 uint8_t* data = reference.data();
 
                 const std::size_t rowBytes = static_cast<std::size_t>(width) * 4;
+                if (!data || plane.StartIndex < 0 || plane.Stride < width * 4
+                    || std::uint64_t(plane.StartIndex) + std::uint64_t(height - 1) * plane.Stride + rowBytes > reference.Capacity())
+                {
+                    throw winrt::hresult_invalid_argument();
+                }
                 for (int y = 0; y < height; ++y)
                 {
                     std::memcpy(data + plane.StartIndex + static_cast<std::size_t>(y) * plane.Stride, samples + static_cast<std::size_t>(y) * sourceStride, rowBytes);
                 }
+                reference.Close();
+                buffer.Close();
             }
             catch (...)
             {
@@ -155,6 +72,70 @@ namespace winrt::urPDF::implementation
             fz_drop_pixmap(ctx, pix);
         }
 
+        return bitmap;
+    }
+
+    bool QueuePageTileRender(std::shared_ptr<PdfDocumentSession> const& session,
+        urpdf::PageRenderQueue::Ticket const& job, std::shared_ptr<std::atomic<bool>> const& workCancelled,
+        PageBitmapCache& cache, urpdf::PixmapBounds bounds, bool measure,
+        std::function<void(std::optional<SoftwareTileBitmap>, std::exception_ptr)> complete)
+    {
+        if (!session || !session->m_runtime || !job || !workCancelled || !complete) { return false; }
+        const auto cancelled = [session, job, workCancelled]
+        {
+            return workCancelled->load() || job->cancelled->load()
+                || job->generation != session->m_renderGeneration.load();
+        };
+        const auto& key = job->key;
+        if (cancelled() || key.documentId != session->m_documentId || key.pageIndex < 0
+            || key.pageIndex >= session->m_pagecount) { return false; }
+        auto ticket = cache.TryReserveTile(key, bounds);
+        if (!ticket) { return false; }
+        auto registration = session->m_runtime->Work().TryRegister();
+        if (!registration) { return false; }
+        auto page = session->m_tilePages.Acquire(session->m_runtime, key.pageIndex);
+        QueueMuPdfWork(std::move(registration),
+            [session, cancelled, page = std::move(page), ticket = std::move(ticket), bounds,
+                measure, queued = measure ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{}]
+            {
+                using Clock = std::chrono::steady_clock;
+                using Millis = std::chrono::duration<double, std::milli>;
+                SoftwareTileBitmap result;
+                page->WithDisplayList(session->m_documentMutex, session->m_doc, cancelled,
+                    [&](fz_context* context, bool recorded, Clock::time_point start)
+                    {
+                        if (measure) { result.queueMs = Millis(start - queued).count(); }
+                        result.recordedList = recorded;
+                        auto* pix = page->Render(context, ticket->key.renderScaleBucket, ticket->key.rotation, bounds);
+                        const auto rendered = measure ? Clock::now() : start;
+                        if (measure) { result.renderMs = Millis(rendered - start).count(); }
+                        if (!pix) { return; }
+                        const auto box = fz_pixmap_bbox(context, pix);
+                        result.bounds = { box.x0, box.y0, box.x1, box.y1 };
+                        if (cancelled()) { fz_drop_pixmap(context, pix); return; }
+                        result.source = CopyAndDropPixmap(context, pix);
+                        if (measure) { result.copyMs = Millis(Clock::now() - rendered).count(); }
+                        if (result.source) { result.reservation = ticket; }
+                    }, measure);
+                // Keep the cost and bounds even when this work became obsolete.
+                if (cancelled())
+                {
+                    result.source = nullptr;
+                    result.reservation.reset();
+                }
+                return result;
+            }, std::move(complete));
+        return true;
+    }
+
+    std::optional<SoftwarePageBitmap> RenderPageToSoftwareBitmap(
+        fz_context* ctx, fz_document* doc, int pageIndex, fz_rect pageBounds, int renderScaleBucket, int rotation, double* copyMs)
+    {
+        urpdf::PageRasterGeometry geometry;
+        auto pix = RenderPagePixmap(ctx, doc, pageIndex, pageBounds, renderScaleBucket, rotation, geometry);
+        const auto start = copyMs ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+        auto bitmap = CopyAndDropPixmap(ctx, pix);
+        if (copyMs) { *copyMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(); }
         if (!bitmap) { return std::nullopt; }
         return SoftwarePageBitmap{ bitmap, geometry };
     }

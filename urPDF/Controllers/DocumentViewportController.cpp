@@ -1,4 +1,7 @@
 #include "pch.h"
+#ifdef URPDF_RENDER_BENCHMARK
+#include "Rendering/RenderBenchmark.h"
+#endif
 
 // Corresponding
 #include "Controllers/DocumentViewportController.h"
@@ -406,9 +409,11 @@ namespace winrt::urPDF::implementation
         FinishViewStateChange(session, operation);
     }
 
-    urpdf::ViewStateGuard::Operation DocumentViewportController::DeferViewStateSave(std::shared_ptr<PdfDocumentSession> const& session)
+    urpdf::ViewStateGuard::Operation DocumentViewportController::DeferViewStateSave(std::shared_ptr<PdfDocumentSession> const& session,
+        bool keepRenderView)
     {
         CancelPendingViewStateSave();
+        if (!keepRenderView && m_host.renderController) { m_host.renderController->DetachRenderView(); }
         m_pendingLayoutViewSaveSession = session;
         return m_viewStateGuard.Begin(session ? session->m_documentId : 0);
     }
@@ -537,12 +542,25 @@ namespace winrt::urPDF::implementation
                     m_pendingPageFit = PendingPageFit{ 1, target.bookView };
                 }
             }
+#ifdef URPDF_RENDER_BENCHMARK
+            const auto zoomMilli = RenderBenchmark::Option(L"URPDF_BENCH_ZOOM", 0, 1000000);
+            if (zoomMilli > 0 && session->m_baseLayoutScale > 0)
+            {
+                zoom = zoomMilli / (1000.0 * session->m_baseLayoutScale);
+                m_pendingPageFit.reset();
+            }
+#endif
             m_pendingLayoutViewZoom = static_cast<float>(std::clamp(zoom, minZoom, maxZoom));
             m_viewRestorePhase = ViewRestorePhase::Zoom;
             m_pendingViewSnapshot.reset();
-            scrollViewer.ChangeView(nullptr, nullptr, static_cast<float>(*m_pendingLayoutViewZoom), true);
-            QueuePendingViewStateSave();
-            return;
+            // The new layout is already measurable. If the zoom is unchanged
+            // this pass can be the first of the two stable geometry samples.
+            if (scrollViewer.ZoomFactor() != *m_pendingLayoutViewZoom)
+            {
+                scrollViewer.ChangeView(nullptr, nullptr, static_cast<float>(*m_pendingLayoutViewZoom), true);
+                QueuePendingViewStateSave();
+                return;
+            }
         }
 
         if (m_pendingLayoutViewZoom && std::abs(scrollViewer.ZoomFactor() - *m_pendingLayoutViewZoom) > 0.001)
@@ -597,7 +615,10 @@ namespace winrt::urPDF::implementation
             return;
         }
 
-        if (m_viewRestorePhase == ViewRestorePhase::Zoom)
+        // No second layout transition is necessary when both stable samples
+        // already have the requested offsets. Keep the full wait after any move.
+        if (m_viewRestorePhase == ViewRestorePhase::Zoom &&
+            (scrollViewer.HorizontalOffset() != restoredOffsets.x || scrollViewer.VerticalOffset() != restoredOffsets.y))
         {
             m_pendingLayoutViewOffsetX = restoredOffsets.x;
             m_pendingLayoutViewOffsetY = restoredOffsets.y;
@@ -622,7 +643,10 @@ namespace winrt::urPDF::implementation
         const bool isOpening = m_host.isOpeningDocument && m_host.isOpeningDocument();
         if (session)
         {
-            if (!isOpening && m_host.renderController) { m_host.renderController->UpdateRenderZoom(session, scrollViewer.ZoomFactor(), false); }
+            // The restore/fit operation has settled. Debouncing here would request
+            // an entire fitted sheet at the previous (possibly much larger) zoom.
+            session->m_renderZoom = scrollViewer.ZoomFactor();
+            if (!isOpening && m_host.renderController) { m_host.renderController->UpdateRenderZoom(session, session->m_renderZoom, false); }
             if (session->m_pagecount == 0)
             {
                 session->m_currentPageIndex = 0;
@@ -650,6 +674,7 @@ namespace winrt::urPDF::implementation
 
         const double pageTop = (pageRects[page - 1].Y + m_host.pagesRepeater.ActualOffset().y) * zoom;
         const double targetOffset = std::clamp(pageTop, 0.0, (std::max)(0.0, scrollViewer.ScrollableHeight()));
+        if (m_host.renderController) { m_host.renderController->NotifyNavigation(); }
         scrollViewer.ChangeView(nullptr, targetOffset, nullptr);
     }
 
@@ -893,7 +918,8 @@ namespace winrt::urPDF::implementation
         if (!fit) { return; }
 
         if (m_host.renderController) { m_host.renderController->CancelPendingZoomRender(); }
-        const auto operation = DeferViewStateSave(session);
+        // Fit keeps the same document and rotation. Leave the old tiles for the normal zoom swap.
+        const auto operation = DeferViewStateSave(session, true);
         m_pendingPageFit = PendingPageFit{ currentPage, session->m_viewState.bookView };
         m_pendingLayoutViewZoom = static_cast<float>(fit->zoom);
         m_viewRestorePhase = ViewRestorePhase::Zoom;

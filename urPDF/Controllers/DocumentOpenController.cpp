@@ -269,7 +269,8 @@ namespace winrt::urPDF::implementation
                 EndDocumentOpen();
                 return;
             }
-            const auto openStartedAt = std::chrono::steady_clock::now();
+            const auto openStartedAt = m_host.renderController && m_host.renderController->Diagnostics().Enabled()
+                ? std::optional{ std::chrono::steady_clock::now() } : std::nullopt;
             auto session = std::make_shared<PdfDocumentSession>(m_host.runtime, winrt::to_string(filePath));
             m_loadingSession = session;
             m_loadingTargetTab = std::move(request.targetTab);

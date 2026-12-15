@@ -99,6 +99,7 @@
   <PropertyGroup Label="BuildOutputs">
     <_UrPDFBuildVariant>store</_UrPDFBuildVariant>
     <_UrPDFBuildVariant Condition="'$(WindowsPackageType)' == 'None'">msi</_UrPDFBuildVariant>
+    <_UrPDFBuildVariant Condition="'$(WindowsPackageType)' == 'None' and '$(RenderBenchmark)' == 'true'">msi-benchmark</_UrPDFBuildVariant>
     <_UrPDFBuildRoot>$(MSBuildProjectDirectory)\..\out\$(_UrPDFBuildVariant)\$(Platform)\$(Configuration)\</_UrPDFBuildRoot>
     <OutDir>$(_UrPDFBuildRoot)bin\</OutDir>
     <IntDir>$(_UrPDFBuildRoot)obj\</IntDir>
@@ -116,6 +117,15 @@
     <Import Project="$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.props" Condition="'$(VcpkgPropsImported)' != 'true' and Exists('$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.props')" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
+  <Target Name="ValidateRenderBenchmark" BeforeTargets="PrepareForBuild" Condition="'$(RenderBenchmark)' == 'true'">
+    <Error Condition="'$(WindowsPackageType)' != 'None' or '$(AppxPackage)' != 'false' or '$(GenerateAppxPackageOnBuild)' == 'true'"
+           Text="RenderBenchmark requires an unpackaged build. Set WindowsPackageType=None, AppxPackage=false and GenerateAppxPackageOnBuild=false." />
+  </Target>
+  <ItemDefinitionGroup Condition="'$(_UrPDFBuildVariant)' == 'msi-benchmark'">
+    <ClCompile>
+      <PreprocessorDefinitions>URPDF_RENDER_BENCHMARK;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
   <ItemDefinitionGroup>
     <Midl>
       <!-- C++/WinRT props are imported before IntDir is assigned. -->
@@ -180,6 +190,10 @@
     <ClInclude Include="Startup\WindowCreationOptions.h" />
     <ClInclude Include="pch.h" />
     <ClInclude Include="Core\PageBitmapCacheKey.h" />
+    <ClInclude Include="Core\PageTileOptions.h" />
+    <ClInclude Include="Core\BitmapLru.h" />
+    <ClInclude Include="Core\TileBufferSlot.h" />
+    <ClInclude Include="Core\PageRenderPlan.h" />
     <ClInclude Include="Core\PdfRenderScale.h" />
     <ClInclude Include="Core\ZoomScale.h" />
     <ClInclude Include="Core\DocumentContextMenu.h" />
@@ -188,6 +202,11 @@
     <ClInclude Include="Core\PrintLayout.h" />
     <ClInclude Include="Core\PageCoordinateGeometry.h" />
     <ClInclude Include="Core\PageCoordinateMapping.h" />
+    <ClInclude Include="Core\PageTileGeometry.h" />
+    <ClInclude Include="Core\PageRenderView.h" />
+    <ClInclude Include="Core\RenderDiagnostics.h" />
+    <ClInclude Include="Core\RenderCoverage.h" />
+    <ClInclude Include="Core\PageRenderQueue.h" />
     <ClInclude Include="Core\PageOverlayState.h" />
     <ClInclude Include="Core\ExternalUriPolicy.h" />
     <ClInclude Include="Core\PageLinks.h" />
@@ -257,9 +276,13 @@
     <ClInclude Include="Rendering\PageBitmapCache.h" />
     <ClInclude Include="Rendering\PageOverlayController.h" />
     <ClInclude Include="Rendering\PageOverlayRenderer.h" />
+    <ClInclude Include="Rendering\PageTileLayer.h" />
     <ClInclude Include="Rendering\PageRenderController.h" />
     <ClInclude Include="Rendering\PageRenderTypes.h" />
+    <ClInclude Include="Rendering\RenderBenchmark.h" />
     <ClInclude Include="Rendering\PdfDocumentSession.h" />
+    <ClInclude Include="Rendering\PageRasterBounds.h" />
+    <ClInclude Include="Rendering\PdfPixmap.h" />
     <ClInclude Include="Rendering\PdfPageRasterizer.h" />
   </ItemGroup>
   <ItemGroup>
@@ -364,6 +387,12 @@
     <ClCompile Include="Core\PageCoordinateMapping.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="Core\PageTileGeometry.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="Core\PageRenderView.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader>Create</PrecompiledHeader>
     </ClCompile>
@@ -423,8 +452,12 @@
     <ClCompile Include="Rendering\PageBitmapCache.cpp" />
     <ClCompile Include="Rendering\PageOverlayController.cpp" />
     <ClCompile Include="Rendering\PageOverlayRenderer.cpp" />
+    <ClCompile Include="Rendering\PageTileLayer.cpp" />
     <ClCompile Include="Rendering\PageRenderController.cpp" />
     <ClCompile Include="Rendering\PdfDocumentSession.cpp" />
+    <ClCompile Include="Rendering\PdfPixmap.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="Rendering\PdfPageRasterizer.cpp" />
   </ItemGroup>
   <ItemGroup>

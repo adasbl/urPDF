@@ -1,78 +1,38 @@
 #pragma once
 
-// Project
-#include "Core/PageBitmapCacheKey.h"
+#include "Core/BitmapLru.h"
+#include "Core/TileBufferSlot.h"
 #include "Rendering/PageRenderTypes.h"
 
-// Standard C++
-#include <cstddef>
-#include <cstdint>
-#include <list>
-#include <optional>
-#include <unordered_map>
-#include <vector>
+#include <variant>
 
 namespace winrt::urPDF::implementation
 {
-    struct PageBitmapCacheViewContext
-    {
-        std::uint64_t documentId{ 0 };
-        int32_t firstPage{ 0 };
-        int32_t lastPage{ -1 };
-        int rotation{ 0 };
-        std::vector<int> renderScaleBuckets;
-    };
-
     using urpdf::PageBitmapCacheKey;
-    using urpdf::PageBitmapCacheKeyHash;
 
-    struct PageBitmapCacheMetrics
-    {
-        std::uint64_t hits{ 0 };
-        std::uint64_t misses{ 0 };
-
-        std::optional<double> HitRate() const noexcept
-        {
-            if (hits == 0 && misses == 0)
-            {
-                return std::nullopt;
-            }
-
-            return static_cast<double>(hits) / (static_cast<double>(hits) + static_cast<double>(misses));
-        }
-    };
-
+    // UI thread only. Page geometry must never be replaced by a tile's bounds.
     class PageBitmapCache
     {
-        struct CacheEntry
-        {
-            PageBitmap bitmap;
-            std::size_t memoryBytes{ 0 };
-            std::list<PageBitmapCacheKey>::iterator lruPosition;
-        };
-
-        void MarkAsRecentlyUsed(std::unordered_map<PageBitmapCacheKey, CacheEntry, PageBitmapCacheKeyHash>::iterator cacheEntry);
-        bool TryEvictOneEntry();
-        void EvictEntry(PageBitmapCacheKey const& key);
-
-        std::size_t m_budgetBytes{ 0 };
-        std::size_t m_usedBytes{ 0 };
-        PageBitmapCacheMetrics m_metrics;
-        bool m_hasViewContext{ false };
-        PageBitmapCacheViewContext m_viewContext;
-        std::list<PageBitmapCacheKey> m_lru;
-        std::unordered_map<PageBitmapCacheKey, CacheEntry, PageBitmapCacheKeyHash> m_entries;
-
     public:
-        explicit PageBitmapCache(std::size_t budgetBytes);
+        explicit PageBitmapCache(std::size_t budget = urpdf::BitmapCacheBudget) : m_cache(budget) {}
 
         std::optional<PageBitmap> TryGetBitmap(PageBitmapCacheKey const& key);
-        void StoreBitmap(PageBitmapCacheKey const& key, PageBitmap const& bitmap);
-        void ClearDocumentEntries(std::uint64_t documentId);
+        std::optional<TileBitmap> TryGetTile(PageBitmapCacheKey const& key);
+        bool StoreBitmap(PageBitmapCacheKey const& key, PageBitmap const& bitmap);
+        bool StoreTile(PageBitmapCacheKey const& key, TileBitmap const& bitmap);
+        urpdf::TileBufferSlot::Ticket TryReserveTile(PageBitmapCacheKey const& key, urpdf::PixmapBounds bounds);
 
-        PageBitmapCacheMetrics GetMetrics() const noexcept { return m_metrics; }
+        void SetView(urpdf::BitmapView view) { m_cache.SetView(std::move(view)); }
+        std::size_t Budget() const noexcept { return m_cache.Budget(); }
+        bool CanStore(PageBitmapCacheKey const& key, std::size_t bytes) const { return m_cache.CanStore(key, bytes); }
+        bool Contains(PageBitmapCacheKey const& key) const { return m_cache.Contains(key); }
+        void ClearDocumentEntries(std::uint64_t id) { m_cache.ClearDocument(id); }
+        void Clear() noexcept { m_cache.Clear(); }
+        urpdf::BitmapCacheMetrics GetMetrics() const noexcept { return m_cache.GetMetrics(); }
+        std::size_t PendingTileBytes() const noexcept;
 
-        void SetViewContext(PageBitmapCacheViewContext const& context);
-        void TrimToBudget();
+    private:
+        urpdf::BitmapLru<std::variant<PageBitmap, TileBitmap>> m_cache;
+        urpdf::TileBufferSlot m_tileBuffer;
     };
 }

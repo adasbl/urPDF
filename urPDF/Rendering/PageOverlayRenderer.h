@@ -41,6 +41,7 @@ namespace winrt::urPDF::implementation
         controls::Border border{ nullptr };
         controls::Grid content{ nullptr };
         controls::Image image{ nullptr };
+        controls::Canvas tiles{ nullptr };
         winrt::urPDF::TextSelectionLayer selection{ nullptr };
         controls::Canvas imageAreas{ nullptr };
         controls::Canvas searchHighlights{ nullptr };

@@ -37,7 +37,11 @@ namespace urpdf
         std::filesystem::path DefaultSettingsFilePath()
         {
             std::filesystem::path localAppData{ std::wstring_view{ storage::UserDataPaths::GetDefault().LocalAppData() } };
+#ifdef URPDF_RENDER_BENCHMARK
+            return localAppData / L"urPDF-RenderBenchmark" / L"settings.json";
+#else
             return localAppData / L"urPDF" / L"settings.json";
+#endif
         }
     }
 

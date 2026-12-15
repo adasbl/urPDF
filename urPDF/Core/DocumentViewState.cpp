@@ -27,28 +27,6 @@ namespace urpdf
             return std::clamp((value - origin) / length, 0.0, 1.0);
         }
 
-        struct LayoutViewport
-        {
-            double left{ 0.0 };
-            double top{ 0.0 };
-            double width{ 0.0 };
-            double height{ 0.0 };
-        };
-
-        std::optional<LayoutViewport> ToLayoutViewport(ViewportGeometry const& viewport) noexcept
-        {
-            if (!IsPositiveFinite(viewport.zoom) || !IsPositiveFinite(viewport.width) || !IsPositiveFinite(viewport.height) || !std::isfinite(viewport.offsetX) || !std::isfinite(viewport.offsetY) || !std::isfinite(viewport.contentX) || !std::isfinite(viewport.contentY))
-            {
-                return std::nullopt;
-            }
-
-            return LayoutViewport{
-                viewport.offsetX / viewport.zoom - viewport.contentX,
-                viewport.offsetY / viewport.zoom - viewport.contentY,
-                viewport.width / viewport.zoom,
-                viewport.height / viewport.zoom };
-        }
-
         std::optional<PageRect> CalculatePageFitRowBounds(std::vector<PageRect> const& pages, int pageNumber, bool bookView) noexcept
         {
             if (pages.empty()) { return std::nullopt; }
@@ -83,6 +61,26 @@ namespace urpdf
 
             return PageRect{ left, top, width, height };
         }
+    }
+
+    std::optional<LayoutViewport> ToLayoutViewport(ViewportGeometry const& viewport) noexcept
+    {
+        if (!IsPositiveFinite(viewport.zoom) || !IsPositiveFinite(viewport.width) || !IsPositiveFinite(viewport.height) || !std::isfinite(viewport.offsetX) || !std::isfinite(viewport.offsetY) || !std::isfinite(viewport.contentX) || !std::isfinite(viewport.contentY))
+        {
+            return std::nullopt;
+        }
+
+        const LayoutViewport view{
+            viewport.offsetX / viewport.zoom - viewport.contentX,
+            viewport.offsetY / viewport.zoom - viewport.contentY,
+            viewport.width / viewport.zoom,
+            viewport.height / viewport.zoom };
+        if (!IsPositiveFinite(view.width) || !IsPositiveFinite(view.height)
+            || !std::isfinite(view.left + view.width) || !std::isfinite(view.top + view.height))
+        {
+            return std::nullopt;
+        }
+        return view;
     }
 
     std::optional<DocumentViewState> CaptureViewAnchor(std::vector<PageRect> const& pages, ViewportGeometry const& viewport)

@@ -1,5 +1,6 @@
 #include "CppUnitTest.h"
 #include "Core/PageBitmapCacheKey.h"
+#include "Core/PageRenderPlan.h"
 #include "Core/PdfRenderScale.h"
 
 #include <limits>
@@ -22,6 +23,39 @@ namespace urPDFTests
     TEST_CLASS(PdfRenderScaleTests)
     {
     public:
+        TEST_METHOD(PlanUsesCanonicalTargetAndReusesPreviewAcrossZoomLevels)
+        {
+            auto measure = [](int bucket) -> std::optional<urpdf::PixmapBounds>
+            {
+                const int side = static_cast<int>(std::ceil(4096 * RenderScaleForBucket(bucket)));
+                return urpdf::PixmapBounds{ 0, 0, side, side };
+            };
+            const auto first = urpdf::PlanPageRender(1.001, measure);
+            const auto second = urpdf::PlanPageRender(8.0, measure);
+            Assert::IsTrue(first && second);
+            Assert::AreEqual(4352, first->targetBounds.x1);
+            Assert::AreEqual(32768, second->targetBounds.x1);
+            Assert::IsTrue(first->previewBucket == RenderScaleBucket(0.5));
+            Assert::IsTrue(first->previewBucket == second->previewBucket);
+        }
+
+        TEST_METHOD(ThresholdAndPreviewBudgetDoNotChangeTheDetailScale)
+        {
+            const auto measure = [](int bucket) -> std::optional<urpdf::PixmapBounds>
+            {
+                const auto side = static_cast<int>(std::ceil(3500 * RenderScaleForBucket(bucket)));
+                return urpdf::PixmapBounds{ 0, 0, side, side };
+            };
+            const auto full = urpdf::PlanPageRender(1, measure).value();
+            const auto earlier = urpdf::PlanPageRender(1, measure, 8ull << 20).value();
+            const auto smaller = urpdf::PlanPageRender(1, measure, 8ull << 20, 2ull << 20).value();
+            Assert::IsTrue(full.mode == urpdf::PageRenderMode::fullPage);
+            Assert::IsTrue(earlier.mode == urpdf::PageRenderMode::tiled);
+            Assert::IsTrue(smaller.previewBucket.value() < earlier.previewBucket.value());
+            Assert::AreEqual(full.targetBucket, earlier.targetBucket);
+            Assert::AreEqual(full.targetBucket, smaller.targetBucket);
+        }
+
         TEST_METHOD(NearbyScalesUseOneCanonicalResolution)
         {
             const int bucket = RenderScaleBucket(1.82);

@@ -254,7 +254,11 @@ namespace winrt::urPDF::implementation
             }
         }
         if (m_host.overlayController) { m_host.overlayController->ClearPageOverlays(); }
-        if (m_host.renderController) { m_host.renderController->CancelPendingZoomRender(); }
+        if (m_host.renderController)
+        {
+            m_host.renderController->DetachRenderView();
+            m_host.renderController->CancelPendingZoomRender();
+        }
         auto currentTab = tabView.SelectedItem().try_as<controls::TabViewItem>();
         auto currentEntry = m_openedTabs.find(currentTab);
         auto session = currentEntry != m_openedTabs.end() ? currentEntry->second : nullptr;
@@ -267,7 +271,7 @@ namespace winrt::urPDF::implementation
             auto removedEntry = m_openedTabs.find(removedTab);
             if (removedEntry != m_openedTabs.end() && m_host.renderController)
             {
-                m_host.renderController->ReleaseSlotsOutsideRange(removedEntry->second, 0, -1);
+                m_host.renderController->ReleaseSlotsOutsideRange(removedEntry->second);
             }
         }
         if (session)
@@ -346,7 +350,7 @@ namespace winrt::urPDF::implementation
 
         if (m_host.renderController) { m_host.renderController->ClearDocumentCache(session->m_documentId); }
         if (m_host.overlayController) { m_host.overlayController->ClearPageOverlays(session->m_documentId); }
-        if (m_host.renderController) { m_host.renderController->ReleaseSlotsOutsideRange(session, 0, -1); }
+        if (m_host.renderController) { m_host.renderController->ReleaseSlotsOutsideRange(session); }
         for (auto& slot : session->m_renderedPages)
         {
             slot = PageSlot{ slot.pdfBounds };

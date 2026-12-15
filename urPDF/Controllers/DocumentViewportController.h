@@ -119,7 +119,8 @@ namespace winrt::urPDF::implementation
         bool IsClosed() const;
         std::optional<urpdf::DocumentViewState> CaptureViewState(std::shared_ptr<PdfDocumentSession> const& session);
         void UpdatePageCounter(std::shared_ptr<PdfDocumentSession> const& session);
-        urpdf::ViewStateGuard::Operation DeferViewStateSave(std::shared_ptr<PdfDocumentSession> const& session);
+        urpdf::ViewStateGuard::Operation DeferViewStateSave(std::shared_ptr<PdfDocumentSession> const& session,
+            bool keepRenderView = false);
         bool IsCurrentViewOperation(std::shared_ptr<PdfDocumentSession> const& session, urpdf::ViewStateGuard::Operation operation);
         void FinishViewStateChange(std::shared_ptr<PdfDocumentSession> const& session, urpdf::ViewStateGuard::Operation operation);
         void QueuePendingViewStateSave();

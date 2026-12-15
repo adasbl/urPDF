@@ -8,6 +8,7 @@
 #include "Core/PageText.h"
 #include "Pdf/MuPdfRuntime.h"
 #include "Rendering/PageRenderTypes.h"
+#include "Rendering/PdfPixmap.h"
 
 // External libraries
 extern "C" {
@@ -67,6 +68,7 @@ namespace winrt::urPDF::implementation
 
         std::shared_ptr<urpdf::MuPdfRuntime> m_runtime;
         urpdf::MuPdfRuntime::Context m_ctx;
+        PageDisplayListCache m_tilePages;
         std::mutex m_documentMutex;
         std::string m_documentPath;
         fz_document* m_doc{ nullptr };
@@ -74,7 +76,6 @@ namespace winrt::urPDF::implementation
         bool m_layoutLoaded{ false };
         std::vector<fz_rect> m_pageBounds;
         std::uint64_t m_documentId{ 0 };
-        std::uint64_t m_slotBitmapReuses{ 0 };
         DocumentRenderMetrics m_renderMetrics;
 
         int32_t m_retainedPageFirst{ 0 };
