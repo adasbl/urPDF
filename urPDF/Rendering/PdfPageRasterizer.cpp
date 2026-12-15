@@ -32,8 +32,16 @@ namespace winrt::urPDF::implementation
         {
             const int width = fz_pixmap_width(ctx, pix);
             const int height = fz_pixmap_height(ctx, pix);
-            const std::size_t sourceStride = static_cast<std::size_t>(fz_pixmap_stride(ctx, pix));
+            const auto sourceStride = fz_pixmap_stride(ctx, pix);
             const unsigned char* samples = fz_pixmap_samples(ctx, pix);
+
+            std::size_t bytes{};
+            if (!samples || fz_pixmap_components(ctx, pix) != 4
+                || !urpdf::TryBitmapBufferSize(width, height, bytes) || sourceStride < width * 4)
+            {
+                fz_drop_pixmap(ctx, pix);
+                return nullptr;
+            }
 
             try
             {
@@ -44,10 +52,17 @@ namespace winrt::urPDF::implementation
                 uint8_t* data = reference.data();
 
                 const std::size_t rowBytes = static_cast<std::size_t>(width) * 4;
+                if (!data || plane.StartIndex < 0 || plane.Stride < width * 4
+                    || std::uint64_t(plane.StartIndex) + std::uint64_t(height - 1) * plane.Stride + rowBytes > reference.Capacity())
+                {
+                    throw winrt::hresult_invalid_argument();
+                }
                 for (int y = 0; y < height; ++y)
                 {
                     std::memcpy(data + plane.StartIndex + static_cast<std::size_t>(y) * plane.Stride, samples + static_cast<std::size_t>(y) * sourceStride, rowBytes);
                 }
+                reference.Close();
+                buffer.Close();
             }
             catch (...)
             {

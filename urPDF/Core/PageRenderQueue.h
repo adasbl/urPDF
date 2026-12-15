@@ -18,7 +18,7 @@ namespace urpdf
         struct Job
         {
             PageBitmapCacheKey key;
-            std::uint64_t generation;
+            std::uint64_t generation{};
             std::shared_ptr<std::atomic<bool>> cancelled{ std::make_shared<std::atomic<bool>>(false) };
         };
         using Ticket = std::shared_ptr<Job const>;

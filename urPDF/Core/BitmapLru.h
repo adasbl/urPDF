@@ -2,6 +2,7 @@
 
 #include "PageBitmapCacheKey.h"
 
+#include <iterator>
 #include <list>
 #include <optional>
 #include <unordered_map>
@@ -101,7 +102,7 @@ namespace urpdf
             {
                 auto victim = m_lru.rbegin();
                 auto lowest = EvictionPriority(*victim, key);
-                for (auto it = victim; it != m_lru.rend() && lowest != BitmapPriority::stale; ++it)
+                for (auto it = std::next(victim); it != m_lru.rend() && lowest != BitmapPriority::stale; ++it)
                 {
                     if (const auto p = EvictionPriority(*it, key); p < lowest)
                     {

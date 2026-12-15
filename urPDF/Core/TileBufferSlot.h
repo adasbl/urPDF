@@ -33,7 +33,7 @@ namespace urpdf
         struct Reservation
         {
             PageBitmapCacheKey key;
-            std::size_t bufferBytes;
+            std::size_t bufferBytes{};
         };
         using Ticket = std::shared_ptr<Reservation const>;
 

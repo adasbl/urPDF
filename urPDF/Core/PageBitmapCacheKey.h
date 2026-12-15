@@ -41,7 +41,8 @@ namespace urpdf
             std::size_t hash = std::hash<std::uint64_t>{}(key.documentId);
             const auto combine = [&hash](std::size_t value)
             {
-                hash ^= value + static_cast<std::size_t>(0x9e3779b9) + (hash << 6) + (hash >> 2);
+                constexpr auto goldenRatio = sizeof(std::size_t) == 8 ? 0x9e3779b97f4a7c15ull : 0x9e3779b9u;
+                hash ^= value + static_cast<std::size_t>(goldenRatio) + (hash << 6) + (hash >> 2);
             };
             combine(std::hash<int>{}(key.pageIndex));
             combine(std::hash<int>{}(key.rotation));
