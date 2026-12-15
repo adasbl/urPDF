@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory)][string]$Matrix,
     [Parameter(Mandatory)][string]$Output,
-    [string]$Exe = 'out/msi/x64/Release/bin/urPDF.exe'
+    [string]$Exe = 'out/msi-benchmark/x64/Release/bin/urPDF.exe'
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Drawing

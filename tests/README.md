@@ -122,10 +122,13 @@ Record the same text and lines at 96 and 144 DPI while zooming from a single bit
 
 ### Optional renderer benchmark (interactive Windows desktop)
 
-Build the unpackaged Release x64 app as in `docs/building.md`, adding `/p:RenderBenchmark=true`.
+Build the [unpackaged Release x64 app](../docs/building.md#2-build-the-application) with `/p:RenderBenchmark=true`.
+The script defaults to `out\msi-benchmark\x64\Release\bin\urPDF.exe`. The benchmark has its own
+binary and intermediate directories. Store/MSIX builds reject the benchmark flag.
 This build uses `%LOCALAPPDATA%\urPDF-RenderBenchmark` for settings. Run the script in a separate
 PowerShell process with no other urPDF windows. It opens and closes real windows and replaces
-only the benchmark settings. Rebuild without the flag before distributing the app.
+only the benchmark settings. If you previously built a benchmark in `out\msi`, rebuild the
+ordinary unpackaged app once before using that older output.
 
 Provide one row per new process. Use a unique id ending in the repetition number, an existing
 PDF, the monitor device name and physical window dimensions. Zoom is in thousandths (0 keeps

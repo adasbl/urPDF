@@ -99,6 +99,7 @@
   <PropertyGroup Label="BuildOutputs">
     <_UrPDFBuildVariant>store</_UrPDFBuildVariant>
     <_UrPDFBuildVariant Condition="'$(WindowsPackageType)' == 'None'">msi</_UrPDFBuildVariant>
+    <_UrPDFBuildVariant Condition="'$(WindowsPackageType)' == 'None' and '$(RenderBenchmark)' == 'true'">msi-benchmark</_UrPDFBuildVariant>
     <_UrPDFBuildRoot>$(MSBuildProjectDirectory)\..\out\$(_UrPDFBuildVariant)\$(Platform)\$(Configuration)\</_UrPDFBuildRoot>
     <OutDir>$(_UrPDFBuildRoot)bin\</OutDir>
     <IntDir>$(_UrPDFBuildRoot)obj\</IntDir>
@@ -116,7 +117,11 @@
     <Import Project="$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.props" Condition="'$(VcpkgPropsImported)' != 'true' and Exists('$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.props')" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
-  <ItemDefinitionGroup Condition="'$(RenderBenchmark)'=='true'">
+  <Target Name="ValidateRenderBenchmark" BeforeTargets="PrepareForBuild" Condition="'$(RenderBenchmark)' == 'true'">
+    <Error Condition="'$(WindowsPackageType)' != 'None' or '$(AppxPackage)' != 'false' or '$(GenerateAppxPackageOnBuild)' == 'true'"
+           Text="RenderBenchmark requires an unpackaged build. Set WindowsPackageType=None, AppxPackage=false and GenerateAppxPackageOnBuild=false." />
+  </Target>
+  <ItemDefinitionGroup Condition="'$(_UrPDFBuildVariant)' == 'msi-benchmark'">
     <ClCompile>
       <PreprocessorDefinitions>URPDF_RENDER_BENCHMARK;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>

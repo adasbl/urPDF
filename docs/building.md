@@ -74,6 +74,8 @@ msbuild urPDF/urPDF.vcxproj /m /nologo /verbosity:minimal `
 
 Output executable: `out\msi\x64\Debug\bin\urPDF.exe` (or `Release` when `/p:Configuration=Release`).
 
+For the [renderer benchmark](../tests/README.md#optional-renderer-benchmark-interactive-windows-desktop), use the unpackaged command above with `/p:Configuration=Release` and add `/p:RenderBenchmark=true`. Keep `/p:AppxPackage=false /p:WindowsPackageType=None /p:GenerateAppxPackageOnBuild=false`. MSBuild rejects packaged benchmark builds.
+
 **Packaged (Store / MSIX) build:**
 
 ```powershell
@@ -105,6 +107,7 @@ All build artifacts are written under the git-ignored `out\` directory:
 
 - `out\store\<Platform>\<Configuration>\` — Store/MSIX binaries, intermediate files, and packages.
 - `out\msi\<Platform>\<Configuration>\` — unpackaged binaries and staged MSI payload (`payload\`).
+- `out\msi-benchmark\<Platform>\<Configuration>\` — isolated renderer benchmark binaries and intermediate files.
 - `out\unit-tests\<Platform>\<Configuration>\` — `urPDF.UnitTests.dll`.
 - `out\runtime-tests\<Platform>\<Configuration>\` — `urPDF.RuntimeTests.dll`.
 - `out\installer\` — WiX MSI output (`bin\Release\urPDF.msi`).
