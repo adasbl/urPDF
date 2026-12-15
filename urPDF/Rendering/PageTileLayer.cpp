@@ -92,7 +92,7 @@ namespace winrt::urPDF::implementation
     {
         std::erase_if(m_active, [&](auto const& item)
         {
-            if (item.second.Parent() != canvas) { return false; }
+            if (auto parent = item.second.Parent(); parent && parent != canvas) { return false; }
             Recycle(item.second);
             return true;
         });
@@ -129,21 +129,30 @@ namespace winrt::urPDF::implementation
 
         const auto& rect = placement->image;
         const auto& clip = placement->clip;
-        if (found != m_active.end() && image.Source() == bitmap.source
-            && Canvas::GetLeft(image) == rect.x && Canvas::GetTop(image) == rect.y
-            && image.Width() == rect.width && image.Height() == rect.height) { return; }
-        Canvas::SetLeft(image, rect.x);
-        Canvas::SetTop(image, rect.y);
-        image.Width(rect.width);
-        image.Height(rect.height);
+        if (found == m_active.end() || Canvas::GetLeft(image) != rect.x || Canvas::GetTop(image) != rect.y
+            || image.Width() != rect.width || image.Height() != rect.height)
+        {
+            Canvas::SetLeft(image, rect.x);
+            Canvas::SetTop(image, rect.y);
+            image.Width(rect.width);
+            image.Height(rect.height);
+        }
+        // Padding can change independently of the outer image rectangle.
+        const auto current = image.Clip();
         if (clip.x || clip.y || clip.width != rect.width || clip.height != rect.height)
         {
-            media::RectangleGeometry mask;
-            mask.Rect({ static_cast<float>(clip.x), static_cast<float>(clip.y),
-                static_cast<float>(clip.width), static_cast<float>(clip.height) });
-            image.Clip(mask);
+            const winrt::Windows::Foundation::Rect bounds{ static_cast<float>(clip.x), static_cast<float>(clip.y),
+                static_cast<float>(clip.width), static_cast<float>(clip.height) };
+            auto mask = current.try_as<media::RectangleGeometry>();
+            if (!mask)
+            {
+                mask = media::RectangleGeometry();
+                mask.Rect(bounds);
+                image.Clip(mask);
+            }
+            else if (mask.Rect() != bounds) { mask.Rect(bounds); }
         }
-        else { image.Clip(nullptr); }
+        else if (current) { image.Clip(nullptr); }
         if (image.Source() != bitmap.source) { image.Source(bitmap.source); }
         if (found == m_active.end())
         {

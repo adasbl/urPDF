@@ -406,10 +406,11 @@ namespace winrt::urPDF::implementation
         FinishViewStateChange(session, operation);
     }
 
-    urpdf::ViewStateGuard::Operation DocumentViewportController::DeferViewStateSave(std::shared_ptr<PdfDocumentSession> const& session)
+    urpdf::ViewStateGuard::Operation DocumentViewportController::DeferViewStateSave(std::shared_ptr<PdfDocumentSession> const& session,
+        bool keepRenderView)
     {
         CancelPendingViewStateSave();
-        if (m_host.renderController) { m_host.renderController->DetachRenderView(); }
+        if (!keepRenderView && m_host.renderController) { m_host.renderController->DetachRenderView(); }
         m_pendingLayoutViewSaveSession = session;
         return m_viewStateGuard.Begin(session ? session->m_documentId : 0);
     }
@@ -915,7 +916,8 @@ namespace winrt::urPDF::implementation
         if (!fit) { return; }
 
         if (m_host.renderController) { m_host.renderController->CancelPendingZoomRender(); }
-        const auto operation = DeferViewStateSave(session);
+        // Fit keeps the same document and rotation. Leave the old tiles for the normal zoom swap.
+        const auto operation = DeferViewStateSave(session, true);
         m_pendingPageFit = PendingPageFit{ currentPage, session->m_viewState.bookView };
         m_pendingLayoutViewZoom = static_cast<float>(fit->zoom);
         m_viewRestorePhase = ViewRestorePhase::Zoom;
