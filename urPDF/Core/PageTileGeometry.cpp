@@ -50,12 +50,21 @@ namespace urpdf
         const double width = tile.bottomRight.x - tile.topLeft.x;
         const double height = tile.bottomRight.y - tile.topLeft.y;
         if (!(width > 0 && height > 0) || !std::isfinite(width) || !std::isfinite(height)) { return {}; }
+        // Reuse the exact edges for unpadded tiles, including partial last rows and columns.
+        if (c.x0 == r.x0 && c.y0 == r.y0 && c.x1 == r.x1 && c.y1 == r.y1)
+        {
+            return TilePlacement{ { tile.topLeft.x, tile.topLeft.y, width, height }, { 0, 0, width, height } };
+        }
         const double dx = width / (double(c.x1) - c.x0);
         const double dy = height / (double(c.y1) - c.y0);
         const double left = (double(c.x0) - r.x0) * dx;
         const double top = (double(c.y0) - r.y0) * dy;
-        return TilePlacement{ { tile.topLeft.x - left, tile.topLeft.y - top,
+        const TilePlacement placement{ { tile.topLeft.x - left, tile.topLeft.y - top,
             (double(r.x1) - r.x0) * dx, (double(r.y1) - r.y0) * dy }, { left, top, width, height } };
+        const auto& image = placement.image;
+        if (!(dx > 0 && dy > 0) || !std::isfinite(image.width) || !std::isfinite(image.height)
+            || !std::isfinite(image.x + image.width) || !std::isfinite(image.y + image.height)) { return {}; }
+        return placement;
     }
 
     bool PageTileRange::Contains(std::int64_t column, std::int64_t row) const noexcept
@@ -86,7 +95,7 @@ namespace urpdf
         // MuPDF applies the same quarter turn at both scales, with no translation
         // in the target matrix. Map the PDF origin once, preserving the preview's
         // rounded fringe instead of stretching the target to the preview dimensions.
-        if (!zero || m.a != m.d || m.b != -m.c || (m.a != 0 && m.b != 0)) { return std::nullopt; }
+        if (!zero || m.e != 0 || m.f != 0 || m.a != m.d || m.b != -m.c || (m.a != 0 && m.b != 0)) { return std::nullopt; }
         const double step = image.width / displayed.bitmapSize.width * std::hypot(m.a, m.b) / scale;
         const ElementPoint origin{ zero->x + bounds.x0 * step, zero->y + bounds.y0 * step };
         const auto width = static_cast<std::int64_t>(bounds.x1) - bounds.x0;

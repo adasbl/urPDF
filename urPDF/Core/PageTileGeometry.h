@@ -38,7 +38,7 @@ namespace urpdf
         // Invalid input returns nullopt. An offscreen page has two empty ranges.
         static std::optional<PageTileGrid> TryCreate(ViewportGeometry const& viewport,
             PageRect page, PageRasterGeometry const& displayed, PageRenderPlan const& target,
-            PageTileOptions options = {}, ElementInsets border = { 1, 1, 1, 1 }) noexcept;
+            PageTileOptions options = {}, ElementInsets border = DefaultPageBorder) noexcept;
 
         PageTileRange Visible() const noexcept { return m_visible; }
         PageTileRange Requested() const noexcept { return m_requested; }

@@ -3,22 +3,28 @@
 #include "Core/PageCoordinateGeometry.h"
 #include "Core/PdfRenderScale.h"
 
+#include <limits>
 #include <optional>
 
 namespace urpdf
 {
+    // Fallback for pages not yet realized by the repeater.
+    inline constexpr ElementInsets DefaultPageBorder{ 1, 1, 1, 1 };
+
     enum class PageRenderMode { fullPage, tiled };
 
     struct PageRenderPlan
     {
-        PageRenderMode mode;
-        int targetBucket;
+        PageRenderMode mode{};
+        int targetBucket{};
         PixmapBounds targetBounds;
         std::optional<int> previewBucket;
     };
 
     constexpr std::uint64_t MaxPreviewPixels = 4ull * 1024 * 1024;
-    inline const int MinRasterBucket = RenderScaleBucket((std::numeric_limits<float>::denorm_min)());
+    // The smallest positive float is an exact power of two, at level zero.
+    constexpr int MinRasterBucket = (std::numeric_limits<float>::min_exponent
+        - std::numeric_limits<float>::digits + 1 - MinRenderScaleExponent) * RenderScaleLevels + 1;
 
     inline bool FitsPageBitmap(PixmapBounds bounds, std::uint64_t pixelBudget) noexcept
     {
@@ -59,7 +65,8 @@ namespace urpdf
             return PageRenderPlan{ PageRenderMode::fullPage, target, *bounds, std::nullopt };
         }
 
-        const int preview = SelectLimitedRenderScaleBucket(target, [&](int bucket)
+        previewBudget = (std::min)(previewBudget, threshold);
+        const int preview = SelectLimitedRenderScaleBucket(target - 1, [&](int bucket)
         {
             const auto candidate = measure(bucket);
             return candidate && FitsPageBitmap(*candidate, previewBudget);

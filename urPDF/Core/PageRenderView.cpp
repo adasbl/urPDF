@@ -60,11 +60,11 @@ namespace urpdf
         if (!page.visible || !displayed || page.plan.mode != PageRenderMode::tiled) { return; }
 
         const auto view = ToLayoutViewport(viewport);
-        const auto grid = PageTileGrid::TryCreate(viewport, page.rect, *displayed, page.plan, page.options);
+        const auto grid = PageTileGrid::TryCreate(viewport, page.rect, *displayed, page.plan, page.options, page.border);
         if (!view || !grid) { return; }
-        // Tile edges are local to the inner page, inside the one-DIP border.
-        const double cx = view->left - page.rect.x - 1 + view->width / 2;
-        const double cy = view->top - page.rect.y - 1 + view->height / 2;
+        const auto local = page.LocalViewport(*view);
+        const double cx = local.left + local.width / 2;
+        const double cy = local.top + local.height / 2;
         const auto range = grid->Requested();
         for (auto row = range.firstRow; row < range.endRow; ++row)
         {

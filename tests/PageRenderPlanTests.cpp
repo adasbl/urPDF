@@ -106,6 +106,32 @@ namespace urPDFTests
             Assert::AreEqual(2, plan->targetBounds.y1);
         }
 
+        TEST_METHOD(PreviewBudgetCannotExceedThresholdOrDuplicateTarget)
+        {
+            using namespace urpdf;
+            Assert::AreEqual(RenderScaleBucket(std::numeric_limits<float>::denorm_min()), MinRasterBucket);
+            const fz_rect page{ 0, 0, 100, 100 };
+            for (auto border : { ElementInsets{}, ElementInsets{ 3, 2, 6, 1.5 } })
+            {
+                const auto plan = MakePageRenderPlan(page, 0, 100 + border.left + border.right,
+                    100 + border.top + border.bottom, 0.8, 1, 2500, 20000, border).value();
+                Assert::AreEqual(RenderScaleBucket(1), plan.targetBucket);
+                Assert::AreEqual(RenderScaleBucket(0.5), plan.previewBucket.value());
+            }
+            Assert::IsFalse(MakePageRenderPlan(page, 0, 102, 102, 1, 1, 2500, 0).has_value());
+        }
+
+        TEST_METHOD(RasterScissorPreservesSinglePixelPrecision)
+        {
+            fz_matrix transform;
+            fz_irect box;
+            using winrt::urPDF::implementation::MeasurePageRaster;
+            const auto bucket = urpdf::RenderScaleBucket(1);
+            Assert::IsTrue(MeasurePageRaster({ 0, 0, 16777216, 200 }, 0, bucket, transform, box));
+            Assert::IsFalse(MeasurePageRaster({ 0, 0, 16777218, 200 }, 0, bucket, transform, box));
+            Assert::IsFalse(MeasurePageRaster({ -16777218, 0, 0, 200 }, 90, bucket, transform, box));
+        }
+
         TEST_METHOD(RejectsInvalidInputAndOutOfRangeRasterCoordinates)
         {
             const fz_rect page{ 0, 0, 100, 100 };

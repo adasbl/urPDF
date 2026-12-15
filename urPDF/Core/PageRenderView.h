@@ -4,6 +4,7 @@
 #include "PageTileGeometry.h"
 
 #include <chrono>
+#include <cmath>
 #include <vector>
 
 namespace urpdf
@@ -35,7 +36,15 @@ namespace urpdf
         PageRect rect;
         PageRenderPlan plan;
         PageTileOptions options;
-        bool visible;
+        bool visible{};
+        ElementInsets border{ DefaultPageBorder };
+
+        LayoutViewport LocalViewport(LayoutViewport view) const noexcept
+        {
+            view.left -= rect.x + border.left;
+            view.top -= rect.y + border.top;
+            return view;
+        }
 
         bool Matches(PageBitmapCacheKey const& key) const noexcept
         {
@@ -48,7 +57,7 @@ namespace urpdf
     struct BitmapRequest
     {
         PageBitmapCacheKey key;
-        BitmapPriority priority;
+        BitmapPriority priority{};
         std::optional<PageTileGeometry> tile;
         double distance{};
     };
@@ -66,9 +75,9 @@ namespace urpdf
 
     struct TileViewScale
     {
-        std::uint64_t documentId, generation;
-        int rotation;
-        double zoom, dpi;
+        std::uint64_t documentId{}, generation{};
+        int rotation{};
+        double zoom{}, dpi{};
         bool operator==(TileViewScale const&) const noexcept = default;
     };
 
@@ -90,6 +99,11 @@ namespace urpdf
         TilePresentation Evaluate(TileViewScale scale, BitmapView const& view, Clock::time_point now,
             Ready ready, Blocked blocked)
         {
+            if (!std::isfinite(scale.zoom) || !std::isfinite(scale.dpi) || scale.zoom <= 0 || scale.dpi <= 0)
+            {
+                Reset();
+                return TilePresentation::progressive;
+            }
             if (m_scale != scale)
             {
                 const bool sameDocument = m_scale && m_scale->documentId == scale.documentId

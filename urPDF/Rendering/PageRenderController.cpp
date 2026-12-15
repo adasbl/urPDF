@@ -441,14 +441,23 @@ namespace winrt::urPDF::implementation
 #ifdef URPDF_RENDER_BENCHMARK
         options = m_benchmark.Options();
 #endif
+        auto border = urpdf::DefaultPageBorder;
+        if (auto element = m_host.pagesRepeater.TryGetElement(pageIndex))
+        {
+            if (auto frame = element.try_as<winrt::Microsoft::UI::Xaml::Controls::Border>())
+            {
+                const auto t = frame.BorderThickness();
+                border = { t.Left, t.Top, t.Right, t.Bottom };
+            }
+        }
         auto plan = MakePageRenderPlan(bounds, rotation, rect.Width, rect.Height, session->m_renderZoom, dpi,
-            m_pageLimits.threshold, m_pageLimits.preview);
+            m_pageLimits.threshold, m_pageLimits.preview, border);
         // Keep the existing full-page resolution until a tile presenter is attached.
         // Also fall back when the requested raster exceeds MuPDF's coordinate range.
         if (!plan || (plan->mode == urpdf::PageRenderMode::tiled && !m_host.tileLayerAvailable))
         {
-            const auto scale = urpdf::PageRenderScale(static_cast<double>(bounds.x1) - bounds.x0,
-                static_cast<double>(bounds.y1) - bounds.y0, rotation, rect.Width, rect.Height, session->m_renderZoom, dpi);
+            const auto scale = RequestedPageScale(bounds, rotation, rect.Width, rect.Height,
+                session->m_renderZoom, dpi, border);
             const int bucket = LimitedPageRenderScaleBucket(bounds, rotation, scale);
             fz_matrix transform;
             fz_irect box;
@@ -459,7 +468,7 @@ namespace winrt::urPDF::implementation
         const PageBitmapCacheKey base{ session->m_documentId, pageIndex, rotation,
             plan->previewBucket.value_or(plan->targetBucket),
             plan->previewBucket ? urpdf::PageBitmapKind::preview : urpdf::PageBitmapKind::fullPage };
-        return urpdf::PageRenderTarget{ base, { rect.X, rect.Y, rect.Width, rect.Height }, *plan, options, visible };
+        return urpdf::PageRenderTarget{ base, { rect.X, rect.Y, rect.Width, rect.Height }, *plan, options, visible, border };
     }
 
     void PageRenderController::ApplyPageBitmap(std::shared_ptr<PdfDocumentSession> const& session,
@@ -584,8 +593,7 @@ namespace winrt::urPDF::implementation
                 }
                 if (page->visible && layout)
                 {
-                    visiblePages.emplace(request.pageIndex, urpdf::LayoutViewport{
-                        layout->left - page->rect.x - 1, layout->top - page->rect.y - 1, layout->width, layout->height });
+                    visiblePages.emplace(request.pageIndex, page->LocalViewport(*layout));
                 }
                 auto const& slot = session->m_renderedPages[request.pageIndex];
                 const bool preview = page->visible && page->base.kind == urpdf::PageBitmapKind::preview;
@@ -711,8 +719,8 @@ namespace winrt::urPDF::implementation
                 const auto target = PlanPage(session, key.pageIndex, true, dpi);
                 if (!target) { return failed; }
                 const auto b = session->m_renderedPages[key.pageIndex].pdfBounds;
-                const double scale = urpdf::PageRenderScale(double(b.x1) - b.x0, double(b.y1) - b.y0,
-                    key.rotation, target->rect.width, target->rect.height, session->m_renderZoom, dpi);
+                const double scale = RequestedPageScale(b, key.rotation, target->rect.width, target->rect.height,
+                    session->m_renderZoom, dpi, target->border);
                 m_benchmark.Submit(request, session->m_renderMetrics.viewTiming.sequence,
                     visiblePixels(request), scale, target->plan.targetBucket, viewport.zoom * session->m_baseLayoutScale);
                 if (request.tile && std::exchange(m_benchmark.injectFailure, false)) { return failed; }

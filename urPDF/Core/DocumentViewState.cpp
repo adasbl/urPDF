@@ -70,11 +70,17 @@ namespace urpdf
             return std::nullopt;
         }
 
-        return LayoutViewport{
+        const LayoutViewport view{
             viewport.offsetX / viewport.zoom - viewport.contentX,
             viewport.offsetY / viewport.zoom - viewport.contentY,
             viewport.width / viewport.zoom,
             viewport.height / viewport.zoom };
+        if (!IsPositiveFinite(view.width) || !IsPositiveFinite(view.height)
+            || !std::isfinite(view.left + view.width) || !std::isfinite(view.top + view.height))
+        {
+            return std::nullopt;
+        }
+        return view;
     }
 
     std::optional<DocumentViewState> CaptureViewAnchor(std::vector<PageRect> const& pages, ViewportGeometry const& viewport)

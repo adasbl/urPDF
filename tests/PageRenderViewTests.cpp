@@ -37,6 +37,71 @@ namespace urPDFTests
     TEST_CLASS(PageRenderViewTests)
     {
     public:
+        TEST_METHOD(ActualBorderAlignsViewProtectionAndVisibleTileCoverage)
+        {
+            using namespace urpdf;
+            for (auto border : { ElementInsets{}, ElementInsets{ 4.5, 2.25, 1, 0.5 } })
+            {
+                auto page = TargetPage();
+                page.border = border;
+                page.rect = { 17, 31, 4096 + border.left + border.right, 4096 + border.top + border.bottom };
+                constexpr double zoom = 1.375;
+                const ViewportGeometry viewport{ (17 + border.left + 512) * zoom,
+                    (31 + border.top + 256) * zoom, 256 * zoom, 256 * zoom, zoom };
+                PageRenderView view;
+                view.AddPage(viewport, page, &PreviewGeometry);
+                view.Prioritize();
+                const auto local = page.LocalViewport(ToLayoutViewport(viewport).value());
+                Assert::AreEqual(512.0, local.left);
+                Assert::AreEqual(256.0, local.top);
+                Assert::AreEqual(0.0, view.requests.at(1).distance);
+                Assert::AreEqual(512.0 * 512, VisibleTilePixels(view.requests.at(1).tile.value(), local));
+                Assert::IsTrue(view.requests.at(2).priority == BitmapPriority::prefetch);
+            }
+        }
+
+        TEST_METHOD(InvalidLayoutAndCoverageCannotProduceNonfiniteMeasurements)
+        {
+            using namespace urpdf;
+            constexpr auto tiny = std::numeric_limits<double>::denorm_min();
+            constexpr auto huge = (std::numeric_limits<double>::max)();
+            constexpr auto inf = std::numeric_limits<double>::infinity();
+            Assert::IsFalse(ToLayoutViewport({ 0, 0, 1, 1, tiny }).has_value());
+            Assert::IsFalse(ToLayoutViewport({ 0, 0, tiny, 1, huge }).has_value());
+            Assert::IsFalse(ToLayoutViewport({ huge, 0, huge, 1 }).has_value());
+            ViewTiming timing;
+            timing.Sample({ 1, 0, 1, 0 }, ViewTiming::Clock::now());
+            Assert::IsFalse(timing.completeMs || timing.firstTileMs);
+            PageTileGeometry tile{ { INT32_MIN, 0, INT32_MAX, 1 }, {}, {}, { 1, 1 } };
+            Assert::AreEqual(4294967295.0, VisibleTilePixels(tile, { 0, 0, 1, 1 }));
+            Assert::AreEqual(0.0, VisibleTilePixels(tile, { 0, 0, inf, 1 }));
+            tile.contentBounds.y1 = -1;
+            Assert::AreEqual(0.0, VisibleTilePixels(tile, { 0, 0, 1, 1 }));
+            const TileSize previous{ 256, 1024 };
+            Assert::IsTrue(CompareTileSizes(inf, 256, previous) == previous);
+            Assert::IsTrue(CompareTileSizes(tiny, 256, previous) == previous);
+        }
+
+        TEST_METHOD(InvalidScaleResetsPendingSwap)
+        {
+            using namespace urpdf;
+            const auto view = ViewAt(513);
+            TileSwap swap;
+            const auto evaluate = [&](double zoom, double dpi)
+            {
+                const auto missing = [](auto const&) { return false; };
+                return swap.Evaluate({ 1, 1, 0, zoom, dpi }, view.wanted, TileSwap::Clock::now(), missing, missing);
+            };
+            for (double invalid : { 0.0, -1.0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity() })
+            {
+                Assert::IsTrue(evaluate(1, 1) == TilePresentation::progressive);
+                Assert::IsTrue(evaluate(2, 1) == TilePresentation::waiting);
+                Assert::IsTrue(evaluate(invalid, 1) == TilePresentation::progressive);
+                Assert::IsFalse(swap.Waiting());
+                Assert::IsTrue(evaluate(1, invalid) == TilePresentation::progressive);
+            }
+        }
+
         TEST_METHOD(CoverageNeedsEveryAttachedBaseAndVisibleTileButNoPrefetch)
         {
             using namespace urpdf;

@@ -129,15 +129,20 @@ namespace urPDFTests
                 const auto b = boxes[i];
                 const urpdf::BitmapSize size{ b.x1 - b.x0, b.y1 - b.y0 };
                 const urpdf::PageRasterGeometry displayed{ { 10, 20, 610, 420 }, transforms[i], b, size };
-                const auto grid = urpdf::PageTileGrid::TryCreate({ 257, 129, 128, 128 },
-                    { 0, 0, size.width + 2.0, size.height + 2.0 }, displayed,
-                    Target({ 2*b.x0, 2*b.y0, 2*b.x1, 2*b.y1 }, 2), { { 256, 256 }, 0 });
-                Assert::IsTrue(grid.has_value());
-                CheckRange(grid->Visible(), 2, 3, 1, 2);
-                const auto tile = grid->Tile(2, 1).value();
-                CheckBounds(tile.contentBounds, { 2*b.x0 + 512, 2*b.y0 + 256, 2*b.x0 + 768, 2*b.y0 + 512 });
-                Assert::AreEqual(256.0, tile.topLeft.x);
-                Assert::AreEqual(128.0, tile.topLeft.y);
+                for (auto border : { urpdf::DefaultPageBorder, urpdf::ElementInsets{}, urpdf::ElementInsets{ 2.5, 3, 4, 0.25 } })
+                {
+                    constexpr double zoom = 1.375;
+                    const auto grid = urpdf::PageTileGrid::TryCreate(
+                        { (256 + border.left) * zoom, (128 + border.top) * zoom, 128 * zoom, 128 * zoom, zoom },
+                        { 0, 0, size.width + border.left + border.right, size.height + border.top + border.bottom },
+                        displayed, Target({ 2*b.x0, 2*b.y0, 2*b.x1, 2*b.y1 }, 2), { { 256, 256 }, 0 }, border);
+                    Assert::IsTrue(grid.has_value());
+                    CheckRange(grid->Visible(), 2, 3, 1, 2);
+                    const auto tile = grid->Tile(2, 1).value();
+                    CheckBounds(tile.contentBounds, { 2*b.x0 + 512, 2*b.y0 + 256, 2*b.x0 + 768, 2*b.y0 + 512 });
+                    Assert::AreEqual(256.0, tile.topLeft.x);
+                    Assert::AreEqual(128.0, tile.topLeft.y);
+                }
             }
         }
 
@@ -244,6 +249,30 @@ namespace urPDFTests
                         CheckBounds(edge.renderBounds, { col ? x - overlap : x, row ? y - overlap : y, b.x1, b.y1 });
                     }
                 }
+            }
+        }
+
+        TEST_METHOD(UnpaddedEdgeUsesExactClipAndRejectsOverflowingPadding)
+        {
+            using namespace urpdf;
+            PageTileGeometry tile{ { 0, 0, 49, 49 }, { 0, 0, 49, 49 }, {}, { 1, 1 } };
+            const auto placement = PlaceTile(tile, tile.renderBounds).value();
+            Assert::AreEqual(placement.image.width, placement.clip.width);
+            Assert::AreEqual(placement.image.height, placement.clip.height);
+            tile.renderBounds.x1 = 51;
+            tile.bottomRight.x = (std::numeric_limits<double>::max)();
+            Assert::IsFalse(PlaceTile(tile, tile.renderBounds).has_value());
+        }
+
+        TEST_METHOD(RejectsTranslatedPreviewMatrices)
+        {
+            for (double x : { 0.0, 1.0 })
+            {
+                auto preview = Preview(100, 100);
+                preview.transform.e = x;
+                preview.transform.f = 1 - x;
+                Assert::IsFalse(urpdf::PageTileGrid::TryCreate({ 0, 0, 100, 100 },
+                    { 0, 0, 102, 102 }, preview, Target({ 0, 0, 100, 100 })).has_value());
             }
         }
 

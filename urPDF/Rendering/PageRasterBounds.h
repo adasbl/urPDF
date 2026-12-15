@@ -22,24 +22,35 @@ namespace winrt::urPDF::implementation
         if (scale <= 0.0 || scale > (std::numeric_limits<float>::max)()) { return false; }
         const float rasterScale = static_cast<float>(scale);
         if (rasterScale == 0.0f) { return false; }
-        transform = fz_concat(fz_scale(rasterScale, rasterScale), fz_rotate((rotation % 360 + 360) % 360));
+        transform = fz_concat(fz_scale(rasterScale, rasterScale), fz_rotate(urpdf::NormalizeRotation(rotation)));
         const fz_rect rect = fz_transform_rect(pageBounds, transform);
+        // The display-list scissor must represent every integer tile edge as a float.
+        constexpr int exactLimit = 1 << std::numeric_limits<float>::digits;
         for (float coordinate : { rect.x0, rect.y0, rect.x1, rect.y1 })
         {
-            if (!std::isfinite(coordinate) || coordinate <= static_cast<float>(FZ_MIN_INF_RECT) || coordinate >= static_cast<float>(FZ_MAX_INF_RECT)) { return false; }
+            if (!std::isfinite(coordinate) || std::abs(coordinate) > exactLimit) { return false; }
         }
         bbox = fz_round_rect(rect);
         if (bbox.x1 == bbox.x0) { ++bbox.x1; }
         if (bbox.y1 == bbox.y0) { ++bbox.y1; }
-        return bbox.x1 > bbox.x0 && bbox.y1 > bbox.y0;
+        return bbox.x1 > bbox.x0 && bbox.y1 > bbox.y0 && bbox.x1 <= exactLimit && bbox.y1 <= exactLimit;
+    }
+
+    inline double RequestedPageScale(fz_rect page, int rotation, double layoutWidth, double layoutHeight,
+        double zoom, double dpiScale, urpdf::ElementInsets border) noexcept
+    {
+        const auto size = urpdf::TryPageContentSize({ layoutWidth, layoutHeight }, border);
+        if (!size) { return 0; }
+        return urpdf::PageRenderScale(double(page.x1) - page.x0, double(page.y1) - page.y0,
+            rotation, size->width, size->height, zoom, dpiScale, 0);
     }
 
     inline std::optional<urpdf::PageRenderPlan> MakePageRenderPlan(fz_rect page, int rotation,
         double layoutWidth, double layoutHeight, double zoom, double dpiScale,
-        std::uint64_t threshold = urpdf::MaxBitmapPixels, std::uint64_t previewBudget = urpdf::MaxPreviewPixels)
+        std::uint64_t threshold = urpdf::MaxBitmapPixels, std::uint64_t previewBudget = urpdf::MaxPreviewPixels,
+        urpdf::ElementInsets border = urpdf::DefaultPageBorder)
     {
-        const double scale = urpdf::PageRenderScale(static_cast<double>(page.x1) - page.x0,
-            static_cast<double>(page.y1) - page.y0, rotation, layoutWidth, layoutHeight, zoom, dpiScale);
+        const double scale = RequestedPageScale(page, rotation, layoutWidth, layoutHeight, zoom, dpiScale, border);
         return urpdf::PlanPageRender(scale, [&](int bucket) -> std::optional<urpdf::PixmapBounds>
         {
             fz_matrix transform;

@@ -6,12 +6,6 @@
 
 namespace winrt::urPDF::implementation
 {
-    int NormalizeRotation(int rotation) noexcept
-    {
-        rotation %= 360;
-        return rotation < 0 ? rotation + 360 : rotation;
-    }
-
     bool TryPageRasterBounds(fz_rect pageBounds, int rotation, int bucket, fz_matrix& transform, fz_irect& bbox)
     {
         if (!MeasurePageRaster(pageBounds, rotation, bucket, transform, bbox)) { return false; }

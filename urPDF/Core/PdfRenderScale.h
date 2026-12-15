@@ -90,6 +90,12 @@ namespace urpdf
         return selected;
     }
 
+    constexpr int NormalizeRotation(int rotation) noexcept
+    {
+        rotation %= 360;
+        return rotation < 0 ? rotation + 360 : rotation;
+    }
+
     inline double PageRenderScale(double pdfWidth, double pdfHeight, int rotation, double layoutWidth, double layoutHeight, double zoom, double dpiScale, double borderThickness = 1.0) noexcept
     {
         if (!std::isfinite(pdfWidth) || !std::isfinite(pdfHeight) || !std::isfinite(layoutWidth) || !std::isfinite(layoutHeight) || !std::isfinite(zoom) || !std::isfinite(dpiScale) || !std::isfinite(borderThickness) || borderThickness < 0.0 || pdfWidth <= 0.0 || pdfHeight <= 0.0 || zoom <= 0.0 || dpiScale <= 0.0)
@@ -97,7 +103,7 @@ namespace urpdf
             return 0.0;
         }
 
-        rotation = (rotation % 360 + 360) % 360;
+        rotation = NormalizeRotation(rotation);
         if (rotation == 90 || rotation == 270)
         {
             std::swap(pdfWidth, pdfHeight);

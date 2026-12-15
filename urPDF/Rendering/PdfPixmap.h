@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/PageCoordinateGeometry.h"
+#include "Core/PdfRenderScale.h"
 #include "Pdf/MuPdfRuntime.h"
 
 #include <atomic>
@@ -102,7 +103,7 @@ namespace winrt::urPDF::implementation
         std::unordered_map<int, std::shared_ptr<PdfTilePage>> m_pages;
     };
 
-    int NormalizeRotation(int rotation) noexcept;
+    using urpdf::NormalizeRotation;
     bool TryPageRasterBounds(
         fz_rect pageBounds,
         int rotation,

@@ -101,9 +101,8 @@ namespace winrt::urPDF::implementation
         // Match the exact arranged size used by the overlay mapping, including
         // layout rounding. The grid removes the page border before mapping.
         const auto size = entry->state.DisplaySize();
-        const auto border = parts->border.BorderThickness();
-        page.rect.width = size.width + border.Left + border.Right;
-        page.rect.height = size.height + border.Top + border.Bottom;
+        page.rect.width = size.width + page.border.left + page.border.right;
+        page.rect.height = size.height + page.border.top + page.border.bottom;
         return parts->tiles;
     }
 
