@@ -8,7 +8,9 @@ namespace urpdf
     std::optional<ScrollOffsets> RestoreDpiOffsets(ViewportGeometry const& before,
         ViewportGeometry const& after) noexcept
     {
-        if (before.zoom != after.zoom || !ToLayoutViewport(before) || !ToLayoutViewport(after)) { return {}; }
+        if (before.zoom != after.zoom || !ToLayoutViewport(before) || !ToLayoutViewport(after)
+            || !std::isfinite(after.scrollableWidth) || after.scrollableWidth < 0
+            || !std::isfinite(after.scrollableHeight) || after.scrollableHeight < 0) { return {}; }
         const auto axis = [](double previous, double current, double oldSize, double size, double limit)
         {
             // Allow rounding of the two window edges at different device scales.
@@ -19,6 +21,33 @@ namespace urpdf
         const auto y = axis(before.offsetY, after.offsetY, before.height, after.height, after.scrollableHeight);
         if (x == after.offsetX && y == after.offsetY) { return {}; }
         return ScrollOffsets{ x, y };
+    }
+
+    bool DpiRefresh::Accept(ViewportGeometry const& view) noexcept
+    {
+        if (m_pending)
+        {
+            // ScrollViewer can round offsets to a fractional DIP.
+            if (!m_target || std::abs(view.offsetX - m_target->x) > 0.5
+                || std::abs(view.offsetY - m_target->y) > 0.5) { return false; }
+            m_target.reset();
+            m_pending = false;
+        }
+        m_previous = view;
+        return true;
+    }
+
+    std::optional<ScrollOffsets> DpiRefresh::Settle(ViewportGeometry const& view) noexcept
+    {
+        // A second timer tick is a fallback if ChangeView produced no matching event.
+        if (m_pending && !m_target && m_previous)
+        {
+            m_target = RestoreDpiOffsets(*m_previous, view);
+            if (m_target) { return m_target; }
+        }
+        ForgetPosition();
+        m_pending = false;
+        return {};
     }
 
     void PageRenderView::AddPage(ViewportGeometry const& viewport, PageRenderTarget const& page,

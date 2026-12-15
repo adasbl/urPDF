@@ -1,4 +1,5 @@
 #include "CppUnitTest.h"
+#include <limits>
 #include "Core/PageRenderQueue.h"
 #include "Core/RenderCoverage.h"
 #include "Core/TileBufferSlot.h"
@@ -245,6 +246,98 @@ namespace urPDFTests
             after.offsetX = 0;
             after.zoom = 2;
             Assert::IsFalse(urpdf::RestoreDpiOffsets(before, after).has_value());
+        }
+
+        TEST_METHOD(DpiTransitionSkipsTransientLayoutsAndStartsSwapAtTheStableView)
+        {
+            using namespace urpdf;
+            using namespace std::chrono_literals;
+            DpiRefresh dpi;
+            TileSwap swap;
+            const auto view = ViewAt(513, 256);
+            const auto start = TileSwap::Clock::time_point{};
+            const auto present = [&](double scale, auto elapsed)
+            {
+                return swap.Evaluate({ 1, 1, 0, 4, scale }, view.wanted, start + elapsed,
+                    [](auto const&) { return false; }, [](auto const&) { return false; });
+            };
+            ViewportGeometry stable{ 1474, 5866.38, 1422.67, 692.667, 4, 0, 0, 2948, 11733 };
+            Assert::IsTrue(dpi.Accept(stable));
+            Assert::IsTrue(present(1.5, 0ms) == TilePresentation::progressive);
+            dpi.Begin();
+            Assert::IsFalse(dpi.Accept({ 0, 0, 2136, 1084, 4 }));
+            stable.width = 1422;
+            stable.height = 692;
+            Assert::IsFalse(dpi.Settle(stable).has_value());
+            Assert::IsTrue(dpi.Accept(stable));
+            Assert::IsTrue(present(1, 200ms) == TilePresentation::waiting);
+            dpi.Begin();
+            Assert::IsFalse(dpi.Accept({ 0, 0, 946.667, 431.333, 4 }));
+            stable.height = 693.333;
+            Assert::IsFalse(dpi.Settle(stable).has_value());
+            Assert::IsTrue(dpi.Accept(stable));
+            Assert::IsTrue(present(1.5, 420ms) == TilePresentation::waiting);
+            Assert::IsTrue(swap.Deadline() == start + 670ms);
+        }
+
+        TEST_METHOD(DpiRestoreWaitsForBothOffsetsAndFallsBackWithoutAnEvent)
+        {
+            using namespace urpdf;
+            DpiRefresh dpi;
+            const ViewportGeometry before{ 125, 480, 1344, 725, 1.5, 0, 0, 160, 500 };
+            auto clamped = before;
+            clamped.offsetX = clamped.offsetY = 0;
+            dpi.Accept(before);
+            dpi.Begin();
+            Assert::IsTrue(dpi.Settle(clamped).has_value());
+            Assert::IsFalse(dpi.Accept(clamped));
+            auto partial = before;
+            partial.offsetX = 0;
+            Assert::IsFalse(dpi.Accept(partial));
+            partial.offsetX = 124.75;
+            Assert::IsTrue(dpi.Accept(partial));
+            Assert::IsFalse(dpi.Pending());
+
+            dpi.Begin();
+            Assert::IsTrue(dpi.Settle(clamped).has_value());
+            Assert::IsFalse(dpi.Settle(clamped).has_value());
+            Assert::IsTrue(dpi.Accept(clamped));
+        }
+
+        TEST_METHOD(DpiRestorePreservesTheOriginalPositionUnlessNavigationSupersedesIt)
+        {
+            using namespace urpdf;
+            DpiRefresh dpi;
+            ViewportGeometry view{ 125, 480, 1344, 725, 1.5, 0, 0, 160, 500 };
+            dpi.Accept(view);
+            dpi.Begin();
+            view.offsetX = 0;
+            Assert::IsTrue(dpi.Settle(view).has_value());
+            dpi.Begin();
+            Assert::AreEqual(125.0, dpi.Settle(view)->x);
+            dpi.ForgetPosition();
+            Assert::IsFalse(dpi.Settle(view).has_value());
+            Assert::IsTrue(dpi.Accept(view));
+            dpi.Begin();
+            view.offsetY = 100;
+            dpi.ForgetPosition();
+            Assert::IsFalse(dpi.Settle(view).has_value());
+            Assert::IsTrue(dpi.Accept(view));
+        }
+
+        TEST_METHOD(DpiRestoreRejectsInvalidScrollRanges)
+        {
+            const urpdf::ViewportGeometry before{ 125, 480, 1344, 725, 1.5, 0, 0, 160, 500 };
+            for (double limit : { -1.0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity() })
+            {
+                auto after = before;
+                after.offsetX = after.offsetY = 0;
+                after.scrollableWidth = limit;
+                Assert::IsFalse(urpdf::RestoreDpiOffsets(before, after).has_value());
+                after.scrollableWidth = 160;
+                after.scrollableHeight = limit;
+                Assert::IsFalse(urpdf::RestoreDpiOffsets(before, after).has_value());
+            }
         }
 
         TEST_METHOD(NeedsMatchingPreviewBeforeRequestingVisibleTiles)

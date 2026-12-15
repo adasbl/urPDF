@@ -97,6 +97,7 @@ namespace winrt::urPDF::implementation
             std::function<bool()> isViewStatePending;
             std::function<double()> getRasterizationScale;
             std::function<void(int32_t)> scrollToPage;
+            std::function<void()> notifyNavigation;
         };
 
         explicit PageSelectionController(Host host);

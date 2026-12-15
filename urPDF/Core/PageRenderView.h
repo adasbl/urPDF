@@ -13,6 +13,22 @@ namespace urpdf
     std::optional<ScrollOffsets> RestoreDpiOffsets(ViewportGeometry const& before,
         ViewportGeometry const& after) noexcept;
 
+    // Keep the last stable viewport through layout changes and asynchronous ChangeView.
+    class DpiRefresh
+    {
+    public:
+        void Begin() noexcept { m_pending = true; m_target.reset(); }
+        bool Pending() const noexcept { return m_pending; }
+        void ForgetPosition() noexcept { m_previous.reset(); m_target.reset(); }
+        bool Accept(ViewportGeometry const& view) noexcept;
+        std::optional<ScrollOffsets> Settle(ViewportGeometry const& view) noexcept;
+
+    private:
+        bool m_pending{};
+        std::optional<ViewportGeometry> m_previous;
+        std::optional<ScrollOffsets> m_target;
+    };
+
     struct PageRenderTarget
     {
         PageBitmapCacheKey base;

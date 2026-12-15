@@ -52,6 +52,7 @@ namespace winrt::urPDF::implementation
             std::shared_ptr<std::atomic<bool>> workCancelled;
             PageOverlayController* overlayController{ nullptr };
 
+            std::function<void()> notifyNavigation;
             std::function<bool()> isClosed;
             std::function<std::shared_ptr<PdfDocumentSession>()> selectedSession;
             std::function<bool(std::shared_ptr<PdfDocumentSession> const&, std::uint64_t)> ownsDocument;

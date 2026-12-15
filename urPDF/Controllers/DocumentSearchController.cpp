@@ -467,6 +467,7 @@ namespace winrt::urPDF::implementation
             *matchBounds, pageBounds, pages[match.pageIndex], viewport, session->m_viewState.rotation);
         if (!offsets) { return; }
 
+        if (m_host.notifyNavigation) { m_host.notifyNavigation(); }
         m_host.pdfScrollViewer.ChangeView(offsets->x, offsets->y, nullptr);
     }
 

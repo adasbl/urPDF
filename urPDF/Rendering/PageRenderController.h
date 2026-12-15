@@ -77,7 +77,7 @@ namespace winrt::urPDF::implementation
 
         void AttachDpiObserver();
         void DetachDpiObserver();
-        void RequestDpiRefresh();
+        void NotifyNavigation();
         void RequestDpiRefreshIfPending();
         double GetRasterizationScale();
 
@@ -90,6 +90,7 @@ namespace winrt::urPDF::implementation
         bool IsClosed() const;
         std::vector<PageRenderRequest> BuildRenderQueue(int32_t pageCount, PageViewRange& viewRange,
             urpdf::ViewportGeometry const& viewport);
+        void RequestDpiRefresh();
         void ApplyPendingDpiRefresh();
         void ApplyPendingRenderZoom();
         using Ticket = urpdf::PageRenderQueue::Ticket;
@@ -124,8 +125,7 @@ namespace winrt::urPDF::implementation
         xaml::XamlRoot::Changed_revoker m_xamlRootChangedRevoker;
         dispatching::DispatcherQueueTimer m_dpiRenderTimer{ nullptr };
         double m_lastRasterizationScale{ 1.0 };
-        bool m_dpiRefreshPending{ false };
-        std::optional<urpdf::ViewportGeometry> m_lastDpiViewport;
+        urpdf::DpiRefresh m_dpiRefresh;
         dispatching::DispatcherQueueTimer m_zoomRenderTimer{ nullptr };
         std::weak_ptr<PdfDocumentSession> m_pendingZoomSession;
         bool m_tileRefreshQueued{};

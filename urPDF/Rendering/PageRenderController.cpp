@@ -116,6 +116,7 @@ namespace winrt::urPDF::implementation
         m_sizeChanged.revoke();
         try { DetachDpiObserver(); } catch (...) {}
         try { CancelPendingZoomRender(); } catch (...) {}
+        try { if (m_swapTimer) { m_swapTimer.Stop(); } } catch (...) {}
         m_swapTimer = nullptr;
         m_dpiRenderTimer = nullptr;
         m_zoomRenderTimer = nullptr;
@@ -127,7 +128,7 @@ namespace winrt::urPDF::implementation
 
     void PageRenderController::DetachRenderView()
     {
-        m_lastDpiViewport.reset();
+        m_dpiRefresh.ForgetPosition();
         m_tileSwap.Reset();
         if (m_swapTimer) { m_swapTimer.Stop(); }
         m_queue.Detach();
@@ -340,22 +341,33 @@ namespace winrt::urPDF::implementation
                 RequestDpiRefresh();
             });
 
-        RequestDpiRefresh();
+        // Initial attachment is not a monitor transition.
+        RequestTileRefresh();
     }
 
     void PageRenderController::DetachDpiObserver()
     {
         m_xamlRootChangedRevoker.revoke();
         m_observedXamlRoot = nullptr;
-        m_lastDpiViewport.reset();
+        m_dpiRefresh = {};
         if (m_dpiRenderTimer) { m_dpiRenderTimer.Stop(); }
-        m_dpiRefreshPending = false;
+    }
+
+    void PageRenderController::NotifyNavigation()
+    {
+        // An ordinary click without scrolling must not discard the stable position
+        // needed for a later monitor transition.
+        if (m_dpiRefresh.Pending() || (m_observedXamlRoot && GetRasterizationScale() != m_lastRasterizationScale))
+        {
+            m_dpiRefresh.ForgetPosition();
+        }
     }
 
     void PageRenderController::RequestDpiRefresh()
     {
         if (IsClosed() || !m_observedXamlRoot) { return; }
-        m_dpiRefreshPending = true;
+        m_dpiRefresh.Begin();
+        if (m_swapTimer) { m_swapTimer.Stop(); }
 #ifdef URPDF_RENDER_BENCHMARK
         m_benchmark.Changed();
 #endif
@@ -368,28 +380,30 @@ namespace winrt::urPDF::implementation
 
     void PageRenderController::RequestDpiRefreshIfPending()
     {
-        if (m_dpiRefreshPending) { RequestDpiRefresh(); }
+        if (m_dpiRefresh.Pending()) { RequestDpiRefresh(); }
     }
 
     void PageRenderController::ApplyPendingDpiRefresh()
     {
-        if (IsClosed() || !m_observedXamlRoot || !m_dpiRefreshPending) { return; }
+        if (IsClosed() || !m_observedXamlRoot || !m_dpiRefresh.Pending()) { return; }
         if ((m_host.isOpeningDocument && m_host.isOpeningDocument())
             || (m_host.isViewStatePending && m_host.isViewStatePending()))
         {
             return;
         }
 
+        const auto scale = m_lastRasterizationScale;
         m_host.pdfScrollViewer.UpdateLayout();
-        const auto previous = std::exchange(m_lastDpiViewport, std::nullopt);
-        m_dpiRefreshPending = false;
-        if (previous)
+        // UpdateLayout can synchronously start another DPI transition.
+        if (!m_dpiRefresh.Pending() || scale != m_lastRasterizationScale || GetRasterizationScale() != scale) { return; }
+        const auto view = ReadViewport(m_host.pdfScrollViewer, m_host.pagesRepeater);
+        if (auto offsets = m_dpiRefresh.Settle(view))
         {
-            const auto view = ReadViewport(m_host.pdfScrollViewer, m_host.pagesRepeater);
-            if (auto offsets = urpdf::RestoreDpiOffsets(*previous, view))
-            {
-                m_host.pdfScrollViewer.ChangeView(offsets->x, offsets->y, nullptr, true);
-            }
+            // Arm the fallback first, since ViewChanged may also run synchronously.
+            m_dpiRenderTimer.Start();
+            if (m_host.pdfScrollViewer.ChangeView(offsets->x, offsets->y, nullptr, true)) { return; }
+            m_dpiRenderTimer.Stop();
+            m_dpiRefresh.Settle(view);
         }
         if (m_host.overlayController) { m_host.overlayController->RefreshRealizedPageOverlays(); }
         RenderVisiblePagesAsync();
@@ -515,7 +529,12 @@ namespace winrt::urPDF::implementation
             // enumerate a newly visible full sheet at the old high render scale.
             if (m_pendingZoomSession.lock() == session && viewport.zoom != session->m_renderZoom) { return; }
             const auto dpi = GetRasterizationScale();
-            if (!m_dpiRefreshPending && dpi == m_lastRasterizationScale) { m_lastDpiViewport = viewport; }
+            // SizeChanged can arrive before XamlRoot.Changed. Keep the old visuals
+            // and do not start a tile swap until both scale and offsets have settled.
+            if (m_observedXamlRoot && dpi != m_lastRasterizationScale) { return; }
+            const bool restoring = m_dpiRefresh.Pending();
+            if (!m_dpiRefresh.Accept(viewport)) { return; }
+            if (restoring) { m_dpiRenderTimer.Stop(); }
             PageViewRange range;
             const auto pages = BuildRenderQueue(session->m_pagecount, range, viewport);
             session->m_retainedPageFirst = range.keepFirst;
@@ -594,6 +613,7 @@ namespace winrt::urPDF::implementation
             {
                 return session->m_renderedPages[key.pageIndex].Ready(key, generation) || m_pageBitmapCache.Contains(key);
             };
+            const auto previousDeadline = m_tileSwap.Waiting() ? m_tileSwap.Deadline() : urpdf::TileSwap::Clock::time_point{};
             const auto presentation = m_tileSwap.Evaluate({ session->m_documentId, generation,
                 NormalizeRotation(session->m_viewState.rotation), session->m_renderZoom, dpi }, view.wanted, now,
                 [&](auto const& key)
@@ -610,8 +630,9 @@ namespace winrt::urPDF::implementation
                     if (slot.bitmap) { view.wanted.try_emplace(slot.bitmapKey, urpdf::BitmapPriority::retainedBitmap); }
                 }
                 if (m_host.overlayController) { m_host.overlayController->Tiles().ProtectPrevious(view.wanted, visiblePages); }
-                if (m_swapTimer && !m_swapTimer.IsRunning())
+                if (m_swapTimer && (!m_swapTimer.IsRunning() || previousDeadline != m_tileSwap.Deadline()))
                 {
+                    m_swapTimer.Stop();
                     m_swapTimer.Interval(std::chrono::ceil<std::chrono::milliseconds>(m_tileSwap.Deadline() - now));
                     m_swapTimer.Start();
                 }
@@ -934,8 +955,9 @@ namespace winrt::urPDF::implementation
 
     void PageRenderController::UpdateRenderZoom(std::shared_ptr<PdfDocumentSession> const& session, double zoom, bool isIntermediate)
     {
-        if (m_dpiRefreshPending && isIntermediate) { m_lastDpiViewport.reset(); }
         const bool zoomChanged = session->m_viewState.zoom != zoom;
+        // An intermediate layout notification can also come from ChangeView itself.
+        if (zoomChanged) { NotifyNavigation(); }
 #ifdef URPDF_RENDER_BENCHMARK
         if (zoomChanged) { m_benchmark.Changed(); }
 #endif

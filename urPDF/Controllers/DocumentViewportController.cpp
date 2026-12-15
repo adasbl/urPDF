@@ -671,6 +671,7 @@ namespace winrt::urPDF::implementation
 
         const double pageTop = (pageRects[page - 1].Y + m_host.pagesRepeater.ActualOffset().y) * zoom;
         const double targetOffset = std::clamp(pageTop, 0.0, (std::max)(0.0, scrollViewer.ScrollableHeight()));
+        if (m_host.renderController) { m_host.renderController->NotifyNavigation(); }
         scrollViewer.ChangeView(nullptr, targetOffset, nullptr);
     }
 
