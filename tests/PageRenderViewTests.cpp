@@ -1,7 +1,7 @@
 #include "CppUnitTest.h"
 #include <limits>
 #include "Core/PageRenderQueue.h"
-#include "Core/RenderCoverage.h"
+#include "Core/RenderDiagnostics.h"
 #include "Core/TileBufferSlot.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -37,6 +37,82 @@ namespace urPDFTests
     TEST_CLASS(PageRenderViewTests)
     {
     public:
+        TEST_METHOD(DisabledDiagnosticsKeepCountersAndRejectLateTiming)
+        {
+            using namespace urpdf;
+            RenderDiagnostics diagnostics;
+            DocumentRenderMetrics doc;
+            const auto key = ViewAt(513).requests.at(1).key;
+            PageRenderMetrics result;
+            result.pixelCount = 100;
+            result.recordedList = true;
+            result.status = PageRenderOutcome::applied;
+            const auto begin = [&]
+            {
+                diagnostics.Begin(doc, 1, 2, 0, { 0, 0, 100, 100 }, 1, 1, {}, {});
+                diagnostics.Submit(key, doc.viewTiming.sequence, 40, 1, key.renderScaleBucket);
+            };
+            begin();
+            diagnostics.Sample(doc, { 1, 0, 1, 0 }, TilePresentation::partial, {});
+            Assert::IsTrue(!diagnostics.previous && !doc.viewTiming.sequence && !doc.coverage.pages);
+            Assert::IsFalse(diagnostics.Finish(doc, key, result));
+            Assert::IsTrue(doc.partialSwaps == 1 && doc.tilesRendered == 1 && doc.listsRecorded == 1);
+            diagnostics.Enable(true);
+            begin();
+            diagnostics.Enable(false);
+            diagnostics.Enable(true);
+            Assert::IsFalse(diagnostics.Finish(doc, key, result));
+            Assert::IsTrue(!doc.lastRenderAttempt && doc.appliedRenderCount == 2);
+            begin();
+            Assert::IsTrue(diagnostics.Finish(doc, key, result));
+            Assert::AreEqual(60.0, doc.outsideTilePixels);
+        }
+
+        TEST_METHOD(SharedDiagnosticsUseSubmissionScaleAndVisibleCoverage)
+        {
+            using namespace urpdf;
+            using namespace std::chrono_literals;
+            RenderDiagnostics diagnostics;
+            diagnostics.Enable(true);
+            DocumentRenderMetrics doc;
+            const auto start = ViewTiming::Clock::time_point{};
+            const auto target = RenderScaleBucket(3);
+            const auto begin = [&](double zoom)
+            {
+                diagnostics.Begin(doc, 1, 2, 90, { 0, 0, 700, 500, zoom }, 1.5, 0.5,
+                    { { 512, 256 }, 1, 1 }, start);
+            };
+            begin(4);
+            diagnostics.Sample(doc, { 1, 0, 2, 2 }, TilePresentation::waiting, start + 5ms);
+            diagnostics.Sample(doc, { 1, 0, 2, 1 }, TilePresentation::waiting, start + 12ms);
+            Assert::IsFalse(doc.viewTiming.completeMs.has_value());
+            diagnostics.Sample(doc, { 1, 0, 2, 0 }, TilePresentation::complete, start + 24ms);
+            Assert::AreEqual(12.0, doc.viewTiming.firstTileMs.value());
+            Assert::AreEqual(24.0, doc.viewTiming.completeMs.value());
+            for (auto kind : { PageBitmapKind::fullPage, PageBitmapKind::preview, PageBitmapKind::tile })
+            {
+                begin(4);
+                const PageBitmapCacheKey key{ 1, 0, 90, kind == PageBitmapKind::preview ? RenderScaleBucket(1) : target, kind };
+                diagnostics.Submit(key, doc.viewTiming.sequence, 75, 2.98, target);
+                begin(6);
+                PageRenderMetrics result;
+                result.queueMs = 3;
+                result.renderMs = 5;
+                result.copyMs = 2;
+                result.pixelCount = 100;
+                Assert::IsTrue(diagnostics.Finish(doc, key, result));
+                const auto& m = doc.lastRenderAttempt.value();
+                Assert::IsTrue(m.kind == kind && m.generation == 2 && m.view + 1 == doc.viewTiming.sequence);
+                Assert::IsTrue(m.queueMs == 3 && m.renderMs == 5 && m.copyMs == 2);
+                Assert::IsTrue(m.viewportWidth == 700 && m.viewportHeight == 500 && m.dpi == 144 && m.effectiveZoom == 2);
+                Assert::IsTrue(m.tileSize == TileSize{ 512, 256 } && m.overlap == 1 && m.prefetch == 1);
+                Assert::IsTrue(m.requestedScale == 2.98 && m.canonicalScale == 3);
+                Assert::AreEqual(kind == PageBitmapKind::preview ? 1.0 : 3.0, m.renderScale);
+                Assert::AreEqual(kind == PageBitmapKind::tile ? 25.0 : 0.0, m.outsidePixels);
+            }
+            Assert::AreEqual(15.0, doc.totalRenderMs);
+        }
+
         TEST_METHOD(ActualBorderAlignsViewProtectionAndVisibleTileCoverage)
         {
             using namespace urpdf;

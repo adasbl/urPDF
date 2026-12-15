@@ -74,6 +74,9 @@ namespace winrt::urPDF::implementation
         void RestoreSlotsFromCache(std::shared_ptr<PdfDocumentSession> const& session);
         void ClearDocumentCache(std::uint64_t documentId);
         RenderMemoryMetrics GetMemoryMetrics() const;
+        // UI thread. Detailed sampling is opt-in. Process memory is queried separately.
+        void SetDiagnosticsEnabled(bool enabled);
+        urpdf::RenderDiagnostics const& Diagnostics() const noexcept { return m_diagnostics; }
 
         void AttachDpiObserver();
         void DetachDpiObserver();
@@ -99,12 +102,13 @@ namespace winrt::urPDF::implementation
         void ApplyPageBitmap(std::shared_ptr<PdfDocumentSession> const& session,
             PageBitmapCacheKey const& key, PageBitmap const& bitmap);
         void RestoreBase(std::shared_ptr<PdfDocumentSession> const& session, PageBitmapCacheKey const& key);
-        void RecordPageRenderMetrics(std::shared_ptr<PdfDocumentSession> const& session, PageRenderMetrics const& metrics) noexcept;
+        void RecordPageRenderMetrics(std::shared_ptr<PdfDocumentSession> const& session, PageBitmapCacheKey const& key,
+            urpdf::RenderJobResult const& metrics) noexcept;
         bool QueueBase(std::shared_ptr<PdfDocumentSession> const& session, Ticket const& job);
         bool QueueTile(std::shared_ptr<PdfDocumentSession> const& session, Ticket const& job, urpdf::PixmapBounds bounds);
         bool Current(std::shared_ptr<PdfDocumentSession> const& session, Ticket const& job);
         void CompletePageRender(std::shared_ptr<PdfDocumentSession> const& session, Ticket const& job,
-            PageRenderMetrics metrics, std::optional<SoftwarePageBitmap> bitmap, std::exception_ptr error);
+            urpdf::RenderJobResult metrics, std::optional<SoftwarePageBitmap> bitmap, std::exception_ptr error);
         void CompleteTile(std::shared_ptr<PdfDocumentSession> const& session, Ticket const& job,
             SoftwareTileBitmap& bitmap, std::exception_ptr error);
 
@@ -116,6 +120,7 @@ namespace winrt::urPDF::implementation
 #else
         PageBitmapCache m_pageBitmapCache;
 #endif
+        urpdf::RenderDiagnostics m_diagnostics;
         urpdf::PageRenderQueue m_queue;
         urpdf::TileSwap m_tileSwap;
         dispatching::DispatcherQueueTimer m_swapTimer{ nullptr };

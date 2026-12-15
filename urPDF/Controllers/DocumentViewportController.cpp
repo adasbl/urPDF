@@ -1,4 +1,7 @@
 #include "pch.h"
+#ifdef URPDF_RENDER_BENCHMARK
+#include "Rendering/RenderBenchmark.h"
+#endif
 
 // Corresponding
 #include "Controllers/DocumentViewportController.h"
@@ -540,11 +543,10 @@ namespace winrt::urPDF::implementation
                 }
             }
 #ifdef URPDF_RENDER_BENCHMARK
-            wchar_t percent[16]{};
-            const auto length = GetEnvironmentVariableW(L"URPDF_BENCH_ZOOM", percent, 16);
-            if (length && length < 16 && _wtoi(percent) > 0)
+            const auto zoomMilli = RenderBenchmark::Option(L"URPDF_BENCH_ZOOM", 0, 1000000);
+            if (zoomMilli > 0 && session->m_baseLayoutScale > 0)
             {
-                zoom = _wtoi(percent) / (1000.0 * session->m_baseLayoutScale);
+                zoom = zoomMilli / (1000.0 * session->m_baseLayoutScale);
                 m_pendingPageFit.reset();
             }
 #endif

@@ -204,6 +204,7 @@
     <ClInclude Include="Core\PageCoordinateMapping.h" />
     <ClInclude Include="Core\PageTileGeometry.h" />
     <ClInclude Include="Core\PageRenderView.h" />
+    <ClInclude Include="Core\RenderDiagnostics.h" />
     <ClInclude Include="Core\RenderCoverage.h" />
     <ClInclude Include="Core\PageRenderQueue.h" />
     <ClInclude Include="Core\PageOverlayState.h" />

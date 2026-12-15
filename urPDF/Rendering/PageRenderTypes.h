@@ -3,7 +3,7 @@
 // Project
 #include "Core/PageCoordinateGeometry.h"
 #include "Core/BitmapLru.h"
-#include "Core/RenderCoverage.h"
+#include "Core/RenderDiagnostics.h"
 
 // External libraries
 extern "C" {
@@ -29,35 +29,9 @@ namespace winrt::urPDF::implementation
         error
     };
 
-    enum class PageRenderOutcome
-    {
-        applied,
-        discarded,
-        error
-    };
-
-    struct PageRenderMetrics
-    {
-        urpdf::PageBitmapKind kind{};
-        double queueMs{}, copyMs{}, requestedScale{}, canonicalScale{}, dpi{}, effectiveZoom{};
-        double viewportWidth{}, viewportHeight{}, outsidePixels{};
-        int prefetch{}, overlap{};
-        bool recordedList{};
-        double elapsedMs{ 0.0 };
-        std::uint64_t generation{ 0 };
-        double zoom{ 1.0 };
-        double renderScale{ 0.0 };
-        int renderScaleBucket{ 0 };
-        int rotation{ 0 };
-        bool bitmapCreated{ false };
-        int32_t pixelWidth{ 0 };
-        int32_t pixelHeight{ 0 };
-        std::uint64_t pixelCount{ 0 };
-        std::uint64_t estimatedBufferBytes{ 0 };
-        std::uint64_t documentId{ 0 };
-        int32_t pageNumber{ 0 };
-        PageRenderOutcome status{ PageRenderOutcome::discarded };
-    };
+    using urpdf::PageRenderMetrics;
+    using urpdf::PageRenderOutcome;
+    using urpdf::DocumentRenderMetrics;
 
     struct RenderMemoryMetrics
     {
@@ -71,22 +45,6 @@ namespace winrt::urPDF::implementation
         std::size_t activeTileImages{}, pooledTileImages{};
         std::uint64_t workingSetBytes{};
         std::uint64_t privateBytes{};
-    };
-
-    struct DocumentRenderMetrics
-    {
-        urpdf::ViewTiming viewTiming;
-        urpdf::RenderCoverage coverage;
-        std::uint64_t tilesRendered{}, listsRecorded{}, partialSwaps{};
-        double outsideTilePixels{};
-        std::optional<std::chrono::steady_clock::time_point> openStartedAt;
-        std::optional<double> firstPageAttachedMs;
-        std::optional<int32_t> firstVisiblePageIndex;
-        std::optional<PageRenderMetrics> lastRenderAttempt;
-        double totalRenderMs{ 0.0 };
-        std::uint64_t appliedRenderCount{ 0 };
-        std::uint64_t discardedRenderCount{ 0 };
-        std::uint64_t failedRenderCount{ 0 };
     };
 
     // A bitmap and the exact raster geometry that produced it travel together.
@@ -115,7 +73,6 @@ namespace winrt::urPDF::implementation
         std::optional<PageBitmap> bitmap;
         std::uint64_t generation{ 0 };
         urpdf::PageBitmapCacheKey bitmapKey{};
-        std::optional<PageRenderMetrics> lastRenderMetrics;
 
         bool Ready(urpdf::PageBitmapCacheKey const& key, std::uint64_t current) const noexcept
         {

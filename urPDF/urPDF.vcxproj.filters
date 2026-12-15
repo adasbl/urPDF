@@ -319,6 +319,9 @@
     <ClInclude Include="Core\PageRenderView.h">
       <Filter>Core</Filter>
     </ClInclude>
+    <ClInclude Include="Core\RenderDiagnostics.h">
+      <Filter>Core</Filter>
+    </ClInclude>
     <ClInclude Include="Core\RenderCoverage.h">
       <Filter>Core</Filter>
     </ClInclude>

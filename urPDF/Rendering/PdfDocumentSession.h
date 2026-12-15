@@ -76,7 +76,6 @@ namespace winrt::urPDF::implementation
         bool m_layoutLoaded{ false };
         std::vector<fz_rect> m_pageBounds;
         std::uint64_t m_documentId{ 0 };
-        std::uint64_t m_slotBitmapReuses{ 0 };
         DocumentRenderMetrics m_renderMetrics;
 
         int32_t m_retainedPageFirst{ 0 };

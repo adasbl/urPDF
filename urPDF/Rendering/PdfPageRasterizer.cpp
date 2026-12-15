@@ -77,7 +77,7 @@ namespace winrt::urPDF::implementation
 
     bool QueuePageTileRender(std::shared_ptr<PdfDocumentSession> const& session,
         urpdf::PageRenderQueue::Ticket const& job, std::shared_ptr<std::atomic<bool>> const& workCancelled,
-        PageBitmapCache& cache, urpdf::PixmapBounds bounds,
+        PageBitmapCache& cache, urpdf::PixmapBounds bounds, bool measure,
         std::function<void(std::optional<SoftwareTileBitmap>, std::exception_ptr)> complete)
     {
         if (!session || !session->m_runtime || !job || !workCancelled || !complete) { return false; }
@@ -96,7 +96,7 @@ namespace winrt::urPDF::implementation
         auto page = session->m_tilePages.Acquire(session->m_runtime, key.pageIndex);
         QueueMuPdfWork(std::move(registration),
             [session, cancelled, page = std::move(page), ticket = std::move(ticket), bounds,
-                queued = std::chrono::steady_clock::now()]
+                measure, queued = measure ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{}]
             {
                 using Clock = std::chrono::steady_clock;
                 using Millis = std::chrono::duration<double, std::milli>;
@@ -104,19 +104,19 @@ namespace winrt::urPDF::implementation
                 page->WithDisplayList(session->m_documentMutex, session->m_doc, cancelled,
                     [&](fz_context* context, bool recorded, Clock::time_point start)
                     {
-                        result.queueMs = Millis(start - queued).count();
+                        if (measure) { result.queueMs = Millis(start - queued).count(); }
                         result.recordedList = recorded;
                         auto* pix = page->Render(context, ticket->key.renderScaleBucket, ticket->key.rotation, bounds);
-                        const auto rendered = Clock::now();
-                        result.renderMs = Millis(rendered - start).count();
+                        const auto rendered = measure ? Clock::now() : start;
+                        if (measure) { result.renderMs = Millis(rendered - start).count(); }
                         if (!pix) { return; }
                         const auto box = fz_pixmap_bbox(context, pix);
                         result.bounds = { box.x0, box.y0, box.x1, box.y1 };
                         if (cancelled()) { fz_drop_pixmap(context, pix); return; }
                         result.source = CopyAndDropPixmap(context, pix);
-                        result.copyMs = Millis(Clock::now() - rendered).count();
+                        if (measure) { result.copyMs = Millis(Clock::now() - rendered).count(); }
                         if (result.source) { result.reservation = ticket; }
-                    });
+                    }, measure);
                 // Keep the cost and bounds even when this work became obsolete.
                 if (cancelled())
                 {
@@ -133,7 +133,7 @@ namespace winrt::urPDF::implementation
     {
         urpdf::PageRasterGeometry geometry;
         auto pix = RenderPagePixmap(ctx, doc, pageIndex, pageBounds, renderScaleBucket, rotation, geometry);
-        const auto start = std::chrono::steady_clock::now();
+        const auto start = copyMs ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
         auto bitmap = CopyAndDropPixmap(ctx, pix);
         if (copyMs) { *copyMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(); }
         if (!bitmap) { return std::nullopt; }

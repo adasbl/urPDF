@@ -33,7 +33,8 @@ namespace winrt::urPDF::implementation
         // Worker only. Take the page lock before the document lock, never the reverse.
         // Consume and drop the pixmap inside replay, before returning the context.
         template<typename Cancelled, typename Replay>
-        bool WithDisplayList(std::mutex& documentMutex, fz_document* document, Cancelled const& cancelled, Replay&& replay)
+        bool WithDisplayList(std::mutex& documentMutex, fz_document* document, Cancelled const& cancelled, Replay&& replay,
+            bool measure = false)
         {
             if (cancelled()) { return false; }
             std::lock_guard lease(m_contextMutex);
@@ -43,7 +44,7 @@ namespace winrt::urPDF::implementation
             std::unique_lock access(documentMutex, std::defer_lock);
             if (record) { access.lock(); }
             if (cancelled()) { return false; }
-            const auto start = std::chrono::steady_clock::now();
+            const auto start = measure ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
             if (record)
             {
                 if (!Record(document)) { return false; }

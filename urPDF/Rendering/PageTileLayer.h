@@ -25,6 +25,7 @@ namespace winrt::urPDF::implementation
         void Retain(urpdf::BitmapView const& view);
         void ReleaseEvicted(PageBitmapCache const& cache);
         std::size_t UncachedBytes(PageBitmapCache const& cache) const;
+        void Shutdown() noexcept;
         void Release(Canvas const& canvas);
         bool Attached(Key const& key) const { return m_active.contains(key); }
         void Present(Canvas const& canvas, Key const& key, urpdf::PageTileGeometry const& geometry,

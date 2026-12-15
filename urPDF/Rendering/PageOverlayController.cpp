@@ -70,6 +70,7 @@ namespace winrt::urPDF::implementation
             }
             m_pageOverlays.clear();
         }
+        m_tiles.Shutdown();
         m_host.runtime.reset();
         m_host.workCancelled.reset();
     }

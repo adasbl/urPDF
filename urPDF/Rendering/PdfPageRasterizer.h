@@ -34,7 +34,7 @@ namespace winrt::urPDF::implementation
     // document resources in the result. A false return means no work was queued.
     bool QueuePageTileRender(std::shared_ptr<PdfDocumentSession> const& session,
         urpdf::PageRenderQueue::Ticket const& job, std::shared_ptr<std::atomic<bool>> const& workCancelled,
-        PageBitmapCache& cache, urpdf::PixmapBounds bounds,
+        PageBitmapCache& cache, urpdf::PixmapBounds bounds, bool measure,
         std::function<void(std::optional<SoftwareTileBitmap>, std::exception_ptr)> complete);
 
     std::optional<SoftwarePageBitmap> RenderPageToSoftwareBitmap(

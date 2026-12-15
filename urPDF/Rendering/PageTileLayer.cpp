@@ -88,6 +88,16 @@ namespace winrt::urPDF::implementation
         });
     }
 
+    void PageTileLayer::Shutdown() noexcept
+    {
+        for (auto const& [key, image] : m_active)
+        {
+            try { Recycle(image); } catch (...) {}
+        }
+        m_active.clear();
+        m_pool.clear();
+    }
+
     void PageTileLayer::Release(Canvas const& canvas)
     {
         std::erase_if(m_active, [&](auto const& item)
