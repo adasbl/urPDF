@@ -23,6 +23,7 @@
 
 // Windows SDK / WinRT
 #include <winrt/Microsoft.UI.Xaml.Media.Imaging.h>
+#include <winrt/Windows.Storage.Streams.h>
 #include <psapi.h>
 
 namespace imaging = winrt::Microsoft::UI::Xaml::Media::Imaging;
@@ -155,12 +156,22 @@ namespace winrt::urPDF::implementation
             auto const& tiles = m_host.overlayController->Tiles();
             result.activeTileImages = tiles.ActiveCount();
             result.pooledTileImages = tiles.PooledCount();
+            result.uncachedTileBytes = tiles.UncachedBytes(m_pageBitmapCache);
         }
         result.pendingPageBytes = m_queue.Busy() ? m_pendingPageBytes : 0;
         result.pendingTileBytes = m_pageBitmapCache.PendingTileBytes();
         if (auto session = m_host.selectedSession ? m_host.selectedSession() : nullptr)
         {
             result.displayListCount = session->m_tilePages.RecordedCount();
+            for (int i = session->m_retainedPageFirst; i <= session->m_retainedPageLast; ++i)
+            {
+                if (static_cast<std::size_t>(i) >= session->m_renderedPages.size()) { break; }
+                auto const& slot = session->m_renderedPages[i];
+                if (slot.bitmap && !m_pageBitmapCache.Contains(slot.bitmapKey))
+                {
+                    result.uncachedSlotBytes += slot.bitmap->source.PixelBuffer().Capacity();
+                }
+            }
         }
         PROCESS_MEMORY_COUNTERS_EX counters{};
         if (K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters), sizeof(counters)))
@@ -271,7 +282,6 @@ namespace winrt::urPDF::implementation
         for (int32_t i = 0; i < slotCount; ++i)
         {
             auto& slot = session->m_renderedPages[i];
-            if (i >= range.firstVisible && i <= range.lastVisible) { continue; }
             // A retained slot must not keep an evicted offscreen image alive.
             if (i >= range.keepFirst && i <= range.keepLast
                 && (!slot.bitmap || m_pageBitmapCache.Contains(slot.bitmapKey)))
@@ -430,11 +440,9 @@ namespace winrt::urPDF::implementation
         urpdf::PageTileOptions options;
 #ifdef URPDF_RENDER_BENCHMARK
         options = m_benchmark.Options();
-        auto plan = MakePageRenderPlan(bounds, rotation, rect.Width, rect.Height, session->m_renderZoom, dpi,
-            m_benchmark.threshold, m_benchmark.preview);
-#else
-        auto plan = MakePageRenderPlan(bounds, rotation, rect.Width, rect.Height, session->m_renderZoom, dpi);
 #endif
+        auto plan = MakePageRenderPlan(bounds, rotation, rect.Width, rect.Height, session->m_renderZoom, dpi,
+            m_pageLimits.threshold, m_pageLimits.preview);
         // Keep the existing full-page resolution until a tile presenter is attached.
         // Also fall back when the requested raster exceeds MuPDF's coordinate range.
         if (!plan || (plan->mode == urpdf::PageRenderMode::tiled && !m_host.tileLayerAvailable))
@@ -458,6 +466,9 @@ namespace winrt::urPDF::implementation
         PageBitmapCacheKey const& key, PageBitmap const& bitmap)
     {
         auto& slot = session->m_renderedPages[key.pageIndex];
+        // Replacing a pinned base can free admission capacity even if the old
+        // image is still resident as a stale cache entry.
+        if (slot.bitmap && slot.bitmapKey != key) { m_queue.RetryAfterSwap(); }
         slot.bitmap = bitmap;
         slot.state = PageRenderState::ready;
         slot.bitmapKey = key;
@@ -537,6 +548,15 @@ namespace winrt::urPDF::implementation
             if (restoring) { m_dpiRenderTimer.Stop(); }
             PageViewRange range;
             const auto pages = BuildRenderQueue(session->m_pagecount, range, viewport);
+            const auto visibleCount = std::count_if(pages.begin(), pages.end(), [](auto const& page)
+            {
+                return page.priority == PageRenderPriority::visible;
+            });
+            urpdf::PagePixelLimits limits;
+#ifdef URPDF_RENDER_BENCHMARK
+            limits = { m_benchmark.threshold, m_benchmark.preview };
+#endif
+            m_pageLimits = urpdf::VisiblePageLimits(m_pageBitmapCache.Budget(), visibleCount, limits);
             session->m_retainedPageFirst = range.keepFirst;
             session->m_retainedPageLast = range.keepLast;
             ReleaseSlotsOutsideRange(session, range);
@@ -623,12 +643,6 @@ namespace winrt::urPDF::implementation
             const bool waiting = presentation == urpdf::TilePresentation::waiting;
             if (waiting)
             {
-                // These entries belong to the LRU only, never to the worker queue.
-                for (auto const& [index, visible] : visiblePages)
-                {
-                    const auto& slot = session->m_renderedPages[index];
-                    if (slot.bitmap) { view.wanted.try_emplace(slot.bitmapKey, urpdf::BitmapPriority::retainedBitmap); }
-                }
                 if (m_host.overlayController) { m_host.overlayController->Tiles().ProtectPrevious(view.wanted, visiblePages); }
                 if (m_swapTimer && (!m_swapTimer.IsRunning() || previousDeadline != m_tileSwap.Deadline()))
                 {
@@ -641,8 +655,18 @@ namespace winrt::urPDF::implementation
             {
                 if (m_swapTimer) { m_swapTimer.Stop(); }
                 for (auto const& [key, bitmap] : replacements) { ApplyPageBitmap(session, key, bitmap); }
-                if (presentation == urpdf::TilePresentation::partial) { m_queue.RetryAfterSwap(); }
+                if (presentation != urpdf::TilePresentation::progressive) { m_queue.RetryAfterSwap(); }
                 if (m_host.overlayController) { m_host.overlayController->Tiles().Retain(view.wanted); }
+            }
+            // Only the cache sees these pins. The queue keeps the actual request priorities.
+            for (auto const& [index, visible] : visiblePages)
+            {
+                const auto& slot = session->m_renderedPages[index];
+                if (slot.bitmap)
+                {
+                    view.wanted.insert_or_assign(slot.bitmapKey, waiting
+                        ? urpdf::BitmapPriority::retainedBitmap : urpdf::BitmapPriority::displayedBase);
+                }
             }
             m_pageBitmapCache.SetView(std::move(view.wanted));
 
@@ -696,7 +720,7 @@ namespace winrt::urPDF::implementation
                 if (!TryPageRasterBounds(session->m_renderedPages[key.pageIndex].pdfBounds, key.rotation,
                     key.renderScaleBucket, transform, box)) { return failed; }
                 const auto bytes = urpdf::RasterBufferBytes({ box.x0, box.y0, box.x1, box.y1 });
-                if (request.priority == urpdf::BitmapPriority::prefetch && !m_pageBitmapCache.CanStore(key, bytes))
+                if (!m_pageBitmapCache.CanStore(key, bytes))
                 {
                     return noSpace;
                 }
@@ -737,8 +761,11 @@ namespace winrt::urPDF::implementation
             || (m_host.isViewStatePending && m_host.isViewStatePending())
             || session->m_renderGeneration.load() != job->generation
             || !m_host.ownsDocument || !m_host.ownsDocument(session, job->key.documentId)) { return false; }
-        // DPI or layout can change before the debounced view refresh runs.
-        const auto page = PlanPage(session, job->key.pageIndex, true, GetRasterizationScale());
+        // Eviction and reconciling the visible layers must happen in the same UI pass.
+        const auto dpi = GetRasterizationScale();
+        if (m_dpiRefresh.Pending() || (m_observedXamlRoot && dpi != m_lastRasterizationScale)
+            || m_pendingZoomSession.lock() == session) { return false; }
+        const auto page = PlanPage(session, job->key.pageIndex, true, dpi);
         return page && page->Matches(job->key);
     }
 
@@ -884,13 +911,28 @@ namespace winrt::urPDF::implementation
                     writeable.Invalidate();
                     const PageBitmap pageBitmap{ writeable, bitmap->geometry };
                     metrics.copyMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - copyStart).count();
-                    const bool stored = m_pageBitmapCache.StoreBitmap(job->key, pageBitmap);
-                    if (!stored || job->key.kind != urpdf::PageBitmapKind::preview || !m_tileSwap.Waiting())
+                    const auto evictions = m_pageBitmapCache.GetMetrics().evictions;
+                    if (m_pageBitmapCache.StoreBitmap(job->key, pageBitmap))
                     {
-                        ApplyPageBitmap(session, job->key, pageBitmap);
+                        // A higher-priority base may evict detail tiles of another page.
+                        // Detach them in this UI pass, even if the next view is debounced.
+                        if (m_host.overlayController && m_pageBitmapCache.GetMetrics().evictions != evictions)
+                        {
+                            m_host.overlayController->Tiles().ReleaseEvicted(m_pageBitmapCache);
+                        }
+                        if (job->key.kind != urpdf::PageBitmapKind::preview || !m_tileSwap.Waiting())
+                        {
+                            ApplyPageBitmap(session, job->key, pageBitmap);
+                        }
+                        outcome = applied;
+                        metrics.status = PageRenderOutcome::applied;
                     }
-                    outcome = stored ? applied : rejected;
-                    metrics.status = PageRenderOutcome::applied;
+                    else
+                    {
+                        // Keep the previous image. A blocked preview ends the swap
+                        // through the normal partial path and retries after unpinning.
+                        outcome = rejected;
+                    }
                 }
             }
         }

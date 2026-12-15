@@ -121,6 +121,7 @@ namespace winrt::urPDF::implementation
         dispatching::DispatcherQueueTimer m_swapTimer{ nullptr };
         xaml::FrameworkElement::SizeChanged_revoker m_sizeChanged;
         std::size_t m_pendingPageBytes{};
+        urpdf::PagePixelLimits m_pageLimits;
         xaml::XamlRoot m_observedXamlRoot{ nullptr };
         xaml::XamlRoot::Changed_revoker m_xamlRootChangedRevoker;
         dispatching::DispatcherQueueTimer m_dpiRenderTimer{ nullptr };

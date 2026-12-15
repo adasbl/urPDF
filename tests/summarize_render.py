@@ -31,6 +31,12 @@ def summarize(run):
         result[key] = first[key]
     for key in ("cache", "pendingPage", "pendingTile", "lists", "active", "pool", "ws", "private"):
         result[key] = max(row[key] for row in samples)
+    # Older traces do not distinguish bitmap sources retained outside the LRU.
+    if "uncachedSlotBytes" in first and "uncachedTileBytes" in first:
+        for key in ("uncachedSlotBytes", "uncachedTileBytes"):
+            result[key] = max(row[key] for row in samples)
+        result["liveBitmapBytes"] = max(
+            row["cache"] + row["uncachedSlotBytes"] + row["uncachedTileBytes"] for row in samples)
     for key in ("hits", "misses", "rejected", "evictions", "interrupted", "partialSwaps",
                 "missingPages", "missingTiles", "busy", "book"):
         result[key] = last[key]

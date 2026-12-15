@@ -66,7 +66,7 @@ namespace winrt::urPDF::implementation
             if (Option(L"URPDF_BENCH_THRESHOLD", 16) == 8) { threshold /= 2; }
             if (Option(L"URPDF_BENCH_PRESSURE", 0)) { budget = 20ull << 20; }
             injectFailure = Option(L"URPDF_BENCH_FAIL", 0) == 1;
-            views << "ms,view,doc,rotation,dpi,zoom,w,h,x,y,tileW,tileH,ring,overlap,pages,missingPages,tiles,missingTiles,missingPixels,firstPage,firstTile,complete,interrupted,swap,attachMs,cache,peak,hits,misses,evictions,rejected,pendingPage,pendingTile,lists,active,pool,ws,private,busy,book,partialSwaps,baseScale,scrollW,scrollH,swapMs\n";
+            views << "ms,view,doc,rotation,dpi,zoom,w,h,x,y,tileW,tileH,ring,overlap,pages,missingPages,tiles,missingTiles,missingPixels,firstPage,firstTile,complete,interrupted,swap,attachMs,cache,peak,hits,misses,evictions,rejected,pendingPage,pendingTile,lists,active,pool,ws,private,busy,book,partialSwaps,baseScale,scrollW,scrollH,swapMs,uncachedSlotBytes,uncachedTileBytes\n";
             jobs << "ms,view,doc,page,kind,rotation,zoom,dpi,request,canonical,actual,col,row,w,h,queueMs,renderMs,copyMs,list,outsidePixels,status\n";
             frames << "ms\n";
             token = Composition::Rendering([this](auto const&, auto const&) { frames << Time() << '\n'; });
@@ -183,7 +183,8 @@ namespace winrt::urPDF::implementation
                 << ',' << mem.pendingPageBytes << ',' << mem.pendingTileBytes << ',' << mem.displayListCount
                 << ',' << mem.activeTileImages << ',' << mem.pooledTileImages << ',' << mem.workingSetBytes
                 << ',' << mem.privateBytes << ',' << busy << ',' << book << ',' << doc.partialSwaps
-                << ',' << base << ',' << v.scrollableWidth << ',' << v.scrollableHeight << ',' << swapMs << '\n';
+                << ',' << base << ',' << v.scrollableWidth << ',' << v.scrollableHeight << ',' << swapMs
+                << ',' << mem.uncachedSlotBytes << ',' << mem.uncachedTileBytes << '\n';
             if (!busy || coverage.Complete()) { views.flush(); }
         }
     };

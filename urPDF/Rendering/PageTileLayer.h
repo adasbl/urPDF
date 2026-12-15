@@ -9,6 +9,8 @@
 
 namespace winrt::urPDF::implementation
 {
+    class PageBitmapCache;
+
     // One pool per window. Detached images never own bitmap sources.
     class PageTileLayer
     {
@@ -21,6 +23,8 @@ namespace winrt::urPDF::implementation
         void ProtectPrevious(urpdf::BitmapView& cacheView,
             std::unordered_map<int, urpdf::LayoutViewport> const& visiblePages);
         void Retain(urpdf::BitmapView const& view);
+        void ReleaseEvicted(PageBitmapCache const& cache);
+        std::size_t UncachedBytes(PageBitmapCache const& cache) const;
         void Release(Canvas const& canvas);
         bool Attached(Key const& key) const { return m_active.contains(key); }
         void Present(Canvas const& canvas, Key const& key, urpdf::PageTileGeometry const& geometry,

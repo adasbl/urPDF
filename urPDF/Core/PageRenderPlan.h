@@ -28,6 +28,23 @@ namespace urpdf
         return TryBitmapBufferSize(width, height, bytes) && bytes / BitmapBytesPerPixel <= pixelBudget;
     }
 
+    struct PagePixelLimits
+    {
+        std::uint64_t threshold{ MaxBitmapPixels };
+        std::uint64_t preview{ MaxPreviewPixels };
+    };
+
+    // Each visible page must be able to keep its base. If even the normal preview
+    // exceeds its share, reserve half of that share for detail tiles.
+    inline PagePixelLimits VisiblePageLimits(std::size_t budget, std::size_t visiblePages,
+        PagePixelLimits limits = {}) noexcept
+    {
+        const auto share = budget / BitmapBytesPerPixel / (std::max)(std::size_t{ 1 }, visiblePages);
+        limits.threshold = (std::min)(limits.threshold, share);
+        if (limits.preview > limits.threshold) { limits.preview = limits.threshold / 2; }
+        return limits;
+    }
+
     // Measure using the rasterizer's rounding rules, without allocating a bitmap.
     template<typename Measure>
     std::optional<PageRenderPlan> PlanPageRender(double requestedScale, Measure measure,

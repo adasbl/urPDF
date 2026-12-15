@@ -25,7 +25,7 @@ namespace urpdf
 
     // Only exact keys in the current view receive protection. A tile on a
     // visible page may itself be offscreen or belong to an old scale.
-    enum class BitmapPriority { stale, prefetch, visibleTile, visiblePage, preview, retainedBitmap };
+    enum class BitmapPriority { stale, prefetch, visibleTile, visiblePage, preview, displayedBase, retainedBitmap };
     using BitmapView = std::unordered_map<PageBitmapCacheKey, BitmapPriority, PageBitmapCacheKeyHash>;
 
     inline BitmapPriority VisibleBitmapPriority(PageBitmapCacheKey const& key) noexcept
@@ -53,6 +53,7 @@ namespace urpdf
         BitmapLru& operator=(BitmapLru const&) = delete;
 
         void SetView(BitmapView view) { m_view = std::move(view); }
+        std::size_t Budget() const noexcept { return m_budget; }
         BitmapCacheMetrics GetMetrics() const noexcept { return m_metrics; }
         bool Contains(Key const& key) const { return m_entries.contains(key); }
         bool IsRequested(Key const& key) const { return Priority(key) != BitmapPriority::stale; }
@@ -80,7 +81,7 @@ namespace urpdf
             auto remaining = m_budget - bytes;
             for (auto const& [other, entry] : m_entries)
             {
-                const auto p = Priority(other);
+                const auto p = EvictionPriority(other, key);
                 if (other == key || p == BitmapPriority::stale || p < priority) { continue; }
                 if (entry.bytes > remaining) { return false; }
                 remaining -= entry.bytes;
@@ -99,10 +100,10 @@ namespace urpdf
             while (bytes > m_budget - m_metrics.bytes)
             {
                 auto victim = m_lru.rbegin();
-                auto lowest = Priority(*victim);
+                auto lowest = EvictionPriority(*victim, key);
                 for (auto it = victim; it != m_lru.rend() && lowest != BitmapPriority::stale; ++it)
                 {
-                    if (const auto p = Priority(*it); p < lowest)
+                    if (const auto p = EvictionPriority(*it, key); p < lowest)
                     {
                         lowest = p;
                         victim = it;
@@ -142,6 +143,20 @@ namespace urpdf
         {
             const auto found = m_view.find(key);
             return found == m_view.end() ? BitmapPriority::stale : found->second;
+        }
+
+        // A displayed base may yield its space only to its own replacement.
+        // During a swap retainedBitmap keeps both layers charged until presentation.
+        BitmapPriority EvictionPriority(Key const& current, Key const& incoming) const
+        {
+            const auto priority = Priority(current);
+            if (priority == BitmapPriority::displayedBase && incoming.kind != PageBitmapKind::tile
+                && current.documentId == incoming.documentId && current.pageIndex == incoming.pageIndex
+                && Priority(incoming) >= BitmapPriority::visiblePage)
+            {
+                return BitmapPriority::stale;
+            }
+            return priority;
         }
 
         void Remove(typename Entries::iterator it)

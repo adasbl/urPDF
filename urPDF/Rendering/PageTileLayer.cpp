@@ -1,7 +1,9 @@
 #include "pch.h"
 #include "Rendering/PageTileLayer.h"
+#include "Rendering/PageBitmapCache.h"
 
 #include <winrt/Microsoft.UI.Xaml.Media.h>
+#include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Microsoft.UI.Xaml.Automation.h>
 #include <winrt/Microsoft.UI.Xaml.Automation.Peers.h>
 
@@ -57,6 +59,30 @@ namespace winrt::urPDF::implementation
         {
             const auto found = view.find(item.first);
             if (found != view.end() && found->second == urpdf::BitmapPriority::visibleTile) { return false; }
+            Recycle(item.second);
+            return true;
+        });
+    }
+
+    std::size_t PageTileLayer::UncachedBytes(PageBitmapCache const& cache) const
+    {
+        std::size_t bytes{};
+        for (auto const& [key, image] : m_active)
+        {
+            if (cache.Contains(key)) { continue; }
+            if (auto bitmap = image.Source().try_as<media::Imaging::WriteableBitmap>())
+            {
+                bytes += bitmap.PixelBuffer().Capacity();
+            }
+        }
+        return bytes;
+    }
+
+    void PageTileLayer::ReleaseEvicted(PageBitmapCache const& cache)
+    {
+        std::erase_if(m_active, [&](auto const& item)
+        {
+            if (cache.Contains(item.first)) { return false; }
             Recycle(item.second);
             return true;
         });

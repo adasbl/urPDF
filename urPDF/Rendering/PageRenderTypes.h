@@ -66,6 +66,7 @@ namespace winrt::urPDF::implementation
         // the UI may temporarily own two copies during conversion.
         std::size_t pendingPageBytes{};
         std::size_t pendingTileBytes{};
+        std::size_t uncachedSlotBytes{}, uncachedTileBytes{};
         std::size_t displayListCount{};
         std::size_t activeTileImages{}, pooledTileImages{};
         std::uint64_t workingSetBytes{};

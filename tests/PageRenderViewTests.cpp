@@ -207,6 +207,54 @@ namespace urPDFTests
             Assert::IsTrue(evaluate() == complete);
         }
 
+        TEST_METHOD(TimeoutAndRejectedPreviewReleaseOnlyTheReplacingBase)
+        {
+            using namespace urpdf;
+            using namespace std::chrono_literals;
+            using enum TilePresentation;
+            const auto page = TargetPage();
+            const auto neighbor = TargetPage(1).base;
+            auto old = page.base;
+            old.kind = PageBitmapKind::fullPage;
+            const BitmapView wanted{ { page.base, BitmapPriority::preview } };
+            for (const bool timeout : { false, true })
+            {
+                BitmapLru<int> cache(20);
+                PageRenderQueue queue;
+                TileSwap swap;
+                TileViewScale scale{ 1, 1, 0, 1, 1 };
+                auto evaluate = [&](auto elapsed)
+                {
+                    return swap.Evaluate(scale, wanted, TileSwap::Clock::time_point{} + elapsed,
+                        [&](auto key) { return cache.Contains(key); },
+                        [&](auto key) { return queue.Blocked(key); });
+                };
+                cache.SetView({ { old, BitmapPriority::retainedBitmap }, { neighbor, BitmapPriority::retainedBitmap },
+                    { page.base, BitmapPriority::preview } });
+                Assert::IsTrue(cache.Store(old, 1, 12) && cache.Store(neighbor, 2, 8));
+                queue.Update(wanted, 1, 20);
+                Assert::IsTrue(evaluate(0ms) == progressive);
+                scale.zoom = 2;
+                Assert::IsTrue(evaluate(10ms) == waiting);
+                if (!timeout)
+                {
+                    const auto ticket = queue.Start(page.base);
+                    Assert::IsFalse(cache.Store(page.base, 3, 6));
+                    queue.Finish(ticket, RenderCompletion::rejected);
+                }
+                Assert::IsTrue(evaluate(timeout ? 260ms : 11ms) == partial);
+                Assert::IsTrue(cache.Contains(old) && cache.Contains(neighbor));
+                queue.RetryAfterSwap();
+                cache.SetView({ { old, BitmapPriority::displayedBase }, { neighbor, BitmapPriority::displayedBase },
+                    { page.base, BitmapPriority::preview } });
+                const auto retry = queue.Start(page.base);
+                Assert::IsTrue(retry && cache.Store(page.base, 3, 6));
+                queue.Finish(retry, RenderCompletion::applied);
+                Assert::IsFalse(queue.Busy());
+                Assert::IsTrue(cache.Contains(neighbor) && cache.Contains(page.base) && !cache.Contains(old));
+            }
+        }
+
         TEST_METHOD(ReleasingPreviousImagesRetriesMemoryPressureButNotRenderFailures)
         {
             using namespace urpdf;

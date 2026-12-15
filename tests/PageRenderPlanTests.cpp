@@ -39,6 +39,31 @@ namespace urPDFTests
             Assert::IsTrue(closer && large->previewBucket && large->previewBucket == closer->previewBucket);
         }
 
+        TEST_METHOD(MixedBookSpreadKeepsBothBasesWithinASmallCache)
+        {
+            using namespace urpdf;
+            constexpr std::size_t budget = 20u << 20;
+            const auto limits = VisiblePageLimits(budget, 2);
+            Assert::IsTrue(VisiblePageLimits(256u << 20, 2).threshold == MaxBitmapPixels);
+            Assert::IsTrue(VisiblePageLimits(budget, 1).preview == MaxPreviewPixels);
+            Assert::IsTrue(VisiblePageLimits(budget, 0).threshold == VisiblePageLimits(budget, 1).threshold);
+            std::size_t bytes{};
+            for (const fz_rect page : { fz_rect{ 0, 0, 595, 842 }, fz_rect{ 0, 0, 2384, 3370 } })
+            {
+                const double w = page.x1 * DipPerPdfPoint + 2;
+                const double h = page.y1 * DipPerPdfPoint + 2;
+                const auto plan = MakePageRenderPlan(page, 0, w, h, 1, 1, limits.threshold, limits.preview).value();
+                Assert::IsTrue(plan.targetBucket == MakePageRenderPlan(page, 0, w, h, 1, 1)->targetBucket);
+                Assert::IsTrue((plan.mode == PageRenderMode::tiled) == (page.x1 > 1000));
+                fz_matrix transform;
+                fz_irect box;
+                Assert::IsTrue(winrt::urPDF::implementation::MeasurePageRaster(page, 0,
+                    plan.previewBucket.value_or(plan.targetBucket), transform, box));
+                bytes += BitmapBytesPerPixel * (box.x1 - box.x0) * (box.y1 - box.y0);
+            }
+            Assert::IsTrue(bytes + 512 * 512 * BitmapBytesPerPixel <= budget);
+        }
+
         TEST_METHOD(DpiChangesKeepTheSameOverlayAnchorAcrossTileGrids)
         {
             constexpr fz_rect sheet{ 0, 0, 2384, 3370 };

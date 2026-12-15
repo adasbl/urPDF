@@ -158,6 +158,12 @@ in Mi pixels. `fail=1` rejects the first tile submission and `pressure=1` limits
   A negative time is unavailable. The first tile can be a cache hit. `swap` is 0 for progressive,
   1 for waiting, 2 for complete and 3 for partial. Missing pixels cover clipped target tiles
   once the grid exists. Missing bases are counted separately.
+  `uncachedSlotBytes` and `uncachedTileBytes` count bitmap buffers held by retained page slots
+  and active tile images whose keys are absent from the LRU. The summary reports the maximum
+  of their sum with cache bytes in a single sample as `liveBitmapBytes`. Pending work buffers,
+  XAML compositor resources and process memory are separate. Under pressure, each visible
+  page gets an equal share of the base budget. When a normal preview would exceed that share,
+  its pixel limit falls to half the share to leave room for details at the target scale.
 - `jobs.csv` records full pages (0), previews (1) and tiles (2). Outside pixels are measured
   against the viewport at submission, including work discarded later. Worker queue time includes
   the document lock. Copy time includes the transfer to XAML bitmap storage. Cache hits count

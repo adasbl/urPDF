@@ -50,6 +50,29 @@ namespace urPDFTests
             Assert::IsTrue(cache.GetMetrics().peakBytes == 12);
         }
 
+        TEST_METHOD(DisplayedBasesOnlyYieldToTheirOwnVisibleReplacement)
+        {
+            urpdf::BitmapLru<int> cache(20);
+            const Key neighbor{ 7, 1, 0, 10, Kind::preview };
+            const Key anotherDocument{ 8, 0, 0, 10, Kind::preview };
+            cache.SetView({ { Full, Priority::displayedBase }, { neighbor, Priority::preview },
+                { anotherDocument, Priority::preview }, { PreviewKey, Priority::prefetch },
+                { Tile(0), Priority::visibleTile } });
+            Assert::IsTrue(cache.Store(Full, 1, 12));
+            Assert::IsTrue(cache.Store(Tile(0), 2, 8));
+            Assert::IsFalse(cache.CanStore(anotherDocument, 9));
+            Assert::IsFalse(cache.Store(neighbor, 3, 10));
+            Assert::IsFalse(cache.Store(PreviewKey, 4, 8));
+            Assert::IsTrue(cache.Contains(Full) && cache.Contains(Tile(0)));
+            Assert::IsTrue(cache.Store(neighbor, 5, 8));
+            Assert::IsTrue(cache.Contains(Full) && !cache.Contains(Tile(0)));
+            cache.SetView({ { Full, Priority::displayedBase }, { neighbor, Priority::displayedBase },
+                { PreviewKey, Priority::preview } });
+            Assert::IsTrue(cache.Store(PreviewKey, 6, 12));
+            Assert::IsTrue(cache.Contains(neighbor) && !cache.Contains(Full));
+            Assert::IsTrue(cache.GetMetrics().peakBytes == 20);
+        }
+
         TEST_METHOD(IsolatesKindsDocumentsPagesRotationsScalesAndTileCoordinates)
         {
             const std::array keys{

@@ -23,6 +23,7 @@ namespace winrt::urPDF::implementation
         urpdf::TileBufferSlot::Ticket TryReserveTile(PageBitmapCacheKey const& key, urpdf::PixmapBounds bounds);
 
         void SetView(urpdf::BitmapView view) { m_cache.SetView(std::move(view)); }
+        std::size_t Budget() const noexcept { return m_cache.Budget(); }
         bool CanStore(PageBitmapCacheKey const& key, std::size_t bytes) const { return m_cache.CanStore(key, bytes); }
         bool Contains(PageBitmapCacheKey const& key) const { return m_cache.Contains(key); }
         void ClearDocumentEntries(std::uint64_t id) { m_cache.ClearDocument(id); }
