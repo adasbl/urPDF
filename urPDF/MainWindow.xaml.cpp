@@ -764,8 +764,13 @@ namespace winrt::urPDF::implementation
     {
         MainWindowUI().Visibility(xaml::Visibility::Collapsed);
 
-        RootFrame().Visibility(xaml::Visibility::Visible);
-        RootFrame().Navigate(winrt::xaml_typename<winrt::urPDF::AboutPage>());
+        RootFrame().IsHitTestVisible(true);
+        if (!RootFrame().Navigate(winrt::xaml_typename<winrt::urPDF::AboutPage>()))
+        {
+            RootFrame().IsHitTestVisible(false);
+            MainWindowUI().Visibility(xaml::Visibility::Visible);
+            return;
+        }
         if (auto aboutPage = RootFrame().Content().try_as<winrt::urPDF::AboutPage>())
         {
             aboutPage.BackRequested([weakThis = get_weak()](auto const&, auto const&)
@@ -773,7 +778,8 @@ namespace winrt::urPDF::implementation
                 if (auto self = weakThis.get())
                 {
                     self->RootFrame().Content(nullptr);
-                    self->RootFrame().Visibility(xaml::Visibility::Collapsed);
+                    self->RootFrame().BackStack().Clear();
+                    self->RootFrame().IsHitTestVisible(false);
                     self->MainWindowUI().Visibility(xaml::Visibility::Visible);
                 }
             });

@@ -1082,7 +1082,7 @@
             </Border>
         </Grid>
 
-        <Frame x:Name="RootFrame" Grid.Row="0" Grid.RowSpan="2" Visibility="Collapsed" Canvas.ZIndex="100"/>
+        <Frame x:Name="RootFrame" Grid.Row="0" Grid.RowSpan="2" IsHitTestVisible="False" Canvas.ZIndex="100"/>
 
         <Grid x:Name="SettingsOverlay"
             Grid.RowSpan="2"
