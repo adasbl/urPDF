@@ -1280,7 +1280,7 @@ namespace winrt::urPDF::implementation
     {
         if (m_isClosed || !PrintButton().IsEnabled()
             || SettingsOverlay().Visibility() == xaml::Visibility::Visible
-            || RootFrame().Visibility() == xaml::Visibility::Visible)
+            || RootFrame().Content() != nullptr)
         {
             return;
         }

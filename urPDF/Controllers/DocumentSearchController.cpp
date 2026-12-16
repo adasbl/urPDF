@@ -567,7 +567,7 @@ namespace winrt::urPDF::implementation
     {
         if (IsClosed()
             || m_host.settingsOverlay.Visibility() == xaml::Visibility::Visible
-            || m_host.rootFrame.Visibility() == xaml::Visibility::Visible)
+            || m_host.rootFrame.Content() != nullptr)
         {
             return false;
         }
