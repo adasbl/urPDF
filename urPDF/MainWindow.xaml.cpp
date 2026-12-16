@@ -41,6 +41,7 @@
 #include <winrt/Microsoft.UI.Windowing.h>
 #include <winrt/Microsoft.UI.Xaml.Input.h>
 #include <winrt/Microsoft.UI.Xaml.Media.h>
+#include <winrt/Microsoft.UI.Xaml.Media.Animation.h>
 #include <winrt/Windows.UI.Xaml.Interop.h>
 
 namespace xaml       = winrt::Microsoft::UI::Xaml;
@@ -765,7 +766,10 @@ namespace winrt::urPDF::implementation
         MainWindowUI().Visibility(xaml::Visibility::Collapsed);
 
         RootFrame().IsHitTestVisible(true);
-        if (!RootFrame().Navigate(winrt::xaml_typename<winrt::urPDF::AboutPage>()))
+        if (!RootFrame().Navigate(
+            winrt::xaml_typename<winrt::urPDF::AboutPage>(),
+            nullptr,
+            xaml::Media::Animation::DrillInNavigationTransitionInfo{}))
         {
             RootFrame().IsHitTestVisible(false);
             MainWindowUI().Visibility(xaml::Visibility::Visible);
