@@ -5,6 +5,7 @@
     xmlns:local="using:urPDF"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    NavigationCacheMode="Required"
     mc:Ignorable="d">
 
     <Grid Margin="24">
@@ -25,9 +26,8 @@
                       HorizontalContentAlignment="Stretch">
             <Border HorizontalAlignment="Stretch">
                 <StackPanel Spacing="16"
-                            Width="{Binding ViewportWidth, ElementName=AboutScrollViewer}"
                             MaxWidth="720"
-                            HorizontalAlignment="Center">
+                            HorizontalAlignment="Stretch">
 
                     <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"

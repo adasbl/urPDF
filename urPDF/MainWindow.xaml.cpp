@@ -34,6 +34,7 @@
 // Windows SDK / WinRT
 #include <microsoft.ui.xaml.window.h>
 #include <shlobj_core.h>
+#include <wil/resource.h>
 #include <winrt/Windows.ApplicationModel.DataTransfer.h>
 #include <winrt/Windows.Storage.h>
 #include <winrt/Microsoft.UI.Composition.SystemBackdrops.h>
@@ -41,6 +42,7 @@
 #include <winrt/Microsoft.UI.Windowing.h>
 #include <winrt/Microsoft.UI.Xaml.Input.h>
 #include <winrt/Microsoft.UI.Xaml.Media.h>
+#include <winrt/Microsoft.UI.Xaml.Media.Animation.h>
 #include <winrt/Windows.UI.Xaml.Interop.h>
 
 namespace xaml       = winrt::Microsoft::UI::Xaml;
@@ -485,10 +487,19 @@ namespace winrt::urPDF::implementation
             }
         });
 
+        RootFrame().Loaded([weakThis = get_weak()](auto const&, auto const&)
+        {
+            if (auto self = weakThis.get())
+            {
+                self->ScheduleAboutPageWarmup();
+            }
+        });
+
         Closed([weakThis = get_weak()](auto const&, auto const&)
         {
             if (auto self = weakThis.get())
             {
+                self->m_aboutBackRequestedRevoker.revoke();
                 if (self->m_windowFullscreenController) { self->m_windowFullscreenController->SaveWindowState(); }
                 self->ShutdownMuPdfWork();
             }
@@ -760,23 +771,81 @@ namespace winrt::urPDF::implementation
 
 
     // ABOUT
-    void MainWindow::AboutButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    void MainWindow::ScheduleAboutPageWarmup()
     {
-        MainWindowUI().Visibility(xaml::Visibility::Collapsed);
-
-        RootFrame().Visibility(xaml::Visibility::Visible);
-        RootFrame().Navigate(winrt::xaml_typename<winrt::urPDF::AboutPage>());
-        if (auto aboutPage = RootFrame().Content().try_as<winrt::urPDF::AboutPage>())
+        if (m_isClosed || m_aboutPageWarmupQueued || m_aboutPageWarmedUp)
         {
-            aboutPage.BackRequested([weakThis = get_weak()](auto const&, auto const&)
+            return;
+        }
+        auto dispatcher = DispatcherQueue();
+        if (!dispatcher)
+        {
+            return;
+        }
+        m_aboutPageWarmupQueued = dispatcher.TryEnqueue(
+            winrt::Microsoft::UI::Dispatching::DispatcherQueuePriority::Low,
+            [weakThis = get_weak()]()
             {
                 if (auto self = weakThis.get())
                 {
-                    self->RootFrame().Content(nullptr);
-                    self->RootFrame().Visibility(xaml::Visibility::Collapsed);
-                    self->MainWindowUI().Visibility(xaml::Visibility::Visible);
+                    self->WarmUpAboutPage();
                 }
             });
+    }
+
+    void MainWindow::WarmUpAboutPage()
+    {
+        if (m_isClosed || m_aboutPageWarmedUp || RootFrame().Content() != nullptr)
+        {
+            return;
+        }
+        m_aboutPageWarmedUp = true;
+
+        // Realize AboutPage and its WinUI control templates off-screen while idle
+        // so the first open plays DrillInNavigationTransitionInfo without a cold-start stall.
+        RootFrame().Opacity(0.0);
+        auto restoreOpacity = wil::scope_exit([this] { RootFrame().Opacity(1.0); });
+
+        if (RootFrame().Navigate(
+            winrt::xaml_typename<winrt::urPDF::AboutPage>(),
+            nullptr,
+            xaml::Media::Animation::SuppressNavigationTransitionInfo{}))
+        {
+            RootFrame().UpdateLayout();
+            RootFrame().Content(nullptr);
+            RootFrame().BackStack().Clear();
+        }
+    }
+
+    void MainWindow::AboutButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    {
+        m_aboutPageWarmedUp = true;
+        MainWindowUI().Visibility(xaml::Visibility::Collapsed);
+
+        RootFrame().IsHitTestVisible(true);
+        if (!RootFrame().Navigate(
+            winrt::xaml_typename<winrt::urPDF::AboutPage>(),
+            nullptr,
+            xaml::Media::Animation::DrillInNavigationTransitionInfo{}))
+        {
+            RootFrame().IsHitTestVisible(false);
+            MainWindowUI().Visibility(xaml::Visibility::Visible);
+            return;
+        }
+        if (auto aboutPage = RootFrame().Content().try_as<winrt::urPDF::AboutPage>())
+        {
+            m_aboutBackRequestedRevoker = aboutPage.BackRequested(winrt::auto_revoke,
+                [weakThis = get_weak()](auto const&, auto const&)
+                {
+                    if (auto self = weakThis.get())
+                    {
+                        self->m_aboutBackRequestedRevoker.revoke();
+                        self->RootFrame().Content(nullptr);
+                        self->RootFrame().BackStack().Clear();
+                        self->RootFrame().IsHitTestVisible(false);
+                        self->MainWindowUI().Visibility(xaml::Visibility::Visible);
+                    }
+                });
         }
     }
 
@@ -1280,7 +1349,7 @@ namespace winrt::urPDF::implementation
     {
         if (m_isClosed || !PrintButton().IsEnabled()
             || SettingsOverlay().Visibility() == xaml::Visibility::Visible
-            || RootFrame().Visibility() == xaml::Visibility::Visible)
+            || RootFrame().Content() != nullptr)
         {
             return;
         }

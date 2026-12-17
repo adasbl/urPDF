@@ -7,6 +7,7 @@
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Microsoft.UI.Xaml.h>
+#include <winrt/Microsoft.UI.Xaml.Navigation.h>
 
 namespace winrt::urPDF::implementation
 {
@@ -21,6 +22,7 @@ namespace winrt::urPDF::implementation
             // See https://github.com/microsoft/cppwinrt/tree/master/nuget#initializecomponent
         }
 
+        void OnNavigatedTo(xaml::Navigation::NavigationEventArgs const& args);
         void BackButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
 
         winrt::event_token BackRequested(foundation::EventHandler<foundation::IInspectable> const& handler);

@@ -47,7 +47,7 @@ namespace winrt::urPDF::implementation
             winrt::Microsoft::UI::Xaml::FrameworkElement searchBar{ nullptr };
             winrt::Microsoft::UI::Xaml::Controls::Control pdfScrollViewer{ nullptr };
             winrt::Microsoft::UI::Xaml::UIElement settingsOverlay{ nullptr };
-            winrt::Microsoft::UI::Xaml::UIElement rootFrame{ nullptr };
+            winrt::Microsoft::UI::Xaml::Controls::Frame rootFrame{ nullptr };
             std::function<HWND()> getWindowHandle;
             std::function<bool()> extendsContentIntoTitleBar;
             std::function<void(winrt::Microsoft::UI::Xaml::UIElement const&)> setTitleBar;

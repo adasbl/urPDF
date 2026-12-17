@@ -492,7 +492,7 @@ namespace winrt::urPDF::implementation
         if (IsClosed()
             || !m_host.mainWindowUI || m_host.mainWindowUI.Visibility() != xaml::Visibility::Visible
             || (m_host.settingsOverlay && m_host.settingsOverlay.Visibility() == xaml::Visibility::Visible)
-            || (m_host.rootFrame && m_host.rootFrame.Visibility() == xaml::Visibility::Visible))
+            || (m_host.rootFrame && m_host.rootFrame.Content() != nullptr))
         {
             return false;
         }
@@ -645,7 +645,7 @@ namespace winrt::urPDF::implementation
     {
         if (IsClosed()
             || (m_host.settingsOverlay && m_host.settingsOverlay.Visibility() == xaml::Visibility::Visible)
-            || (m_host.rootFrame && m_host.rootFrame.Visibility() == xaml::Visibility::Visible))
+            || (m_host.rootFrame && m_host.rootFrame.Content() != nullptr))
         {
             return;
         }

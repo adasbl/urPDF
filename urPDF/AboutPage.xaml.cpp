@@ -12,12 +12,21 @@
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Microsoft.UI.Xaml.h>
+#include <winrt/Microsoft.UI.Xaml.Navigation.h>
 
 namespace xaml       = winrt::Microsoft::UI::Xaml;
 namespace foundation = winrt::Windows::Foundation;
 
 namespace winrt::urPDF::implementation
 {
+    void AboutPage::OnNavigatedTo(xaml::Navigation::NavigationEventArgs const&)
+    {
+        if (auto scrollViewer = AboutScrollViewer())
+        {
+            scrollViewer.ChangeView(nullptr, 0.0, nullptr, true);
+        }
+    }
+
     void AboutPage::BackButton_Click(foundation::IInspectable const& /* sender */, xaml::RoutedEventArgs const& /* e */)
     {
         m_backRequestedEvent(*this, nullptr);
