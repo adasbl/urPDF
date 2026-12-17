@@ -178,6 +178,8 @@ namespace winrt::urPDF::implementation
         void UpdateDocumentToolbar(std::shared_ptr<PdfDocumentSession> const& session);
         void CompletePrintJob(std::exception_ptr error);
         std::shared_ptr<PdfDocumentSession> SelectedPdfDocument();
+        void ScheduleAboutPageWarmup();
+        void WarmUpAboutPage();
 
         std::shared_ptr<urpdf::MuPdfRuntime> m_runtime;
         std::shared_ptr<std::atomic<bool>> m_workCancelled{ std::make_shared<std::atomic<bool>>(false) };
@@ -196,6 +198,9 @@ namespace winrt::urPDF::implementation
         std::unique_ptr<DocumentViewportController> m_documentViewportController;
         std::unique_ptr<DocumentOpenController> m_documentOpenController;
         std::unique_ptr<TabController> m_tabController;
+        winrt::urPDF::AboutPage::BackRequested_revoker m_aboutBackRequestedRevoker;
+        bool m_aboutPageWarmupQueued{ false };
+        bool m_aboutPageWarmedUp{ false };
         bool m_isClosed{ false };
     };
 }
