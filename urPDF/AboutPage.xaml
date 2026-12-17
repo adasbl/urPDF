@@ -25,9 +25,8 @@
                       HorizontalContentAlignment="Stretch">
             <Border HorizontalAlignment="Stretch">
                 <StackPanel Spacing="16"
-                            Width="{Binding ViewportWidth, ElementName=AboutScrollViewer}"
                             MaxWidth="720"
-                            HorizontalAlignment="Center">
+                            HorizontalAlignment="Stretch">
 
                     <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
