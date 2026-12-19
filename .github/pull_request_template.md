@@ -5,6 +5,9 @@
 
 <!-- Summarize the behavior or outcome in 2–5 short imperative bullets (e.g., "Add...", "Fix...").
 Lead with a brief context sentence if there is no linked issue.
+Use a neutral, impersonal tone and describe the resulting behavior or state.
+Make the affected feature, component, or document the subject of the sentence.
+Avoid meta-references such as "This PR", "This update", or "This change".
 Keep it high-level: avoid file paths, class/method names, and low-level details unless the PR is purely CI or refactoring.
 Use **bold** for UI labels/settings and `code` for tests, commands, or config keys.
 For UI changes, include before/after screenshots or a short recording if helpful. -->
