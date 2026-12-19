@@ -483,9 +483,6 @@
     <Image Include="Assets\SplashScreen.scale-200.png">
       <Filter>Assets</Filter>
     </Image>
-    <Image Include="Assets\LockScreenLogo.scale-200.png">
-      <Filter>Assets</Filter>
-    </Image>
     <Image Include="Assets\SmallTile.scale-100.png">
       <Filter>Assets</Filter>
     </Image>
@@ -635,7 +632,6 @@
     <Image Include="Assets\PdfFileIcon.targetsize-32.png" />
     <Image Include="Assets\PdfFileIcon.targetsize-48.png" />
     <Image Include="Assets\PdfFileIcon.targetsize-256.png" />
-    <Image Include="Assets\StoreLogo.backup.png" />
   </ItemGroup>
   <ItemGroup>
     <Filter Include="Assets">
