@@ -30,6 +30,8 @@
     <MinimumVisualStudioVersion>16.0</MinimumVisualStudioVersion>
     <AppContainerApplication>false</AppContainerApplication>
     <AppxPackage>true</AppxPackage>
+    <!-- C++ WinUI projects default to Windows.Universal. Use only the device family declared in the manifest. -->
+    <AppxAddDefaultTargetDeviceFamilyItem>false</AppxAddDefaultTargetDeviceFamilyItem>
     <WindowsPackageType Condition="'$(WindowsPackageType)' == ''">MSIX</WindowsPackageType>
     <!-- Unpackaged (MSI) builds carry their own Windows App SDK; the Store build uses the framework package. -->
     <WindowsAppSDKSelfContained Condition="'$(WindowsPackageType)' == 'None' and '$(WindowsAppSDKSelfContained)' == ''">true</WindowsAppSDKSelfContained>
