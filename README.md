@@ -10,25 +10,27 @@
   </p>
 </div>
 
+---
+
 <br />
 
 > [!NOTE]
 > urPDF is under active development. Some features, including printing, may still be experimental.
 
-## Requirements
+## Running urPDF
 
-### Running urPDF
-- Windows 10 version 1809 (build 17763) or later (Windows 11 recommended).
-- Prebuilt per-user MSI installers on [GitHub Releases](https://github.com/adasbl/urPDF/releases) target `x64` (no administrator rights required).
+- **OS:** Windows 10 version 1809 (build 17763) or later (Windows 11 recommended).
+- **Installer:** Prebuilt per-user MSI installers on [GitHub Releases](https://github.com/adasbl/urPDF/releases) target `x64` (no administrator rights required).
 
-### Building from Source
+## Building from Source
+
 Source configurations exist for `x64`, `ARM64`, and `Win32`, with `x64` recommended.
 
 Building requires Visual Studio 2026 (toolset `v145`), Windows SDK `10.0.26100.0`, C++20, NuGet package restore, and `vcpkg` (MuPDF is managed via [`vcpkg.json`](vcpkg.json)).
 
-- See [`docs/building.md`](docs/building.md) for setup and build instructions (Store/MSIX and unpackaged MSI variants).
-- See [`tests/README.md`](tests/README.md) for running unit, runtime, integration, and smoke tests.
-- See [`docs/releasing.md`](docs/releasing.md) for versioning, MSI/Store packaging, and release automation.
+- **Build guide:** [`docs/building.md`](docs/building.md) (Store/MSIX and unpackaged MSI variants)
+- **Testing:** [`tests/README.md`](tests/README.md) (unit, runtime, integration, and smoke tests)
+- **Releasing:** [`docs/releasing.md`](docs/releasing.md) (versioning, MSI/Store packaging, and release automation)
 
 ## Dependencies
 - **MuPDF** — PDF parsing and rendering engine. See the [MuPDF documentation](https://mupdf.readthedocs.io/).

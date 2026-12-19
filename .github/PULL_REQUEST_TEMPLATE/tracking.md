@@ -1,8 +1,9 @@
-<!-- Title convention: `Feat/<issue>: <short lowercase summary>` (or `Fix/`, `Refactor/`, `Chore/`, `CI/`; omit `/<issue>` if there is no issue). -->
+<!-- Title convention: `Feat/<issue>: <short lowercase summary>` (or `Fix/`, `Perf/`, `Refactor/`, `Docs/`, `Chore/`, `CI/`; omit `/<issue>` if there is no issue). -->
 
 ## Summary
 
-<!-- 1–2 sentences describing what the combined feature delivers at a high level. -->
+<!-- 1–2 sentences describing what the combined feature delivers at a high level.
+For UI changes, include before/after screenshots or a short recording if helpful. -->
 
 ## Included PRs
 
@@ -13,13 +14,14 @@ Format: - **Area or feature** (#PR, #issue): brief summary of what it adds. -->
 
 ## Testing
 
-<!-- One short sentence per bullet; omit detailed checklists or extra parenthetical notes.
-Use `code` for build configs, test suites, and scripts. Example:
+<!-- One short sentence per bullet; omit detailed checklists, extra parenthetical notes, and generic CI bullets (GitHub Checks already show CI status).
+Use `code` for build configs, test suites, and scripts. Include local-only scripts (`WindowSettings.Integration.ps1`, `ActivationSmoke.ps1`, `DragSmoke.ps1`) or Store/MSIX verification when relevant.
+Put lengthy verification matrices or benchmark tables in a `<details>` block. Example:
 - Unpackaged `Debug|x64` build succeeded.
 - `urPDF.UnitTests`: X/X passed (`Debug|x64`).
 - `urPDF.RuntimeTests`: X/X passed (`Debug|x64`).
-- Manual end-to-end UI verification passed.
-- CI checks on this PR. -->
+- `ActivationSmoke.ps1`: X/X passed.
+- Manual end-to-end UI verification passed. -->
 
 -
 
