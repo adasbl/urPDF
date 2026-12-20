@@ -9,6 +9,7 @@
 #endif
 
 // Project
+#include "AboutPage.xaml.h"
 #include "AppearanceSettingsPage.xaml.h"
 #include "DefaultPdfViewerSettingsPage.xaml.h"
 #include "GeneralSettingsPage.xaml.h"
@@ -45,7 +46,8 @@ namespace winrt::urPDF::implementation
             { urpdf::SettingsCategory::Appearance, winrt::name_of<winrt::urPDF::AppearanceSettingsPage>() },
             { urpdf::SettingsCategory::General, winrt::name_of<winrt::urPDF::GeneralSettingsPage>() },
             { urpdf::SettingsCategory::DefaultPdfViewer, winrt::name_of<winrt::urPDF::DefaultPdfViewerSettingsPage>() },
-            { urpdf::SettingsCategory::Updates, winrt::name_of<winrt::urPDF::UpdatesSettingsPage>() }
+            { urpdf::SettingsCategory::Updates, winrt::name_of<winrt::urPDF::UpdatesSettingsPage>() },
+            { urpdf::SettingsCategory::About, winrt::name_of<winrt::urPDF::AboutPage>() }
         });
 
         interop::TypeName PageTypeForCategory(urpdf::SettingsCategory category)
@@ -150,6 +152,10 @@ namespace winrt::urPDF::implementation
         xaml::Navigation::NavigationEventArgs const& args)
     {
         m_currentCategory = CategoryForPageType(args.SourcePageType());
+        if (auto about = args.Content().try_as<winrt::urPDF::AboutPage>())
+        {
+            winrt::get_self<AboutPage>(about)->UseSettingsLayout();
+        }
         UpdateBreadcrumbBar();
     }
 

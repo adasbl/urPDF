@@ -1336,8 +1336,6 @@ namespace winrt::urPDF::implementation
         OverflowFitHorizontallyItem().Visibility(overflowed(FitPageSplitButton()));
         OverflowFullscreenItem().Visibility(overflowed(FullscreenButton()));
         OverflowBookViewItem().Visibility(overflowed(BookViewButton()));
-        OverflowAboutItem().Visibility(overflowed(AboutButton()));
-        OverflowAboutSeparator().Visibility(OverflowAboutItem().Visibility());
     }
 
     void MainWindow::ContextMenuPrint_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)

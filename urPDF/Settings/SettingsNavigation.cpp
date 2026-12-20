@@ -31,6 +31,12 @@ namespace urpdf
                 L"Updates",
                 L"App version and update checks",
                 L"\uE895"
+            },
+            {
+                SettingsCategory::About,
+                L"About",
+                L"App information, feedback, and licenses",
+                L"\uE946"
             }
         });
     }
