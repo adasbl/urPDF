@@ -1278,6 +1278,7 @@ namespace winrt::urPDF::implementation
 
         if (HWND hwnd = GetWindowHandle())
         {
+            m_host.appWindow.MoveInZOrderAtTop();
             ::SetForegroundWindow(hwnd);
         }
     }
