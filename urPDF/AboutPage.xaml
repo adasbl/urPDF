@@ -25,7 +25,7 @@
                       HorizontalScrollBarVisibility="Disabled"
                       HorizontalContentAlignment="Stretch">
             <Border HorizontalAlignment="Stretch">
-                <StackPanel Spacing="16"
+                <StackPanel x:Name="AboutCards" Spacing="16"
                             MaxWidth="720"
                             HorizontalAlignment="Stretch">
 
