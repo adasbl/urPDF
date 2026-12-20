@@ -8,7 +8,7 @@ This guide covers setting up the build environment, building both packaging vari
 - **Visual Studio 2026** (v18.x) with the **Desktop development with C++** workload, including the **`v145`** MSVC toolset.
 - **Windows SDK `10.0.26100.0`** (the project uses C++20).
 - **NuGet** package restore (built into Visual Studio, or `nuget.exe` for command-line builds).
-- **vcpkg** — MuPDF (`libmupdf` `1.26.10`) is managed in manifest mode via [`vcpkg.json`](../vcpkg.json).
+- **vcpkg** — MuPDF (`libmupdf` `1.28.7`) is managed in manifest mode via [`vcpkg.json`](../vcpkg.json).
   - The MSBuild project resolves `vcpkg` from the `VcpkgRoot` MSBuild property, the `VCPKG_ROOT` environment variable, or `C:\vcpkg\` automatically.
   - To match CI exactly, check out `microsoft/vcpkg` at the `builtin-baseline` commit listed in [`vcpkg.json`](../vcpkg.json) and run `bootstrap-vcpkg.bat`.
 - **.NET SDK** *(optional)* — only needed to build the WiX 7 MSI installer ([`installer/urPDF.wixproj`](../installer/urPDF.wixproj)).
