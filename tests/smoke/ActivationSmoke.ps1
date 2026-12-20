@@ -4,6 +4,14 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/SmokeLib.ps1"
 Assert-NoRunningInstance
 
+function Test-NewWindowForeground([string] $Name, [IntPtr[]] $ExistingWindows) {
+    $ok = Wait-Until {
+        $foreground = [SmokeNative]::GetForegroundWindow()
+        $ExistingWindows -notcontains $foreground -and (Get-AppWindows) -contains $foreground
+    }
+    Record $Name $ok "foreground=$([SmokeNative]::GetForegroundWindow()); previous=$($ExistingWindows -join ', '); current=$((Get-AppWindows) -join ', ')"
+}
+
 try {
     # Command-line settings commands.
     $exportFile = Join-Path $fixtures 'export.json'
@@ -34,12 +42,16 @@ try {
     Set-OpenInExisting $false
     Start-Main @(Quote $pdfA)
     Record 'Off: first launch opens file' (Wait-Until { (Get-AllTabNames) -contains 'Alpha.pdf' }) ((Get-AllTabNames) -join ', ')
+    $existingWindows = @(Get-AppWindows)
     $exit = Start-Secondary @(Quote $pdfB)
     $ok = Wait-Until { (Get-AppWindows).Count -eq 2 -and (Get-AllTabNames) -contains (Split-Path $pdfB -Leaf) }
     Record 'Off: second file redirected into new window of same process' ($ok -and $exit -eq 0) "windows=$((Get-AppWindows).Count); tabs=$((Get-AllTabNames) -join ', ')"
+    Test-NewWindowForeground 'Off: second file window comes to the foreground' $existingWindows
+    $existingWindows = @(Get-AppWindows)
     $exit = Start-Secondary @()
     $ok = Wait-Until { (Get-AppWindows).Count -eq 3 }
     Record 'Off: launch without file opens new empty window' $ok "windows=$((Get-AppWindows).Count); tabs=$((Get-AllTabNames) -join ', ')"
+    Test-NewWindowForeground 'Off: new empty window comes to the foreground' $existingWindows
     $first = (Get-AppWindows)[0]
     [SmokeNative]::PostMessage($first, 0x10, [UIntPtr]::Zero, [IntPtr]::Zero) | Out-Null
     $ok = Wait-Until { (Get-AppWindows).Count -eq 2 }
@@ -64,6 +76,7 @@ try {
     $exit = Start-Secondary @()
     $ok = Wait-Until { (Get-AppWindows).Count -eq 2 }
     Record 'On: launch without file opens new empty window' ($ok -and $exit -eq 0) "windows=$((Get-AppWindows).Count); exit=$exit"
+    Test-NewWindowForeground 'On: new empty window comes to the foreground' $existingWindows
     foreach ($window in (Get-AppWindows)) {
         if ($existingWindows -notcontains $window) {
             [SmokeNative]::PostMessage($window, 0x10, [UIntPtr]::Zero, [IntPtr]::Zero) | Out-Null
