@@ -19,6 +19,14 @@ namespace foundation = winrt::Windows::Foundation;
 
 namespace winrt::urPDF::implementation
 {
+    void AboutPage::UseSettingsLayout()
+    {
+        // Settings provides its own padding, breadcrumb and back button.
+        AboutContent().Margin(xaml::Thickness{});
+        AboutHeader().Visibility(xaml::Visibility::Collapsed);
+        AboutCards().ClearValue(xaml::FrameworkElement::MaxWidthProperty());
+    }
+
     void AboutPage::OnNavigatedTo(xaml::Navigation::NavigationEventArgs const&)
     {
         if (auto scrollViewer = AboutScrollViewer())

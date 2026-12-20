@@ -13,7 +13,8 @@ namespace urpdf
         Appearance = 0,
         General,
         DefaultPdfViewer,
-        Updates
+        Updates,
+        About
     };
 
     struct SettingsCategoryInfo
