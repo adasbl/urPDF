@@ -15,14 +15,15 @@ namespace winrt::urPDF::implementation
 
     bool PrintController::Start(urpdf::PrintJobInput input, std::shared_ptr<urpdf::MuPdfRuntime> runtime,
         winrt::Microsoft::UI::Dispatching::DispatcherQueue dispatcher,
-        std::shared_ptr<std::atomic<bool>> windowCancelled, urpdf::PrintProgress progress, Completion completed)
+        std::shared_ptr<std::atomic<bool>> windowCancelled, urpdf::PrintProgress progress, Completion completed,
+        std::optional<urpdf::GdiPrintSettings> settings)
     {
         if (IsActive() || windowCancelled->load(std::memory_order_acquire)) { return false; }
         auto cancelled = std::make_shared<std::atomic<bool>>(false);
         m_cancelled = cancelled;
         auto clearActive = wil::scope_exit([this] { Finish(); });
 
-        auto settings = urpdf::ShowGdiPrintDialog(input);
+        if (!settings) { settings = urpdf::ShowGdiPrintDialog(input); }
         if (!settings || cancelled->load(std::memory_order_acquire)) { return false; }
         auto registration = runtime->Work().TryRegister();
         if (!registration) { return false; }
