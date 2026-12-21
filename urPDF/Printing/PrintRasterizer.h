@@ -25,7 +25,7 @@ namespace urpdf
         PrintRasterPage& operator=(PrintRasterPage const&) = delete;
 
         PrintPageBounds const& Bounds() const noexcept { return m_bounds; }
-        PrintPixmap RenderBand(PrintPageLayout const& layout, PrintBand band) const;
+        PrintPixmap RenderBand(PrintPageLayout const& layout, PrintBand band, bool grayscale = false) const;
 
     private:
         friend class PrintRasterDocument;
