@@ -5,6 +5,7 @@
 #include <windows.h>
 
 #include <atomic>
+#include <array>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -43,6 +44,9 @@ namespace urpdf
         std::wstring output;
         std::vector<PrintPageRange> ranges;
         PrintScale scale{ PrintScale::fit };
+        std::vector<int> pages;
+        std::array<std::vector<unsigned char>, 2> variants;
+        bool grayscale{};
         bool center{ true };
         bool autoOrientation{ true };
         bool matchPaper{ true };
