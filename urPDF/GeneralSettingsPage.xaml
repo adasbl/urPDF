@@ -66,7 +66,7 @@
                 Description="Choose which dialog opens when you print">
                 <ComboBox x:Name="DefaultPrintDialogComboBox" Width="220"
                     SelectionChanged="DefaultPrintDialogSelection_SelectionChanged">
-                    <ComboBoxItem Content="urPDF" Tag="UrPdf"/>
+                    <ComboBoxItem Content="urPDF (recommended)" Tag="UrPdf"/>
                     <ComboBoxItem Content="Windows system dialog" Tag="System"/>
                 </ComboBox>
             </local:SettingsCard>
