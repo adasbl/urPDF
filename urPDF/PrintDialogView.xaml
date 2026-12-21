@@ -38,7 +38,7 @@
 
                 </ComboBox>
                 <Button x:Name="PropertiesButton" Content="Printer properties"/>
-                <TextBlock x:Name="DeviceMessage" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                <TextBlock x:Name="DeviceMessage" Visibility="Collapsed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                 <StackPanel x:Name="DeviceOptions" Spacing="10">
                     <NumberBox Header="Copies" x:Name="Copies" Minimum="1" Value="1" SpinButtonPlacementMode="Inline"/>
                     <CheckBox x:Name="Collate" Content="Collate"/>
@@ -71,7 +71,7 @@
                     <ComboBoxItem Content="Odd pages only"/>
                     <ComboBoxItem Content="Even pages only"/>
                 </ComboBox>
-                <TextBlock x:Name="RangeMessage" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                <TextBlock x:Name="RangeMessage" Visibility="Collapsed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                 <ComboBox x:Name="Scaling" Header="Scaling" HorizontalAlignment="Stretch" SelectedIndex="0">
                     <ComboBoxItem Content="Fit to printable area"/>
                     <ComboBoxItem Content="Shrink oversized pages"/>
@@ -89,10 +89,10 @@
                         </Border>
                     </Viewbox>
                     <ProgressRing x:Name="Loading" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="PreviewError" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="PreviewError" Visibility="Collapsed" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Grid>
                 <StackPanel Grid.Row="1" Spacing="4" Margin="0,6,0,0">
-                    <TextBlock x:Name="Estimate" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="Estimate" Visibility="Collapsed" HorizontalAlignment="Center"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
                         <Button x:Name="Previous" AutomationProperties.Name="Previous page"><SymbolIcon Symbol="Back"/></Button>
                         <TextBlock x:Name="Counter" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>

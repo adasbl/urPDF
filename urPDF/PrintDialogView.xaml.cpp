@@ -15,6 +15,12 @@ using xaml::Visibility;
 
 namespace winrt::urPDF::implementation
 {
+    static void ShowMessage(xaml::Controls::TextBlock const& label, hstring const& message)
+    {
+        label.Text(message);
+        label.Visibility(message.empty() ? Visibility::Collapsed : Visibility::Visible);
+    }
+
     // Keep driver calls separate from tracked PDF work. Only the dispatcher accesses the view.
     template<typename Work, typename Done>
     static fire_and_forget DriverTask(Microsoft::UI::Dispatching::DispatcherQueue dispatcher,
@@ -101,7 +107,7 @@ namespace winrt::urPDF::implementation
                     Configure(std::move(config));
                 }
             }
-            catch (...) { DeviceMessage().Text(L"Could not open printer properties."); }
+            catch (...) { ShowMessage(DeviceMessage(), L"Could not open printer properties."); }
         });
         Submit().Click([this](auto&&, auto&&) { Prepare(); });
         Dismiss().Click([this](auto&&, auto&&) { auto cancel = m_cancel; if (cancel) { cancel(); } });
@@ -139,7 +145,7 @@ namespace winrt::urPDF::implementation
         Subset().SelectedIndex(0);
         Scaling().SelectedIndex(0);
         RangeText().Text(L"");
-        DeviceMessage().Text(L"Finding printers...");
+        ShowMessage(DeviceMessage(), L"Finding printers...");
         m_updating = false;
         m_preview = std::make_shared<PrintPreviewController>(std::move(runtime), input.documentPath,
             input.pageCount, DispatcherQueue(), [weak = get_weak()](PreviewImage* image)
@@ -197,7 +203,7 @@ namespace winrt::urPDF::implementation
     void PrintDialogView::Failure(hstring const& message)
     {
         m_busy = false;
-        DeviceMessage().Text(message);
+        ShowMessage(DeviceMessage(), message);
         Loading().IsActive(false);
         UpdateButtons();
     }
@@ -206,7 +212,7 @@ namespace winrt::urPDF::implementation
     {
         m_ready = false;
         UpdateButtons();
-        DeviceMessage().Text(L"Checking printer settings...");
+        ShowMessage(DeviceMessage(), config.name == m_config.name ? L"" : L"Checking printer settings...");
         if (config.name != m_config.name || config.automatic != m_config.automatic ||
             config.gray != m_config.gray || config.data().dmPaperSize != m_config.data().dmPaperSize ||
             config.data().dmOrientation != m_config.data().dmOrientation || config.data().dmDuplex != m_config.data().dmDuplex)
@@ -251,7 +257,7 @@ namespace winrt::urPDF::implementation
         Copies().Value(std::clamp(int(m.dmCopies), 1, c.copies));
         Collate().IsChecked(c.collate && m.dmCollate == DMCOLLATE_TRUE);
         ColorMode().SelectedIndex(c.gray ? 1 : 0);
-        DeviceMessage().Text(c.adjusted ? L"The printer adjusted your settings. Review them before printing." : L"");
+        ShowMessage(DeviceMessage(), c.adjusted ? L"The printer adjusted your settings. Review them before printing." : L"");
         m_updating = false;
         m_ready = true;
         Refresh();
@@ -291,6 +297,7 @@ namespace winrt::urPDF::implementation
         if (range)
         {
             m_editing = true;
+            ShowMessage(RangeMessage(), L"");
             Refresh();
         }
         m_timer.Stop();
@@ -303,7 +310,7 @@ namespace winrt::urPDF::implementation
         RangeText().Visibility(Pages().SelectedIndex() == 2 ? Visibility::Visible : Visibility::Collapsed);
         m_state.Resolve(urpdf::PrintSelection(Pages().SelectedIndex()), m_input.pageCount,
             m_input.currentPage, RangeText().Text(), urpdf::PrintSubset(Subset().SelectedIndex()));
-        RangeMessage().Text(m_state.error);
+        ShowMessage(RangeMessage(), hstring(m_state.error));
         Refresh();
     }
 
@@ -320,7 +327,7 @@ namespace winrt::urPDF::implementation
             Counter().Text(L"");
             m_preview->Clear();
             ClearImage();
-            PreviewError().Text(m_state.error);
+            if (!m_editing) { ShowMessage(PreviewError(), hstring(m_state.error)); }
             return;
         }
         int page = m_state.pages[m_state.index];
@@ -339,7 +346,10 @@ namespace winrt::urPDF::implementation
             width, height, m_config.metrics, m_config.estimated};
         if (!m_preview->Matches(request))
         {
-            ClearImage();
+            // Keep the margin note stable while resizing to avoid a viewport resize loop.
+            Preview().Source(nullptr);
+            Sheet().Visibility(Visibility::Collapsed);
+            ShowMessage(PreviewError(), L"");
             Loading().IsActive(true);
             m_preview->Request(request);
         }
@@ -349,8 +359,8 @@ namespace winrt::urPDF::implementation
     {
         Preview().Source(nullptr);
         Sheet().Visibility(Visibility::Collapsed);
-        Estimate().Text(L"");
-        PreviewError().Text(L"");
+        ShowMessage(Estimate(), L"");
+        ShowMessage(PreviewError(), L"");
         Loading().IsActive(false);
     }
 
@@ -375,12 +385,12 @@ namespace winrt::urPDF::implementation
                 Preview().Height(l.imageHeight);
                 Preview().Source(bitmap);
                 Sheet().Visibility(Visibility::Visible);
-                if (image->estimated) { Estimate().Text(L"Estimated margins"); }
+                if (image->estimated) { ShowMessage(Estimate(), L"Estimated margins"); }
                 return;
             }
             catch (...) { m_preview->Clear(); }
         }
-        PreviewError().Text(L"Preview unavailable.");
+        ShowMessage(PreviewError(), L"Preview unavailable.");
     }
 
     void PrintDialogView::Prepare()
@@ -388,7 +398,7 @@ namespace winrt::urPDF::implementation
         if (!m_state.CanPrint(m_ready, m_busy) || m_editing) { return; }
         m_busy = true;
         UpdateButtons();
-        DeviceMessage().Text(L"Preparing to print...");
+        ShowMessage(DeviceMessage(), L"Preparing to print...");
         DriverTask(DispatcherQueue(), [config = m_config]() mutable { return urpdf::PreparePrinter(std::move(config)); },
             [weak = get_weak(), version = ++m_version](std::optional<urpdf::GdiPrintSettings> job)
             {
