@@ -11,6 +11,7 @@
                     <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="760"/></VisualState.StateTriggers>
                     <VisualState.Setters>
                         <Setter Target="OptionsColumn.Width" Value="328"/>
+                        <Setter Target="PreviewColumn.Width" Value="*"/>
                         <Setter Target="PreviewPanel.(Grid.Row)" Value="0"/>
                         <Setter Target="PreviewPanel.(Grid.Column)" Value="1"/>
                         <Setter Target="PreviewRow.Height" Value="0"/>
@@ -29,7 +30,7 @@
             <TextBlock x:Name="DocumentTitle" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         </Grid>
         <Grid Grid.Row="1" ColumnSpacing="12">
-            <Grid.ColumnDefinitions><ColumnDefinition x:Name="OptionsColumn"/><ColumnDefinition Width="0"/></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition x:Name="OptionsColumn"/><ColumnDefinition x:Name="PreviewColumn" Width="0"/></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition/><RowDefinition x:Name="PreviewRow"/></Grid.RowDefinitions>
             <ScrollViewer HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
               <StackPanel Spacing="10" Padding="0,0,14,10">
@@ -84,7 +85,7 @@
                 <Grid x:Name="Viewport">
                     <Viewbox Stretch="Uniform">
                         <Border x:Name="Sheet" BorderThickness="1" BorderBrush="{ThemeResource TextFillColorSecondaryBrush}" Background="White" HighContrastAdjustment="None">
-                            <Canvas x:Name="Surface"><Image x:Name="Preview" Stretch="Fill"/></Canvas>
+                            <Canvas x:Name="Surface"><Image x:Name="Preview" AutomationProperties.Name="Print preview" Stretch="Fill"/></Canvas>
                         </Border>
                     </Viewbox>
                     <ProgressRing x:Name="Loading" HorizontalAlignment="Center" VerticalAlignment="Center"/>

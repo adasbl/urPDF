@@ -36,9 +36,13 @@ namespace urpdf
     bool PrinterProperties(HWND owner, PrinterConfiguration& c)
     {
         const auto orientation = c.data().dmOrientation;
+        const auto color = c.data().dmColor;
         if (!Normalize(c, owner)) { return false; }
         if (orientation != c.data().dmOrientation) { c.automatic = false; }
-        if (c.data().dmFields & DM_COLOR) { c.gray = c.data().dmColor == DMCOLOR_MONOCHROME; }
+        if ((c.data().dmFields & DM_COLOR) && color != c.data().dmColor)
+        {
+            c.gray = c.data().dmColor == DMCOLOR_MONOCHROME;
+        }
         return true;
     }
 
@@ -51,7 +55,7 @@ namespace urpdf
         c.adjusted = !initial && (requested.dmPaperSize != m.dmPaperSize ||
             requested.dmCopies != m.dmCopies || requested.dmCollate != m.dmCollate ||
             requested.dmOrientation != m.dmOrientation || requested.dmDuplex != m.dmDuplex ||
-            requested.dmColor != m.dmColor);
+            (!c.gray && requested.dmColor != m.dmColor));
         auto cap = [&](WORD key, void* output = nullptr)
         {
             return DeviceCapabilitiesW(c.name.c_str(), nullptr, key, static_cast<wchar_t*>(output), &m);
@@ -61,7 +65,8 @@ namespace urpdf
         c.duplex = cap(DC_DUPLEX) == 1 && (m.dmFields & DM_DUPLEX);
         c.collate = cap(DC_COLLATE) == 1 && (m.dmFields & DM_COLLATE);
         c.copies = m.dmFields & DM_COPIES ? std::clamp(cap(DC_COPIES), 1, 32767) : 1;
-        if (initial || (m.dmFields & DM_COLOR)) { c.gray = m.dmColor == DMCOLOR_MONOCHROME; }
+        // MuPDF can produce grayscale even if the driver only accepts color input.
+        if (initial || !c.gray) { c.gray = (m.dmFields & DM_COLOR) && m.dmColor == DMCOLOR_MONOCHROME; }
         c.gray |= !c.color;
         c.papers.clear();
         const int count = cap(DC_PAPERS);

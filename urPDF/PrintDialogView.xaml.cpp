@@ -71,7 +71,19 @@ namespace winrt::urPDF::implementation
                 Configure(std::move(config));
             }
         });
-        auto changed = [this](auto&&, auto&&) { OptionsChanged(); };
+        auto changed = [this](auto&&, auto&&)
+        {
+            if (m_updating || !m_ready || m_busy || !m_preview) { return; }
+            Submit().IsEnabled(false);
+            // Let the combo box finish its selection before disabling driver controls.
+            if (!DispatcherQueue().TryEnqueue([weak = get_weak(), version = m_version]
+                {
+                    if (auto self = weak.get(); self && self->m_version == version) { self->OptionsChanged(); }
+                }))
+            {
+                OptionsChanged();
+            }
+        };
         PaperSize().SelectionChanged(changed);
         Duplex().SelectionChanged(changed);
         OrientationMode().SelectionChanged(changed);
