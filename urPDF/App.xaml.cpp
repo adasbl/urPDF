@@ -480,7 +480,7 @@ namespace winrt::urPDF::implementation
         });
         if (options.deferPresentation) { get_self<MainWindow>(window)->PrepareForDeferredPresentation(); }
         m_windows.push_back(window);
-        if (!options.deferPresentation) { window.Activate(); }
+        if (!options.deferPresentation) { get_self<MainWindow>(window)->BringToFront(); }
         return window;
     }
 
