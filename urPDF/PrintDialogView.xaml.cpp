@@ -44,6 +44,13 @@ namespace winrt::urPDF::implementation
     PrintDialogView::PrintDialogView()
     {
         InitializeComponent();
+        CopyOptions().SizeChanged([this](auto&&, auto&&)
+        {
+            // Reserve enough room for both controls at the current text scale.
+            const bool stack = CopyOptions().ActualWidth() < 156 + Collate().DesiredSize().Width;
+            xaml::Controls::Grid::SetColumn(Collate(), stack ? 0 : 1);
+            xaml::Controls::Grid::SetRow(Collate(), stack ? 1 : 0);
+        });
         m_timer.Interval(std::chrono::milliseconds(170));
         m_timer.Tick([weak = get_weak()](auto&&, auto&&)
         {

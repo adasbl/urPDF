@@ -33,52 +33,53 @@
             <Grid.ColumnDefinitions><ColumnDefinition x:Name="OptionsColumn"/><ColumnDefinition x:Name="PreviewColumn" Width="0"/></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition/><RowDefinition x:Name="PreviewRow"/></Grid.RowDefinitions>
             <ScrollViewer HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
-              <StackPanel Spacing="10" Padding="0,0,14,10">
-                <ComboBox x:Name="Printer" Header="Printer" HorizontalAlignment="Stretch">
-
-                </ComboBox>
-                <Button x:Name="PropertiesButton" Content="Printer properties"/>
-                <TextBlock x:Name="DeviceMessage" Visibility="Collapsed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-                <StackPanel x:Name="DeviceOptions" Spacing="10">
-                    <NumberBox Header="Copies" x:Name="Copies" Minimum="1" Value="1" SpinButtonPlacementMode="Inline"/>
-                    <CheckBox x:Name="Collate" Content="Collate"/>
-                <ComboBox x:Name="PaperSize" Header="Paper size" HorizontalAlignment="Stretch">
-
-                </ComboBox>
-                <ComboBox x:Name="OrientationMode" Header="Orientation" HorizontalAlignment="Stretch" SelectedIndex="0">
-                    <ComboBoxItem Content="Auto"/>
-                    <ComboBoxItem Content="Portrait"/>
-                    <ComboBoxItem Content="Landscape"/>
-                </ComboBox>
-                <ComboBox x:Name="Duplex" Header="Two-sided printing" HorizontalAlignment="Stretch" SelectedIndex="0">
-                    <ComboBoxItem Content="One-sided"/>
-                    <ComboBoxItem Content="Flip on long edge"/>
-                    <ComboBoxItem Content="Flip on short edge"/>
-                </ComboBox>
-                <ComboBox x:Name="ColorMode" Header="Color" HorizontalAlignment="Stretch" SelectedIndex="0">
-                    <ComboBoxItem Content="Color"/>
-                    <ComboBoxItem Content="Grayscale"/>
-                </ComboBox>
+                <StackPanel Spacing="12" Padding="0,0,16,12">
+                    <ComboBox x:Name="Printer" Header="Printer" HorizontalAlignment="Stretch"/>
+                    <HyperlinkButton x:Name="PropertiesButton" Padding="0,4" Content="Printer properties"/>
+                    <TextBlock x:Name="DeviceMessage" Visibility="Collapsed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                    <Grid x:Name="CopyOptions" ColumnSpacing="16" RowSpacing="0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <NumberBox Header="Copies" x:Name="Copies" Width="140" Minimum="1" Value="1" SpinButtonPlacementMode="Inline"/>
+                        <CheckBox x:Name="Collate" Grid.Column="1" VerticalAlignment="Bottom" Content="Collate"/>
+                    </Grid>
+                    <Border Height="1" Margin="0,8" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+                    <ComboBox x:Name="Pages" Header="Pages" HorizontalAlignment="Stretch" SelectedIndex="0">
+                        <ComboBoxItem Content="All"/>
+                        <ComboBoxItem Content="Current page"/>
+                        <ComboBoxItem Content="Custom"/>
+                    </ComboBox>
+                    <TextBox x:Name="RangeText" PlaceholderText="1-3, 5, 10-8" AutomationProperties.Name="Page range" Visibility="Collapsed"/>
+                    <ComboBox x:Name="Subset" Header="Page subset" HorizontalAlignment="Stretch" SelectedIndex="0">
+                        <ComboBoxItem Content="All pages"/>
+                        <ComboBoxItem Content="Odd pages only"/>
+                        <ComboBoxItem Content="Even pages only"/>
+                    </ComboBox>
+                    <TextBlock x:Name="RangeMessage" Visibility="Collapsed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                    <Border Height="1" Margin="0,8" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+                    <ComboBox x:Name="PaperSize" Header="Paper size" HorizontalAlignment="Stretch"/>
+                    <ComboBox x:Name="OrientationMode" Header="Orientation" HorizontalAlignment="Stretch" SelectedIndex="0">
+                        <ComboBoxItem Content="Auto"/>
+                        <ComboBoxItem Content="Portrait"/>
+                        <ComboBoxItem Content="Landscape"/>
+                    </ComboBox>
+                    <ComboBox x:Name="Scaling" Header="Scaling" HorizontalAlignment="Stretch" SelectedIndex="0">
+                        <ComboBoxItem Content="Fit to printable area"/>
+                        <ComboBoxItem Content="Shrink oversized pages"/>
+                        <ComboBoxItem Content="Actual size (100%)"/>
+                    </ComboBox>
+                    <Border Height="1" Margin="0,8" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+                    <ComboBox x:Name="Duplex" Header="Two-sided printing" HorizontalAlignment="Stretch" SelectedIndex="0">
+                        <ComboBoxItem Content="One-sided"/>
+                        <ComboBoxItem Content="Flip on long edge"/>
+                        <ComboBoxItem Content="Flip on short edge"/>
+                    </ComboBox>
+                    <ComboBox x:Name="ColorMode" Header="Color" HorizontalAlignment="Stretch" SelectedIndex="0">
+                        <ComboBoxItem Content="Color"/>
+                        <ComboBoxItem Content="Grayscale"/>
+                    </ComboBox>
+                    <HyperlinkButton x:Name="SystemButton" Content="Print using system dialog"/>
                 </StackPanel>
-                <ComboBox x:Name="Pages" Header="Pages" HorizontalAlignment="Stretch" SelectedIndex="0">
-                    <ComboBoxItem Content="All"/>
-                    <ComboBoxItem Content="Current page"/>
-                    <ComboBoxItem Content="Custom"/>
-                </ComboBox>
-                <TextBox x:Name="RangeText" PlaceholderText="1-3, 5, 10-8" AutomationProperties.Name="Page range" Visibility="Collapsed"/>
-                <ComboBox x:Name="Subset" Header="Page subset" HorizontalAlignment="Stretch" SelectedIndex="0">
-                    <ComboBoxItem Content="All pages"/>
-                    <ComboBoxItem Content="Odd pages only"/>
-                    <ComboBoxItem Content="Even pages only"/>
-                </ComboBox>
-                <TextBlock x:Name="RangeMessage" Visibility="Collapsed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-                <ComboBox x:Name="Scaling" Header="Scaling" HorizontalAlignment="Stretch" SelectedIndex="0">
-                    <ComboBoxItem Content="Fit to printable area"/>
-                    <ComboBoxItem Content="Shrink oversized pages"/>
-                    <ComboBoxItem Content="Actual size (100%)"/>
-                </ComboBox>
-                <HyperlinkButton x:Name="SystemButton" Content="Print using system dialog"/>
-              </StackPanel>
             </ScrollViewer>
             <Grid x:Name="PreviewPanel" Grid.Row="1" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="8" Padding="8">
                 <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
