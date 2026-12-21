@@ -21,6 +21,7 @@
 #include "Settings/BackdropAvailability.h"
 #include "App.xaml.h"
 #include "SettingsPage.xaml.h"
+#include "PrintDialogView.xaml.h"
 #include "AboutPage.xaml.h"
 
 // Standard C++
@@ -141,6 +142,7 @@ namespace winrt::urPDF::implementation
                 .searchBar = SearchBar(),
                 .pdfScrollViewer = PdfScrollViewer(),
                 .settingsOverlay = SettingsOverlay(),
+                .printOverlay = PrintOverlay(),
                 .rootFrame = RootFrame(),
                 .getWindowHandle = getWindowHandle,
                 .extendsContentIntoTitleBar = [this] { return ExtendsContentIntoTitleBar(); },
@@ -176,6 +178,7 @@ namespace winrt::urPDF::implementation
                 .dontAskAgainCheckBox = DefaultPdfViewerDontAskAgainCheckBox(),
                 .solidBackground = DefaultPdfViewerPromptSolidBackground(),
                 .settingsOverlay = SettingsOverlay(),
+                .printOverlay = PrintOverlay(),
                 .settingsFrame = SettingsFrame(),
                 .isClosed = [this] { return m_isClosed; },
                 .isPresentationPending = [this] { return m_windowFullscreenController->IsPresentationPending(); },
@@ -256,6 +259,7 @@ namespace winrt::urPDF::implementation
                 .searchButton = SearchButton(),
                 .pdfScrollViewer = PdfScrollViewer(),
                 .settingsOverlay = SettingsOverlay(),
+                .printOverlay = PrintOverlay(),
                 .rootFrame = RootFrame(),
                 .runtime = m_runtime,
                 .workCancelled = m_workCancelled,
@@ -320,6 +324,7 @@ namespace winrt::urPDF::implementation
                     .fileSeparator = ContextMenuFileSeparator(),
                 },
                 .settingsOverlay = SettingsOverlay(),
+                .printOverlay = PrintOverlay(),
                 .rootFrame = RootFrame(),
                 .runtime = m_runtime,
                 .workCancelled = m_workCancelled,
@@ -501,6 +506,7 @@ namespace winrt::urPDF::implementation
             {
                 self->m_aboutBackRequestedRevoker.revoke();
                 if (self->m_windowFullscreenController) { self->m_windowFullscreenController->SaveWindowState(); }
+                self->ClosePrintOverlay();
                 self->ShutdownMuPdfWork();
             }
         });
@@ -1139,7 +1145,8 @@ namespace winrt::urPDF::implementation
         BookViewButton().IsEnabled(hasDocument);
         FitPageSplitButton().IsEnabled(hasDocument);
         FullscreenButton().IsEnabled(hasDocument);
-        PrintButton().IsEnabled(hasDocument && session->m_pagecount > 0 && !m_printController.IsActive());
+        PrintButton().IsEnabled(hasDocument && session->m_pagecount > 0 && !m_printController.IsActive()
+            && PrintOverlay().Visibility() != xaml::Visibility::Visible);
     }
 
     void MainWindow::SearchButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
@@ -1601,10 +1608,11 @@ namespace winrt::urPDF::implementation
     void MainWindow::PrintButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         auto strongThis = get_strong();
-        if (m_isClosed || m_printController.IsActive()) { return; }
+        if (m_isClosed || m_printController.IsActive() || PrintOverlay().Visibility() == xaml::Visibility::Visible) { return; }
         auto session = SelectedPdfDocument();
         if (!session || !session->m_layoutLoaded || session->m_pagecount <= 0) { return; }
 
+        auto previousFocus = xaml::Input::FocusManager::GetFocusedElement(MainWindowUI().XamlRoot()).try_as<controls::Control>();
         PrintButton().IsEnabled(false);
         try
         {
@@ -1620,6 +1628,59 @@ namespace winrt::urPDF::implementation
             session.reset();
 
             const auto weakThis = get_weak();
+            if (urpdf::AppSettings::Instance().Get().defaultPrintDialog == urpdf::PrintDialogMode::System)
+            {
+                RunPrintJob(std::move(input), std::nullopt);
+                return;
+            }
+            m_printFocus = previousFocus;
+            MainWindowUI().IsHitTestVisible(false);
+            MainWindowUI().Visibility(xaml::Visibility::Collapsed);
+            PrintOverlay().Visibility(xaml::Visibility::Visible);
+            get_self<PrintDialogView>(PrintView())->Open(input, m_runtime,
+                [weakThis, input](std::optional<urpdf::GdiPrintSettings> job)
+                {
+                    if (auto self = weakThis.get())
+                    {
+                        self->ClosePrintOverlay();
+                        self->RunPrintJob(input, std::move(job));
+                    }
+                },
+                [weakThis]
+                {
+                    if (auto self = weakThis.get())
+                    {
+                        self->CompletePrintJob(nullptr);
+                        self->ClosePrintOverlay();
+                    }
+                });
+        }
+        catch (...)
+        {
+            ClosePrintOverlay();
+            CompletePrintJob(std::current_exception());
+        }
+    }
+
+    void MainWindow::ClosePrintOverlay()
+    {
+        if (PrintOverlay().Visibility() != xaml::Visibility::Visible) { return; }
+        get_self<PrintDialogView>(PrintView())->Close();
+        PrintOverlay().Visibility(xaml::Visibility::Collapsed);
+        MainWindowUI().Visibility(xaml::Visibility::Visible);
+        MainWindowUI().IsHitTestVisible(true);
+        if (!m_printFocus || !m_printFocus.Focus(xaml::FocusState::Programmatic))
+        {
+            PdfScrollViewer().Focus(xaml::FocusState::Programmatic);
+        }
+        m_printFocus = nullptr;
+    }
+
+    void MainWindow::RunPrintJob(urpdf::PrintJobInput input, std::optional<urpdf::GdiPrintSettings> settings)
+    {
+        try
+        {
+            const auto weakThis = get_weak();
             if (m_printController.Start(std::move(input), m_runtime, DispatcherQueue(), m_workCancelled,
                 [weakThis](int page, int total)
                 {
@@ -1632,7 +1693,7 @@ namespace winrt::urPDF::implementation
                 [weakThis](std::exception_ptr error)
                 {
                     if (auto self = weakThis.get()) { self->CompletePrintJob(error); }
-                }))
+                }, std::move(settings)))
             {
                 PrintStatusText().Text(L"Preparing to print...");
                 CancelPrintButton().IsEnabled(true);

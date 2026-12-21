@@ -79,6 +79,7 @@ namespace winrt::urPDF::implementation
     {
         if (IsClosed() || IsPresentationPending()
             || !m_host.prompt || m_host.prompt.Visibility() == xaml::Visibility::Visible
+            || (m_host.printOverlay && m_host.printOverlay.Visibility() == xaml::Visibility::Visible)
             || (m_host.settingsOverlay && m_host.settingsOverlay.Visibility() == xaml::Visibility::Visible))
         {
             return;

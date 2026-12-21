@@ -795,6 +795,7 @@ namespace winrt::urPDF::implementation
     void PageSelectionController::HandleClearPdfSelectionAccelerator(xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args)
     {
         if (IsClosed()
+            || (m_host.printOverlay && m_host.printOverlay.Visibility() == xaml::Visibility::Visible)
             || m_host.settingsOverlay.Visibility() == xaml::Visibility::Visible
             || m_host.rootFrame.Content() != nullptr)
         {
@@ -874,6 +875,7 @@ namespace winrt::urPDF::implementation
     void PageSelectionController::HandleSelectAllPdfTextAccelerator(xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args)
     {
         if (IsClosed() || IsTextInputFocused()
+            || (m_host.printOverlay && m_host.printOverlay.Visibility() == xaml::Visibility::Visible)
             || m_host.settingsOverlay.Visibility() == xaml::Visibility::Visible
             || m_host.rootFrame.Content() != nullptr)
         {

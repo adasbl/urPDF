@@ -566,6 +566,7 @@ namespace winrt::urPDF::implementation
     bool DocumentSearchController::CanUseDocumentSearch()
     {
         if (IsClosed()
+            || (m_host.printOverlay && m_host.printOverlay.Visibility() == xaml::Visibility::Visible)
             || m_host.settingsOverlay.Visibility() == xaml::Visibility::Visible
             || m_host.rootFrame.Content() != nullptr)
         {

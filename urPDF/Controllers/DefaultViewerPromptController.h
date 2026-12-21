@@ -22,6 +22,7 @@ namespace winrt::urPDF::implementation
             winrt::Microsoft::UI::Xaml::Controls::CheckBox dontAskAgainCheckBox{ nullptr };
             winrt::Microsoft::UI::Xaml::UIElement solidBackground{ nullptr };
             winrt::Microsoft::UI::Xaml::UIElement settingsOverlay{ nullptr };
+            winrt::Microsoft::UI::Xaml::UIElement printOverlay{ nullptr };
             winrt::Microsoft::UI::Xaml::Controls::Frame settingsFrame{ nullptr };
             std::function<bool()> isClosed;
             std::function<bool()> isPresentationPending;

@@ -82,6 +82,7 @@ namespace winrt::urPDF::implementation
             controls::MenuFlyout documentContextMenu{ nullptr };
             DocumentContextMenuParts documentContextMenuParts;
             controls::Grid settingsOverlay{ nullptr };
+            winrt::Microsoft::UI::Xaml::UIElement printOverlay{ nullptr };
             controls::Frame rootFrame{ nullptr };
             std::shared_ptr<urpdf::MuPdfRuntime> runtime;
             std::shared_ptr<std::atomic<bool>> workCancelled;
