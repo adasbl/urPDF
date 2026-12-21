@@ -207,4 +207,25 @@ namespace urpdf
         auto it = std::find(pages.begin(), pages.end(), previous);
         index = it == pages.end() ? std::min(oldIndex, pages.size() - 1) : static_cast<size_t>(it - pages.begin());
     }
+
+    PreviewLayout PreviewGeometry(PrintPageLayout layout, PrintDeviceMetrics m, double width, double height)
+    {
+        const double pw = double(m.paperWidth) / m.dpiX, ph = double(m.paperHeight) / m.dpiY;
+        const double scale = std::min(width / pw, height / ph);
+        const double sx = scale / m.dpiX, sy = scale / m.dpiY;
+        const double w = layout.destinationWidth * sx, h = layout.destinationHeight * sy;
+        const double limit = std::sqrt(double(PrintBandByteLimit / PrintBytesPerPixel));
+        const double ratio = std::min({1.0, limit / w, limit / h});
+        const int rw = std::clamp(int(std::round(w * ratio)), 1, int(limit));
+        const int rh = std::clamp(int(std::round(h * ratio)), 1, int(limit));
+        const double rx = double(rw) / layout.rasterWidth, ry = double(rh) / layout.rasterHeight;
+        layout.rasterScaleX *= rx;
+        layout.rasterTranslateX *= rx;
+        layout.rasterScaleY *= ry;
+        layout.rasterTranslateY *= ry;
+        layout.rasterWidth = rw;
+        layout.rasterHeight = rh;
+        return {pw * scale, ph * scale, (m.offsetX + layout.destinationX) * sx,
+            (m.offsetY + layout.destinationY) * sy, w, h, layout};
+    }
 }

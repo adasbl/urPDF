@@ -80,6 +80,13 @@ namespace urpdf
         bool CanPrint(bool ready, bool busy) const { return ready && !busy && !pages.empty(); }
     };
 
+    struct PreviewLayout
+    {
+        double width, height, x, y, imageWidth, imageHeight;
+        PrintPageLayout raster;
+    };
+    PreviewLayout PreviewGeometry(PrintPageLayout layout, PrintDeviceMetrics m, double width, double height);
+
     int PrintBandRowLimit(int rasterWidth, std::size_t byteLimit = PrintBandByteLimit);
     int PrintBandDestinationY(PrintPageLayout const& layout, int rasterY) noexcept;
 }

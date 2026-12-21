@@ -35,6 +35,19 @@ namespace urPDFTests
             Assert::IsTrue(s.pages == std::vector<int>{6});
         }
 
+        TEST_METHOD(PreviewHonorsPhysicalOffsetsAndMemoryBudget)
+        {
+            using namespace urpdf;
+            PrintDeviceMetrics m{600,1200,6000,12000,60,240,5800,11000};
+            auto l = CalculatePrintPageLayout({10,10,900,900}, m, PrintScale::actual);
+            auto v = PreviewGeometry(l,m,1000,2000);
+            Assert::AreEqual(10.,v.x,0.01);
+            Assert::AreEqual(20.,v.y,0.01);
+            Assert::AreEqual(v.width,v.height,0.01);
+            v = PreviewGeometry(l,m,10000,10000);
+            Assert::IsTrue(v.raster.rasterHeight <= PrintBandRowLimit(v.raster.rasterWidth));
+        }
+
         TEST_METHOD(SelectsAscendingAndDescendingRangesOnce)
         {
             const std::vector<urpdf::PrintPageRange> ranges{ { 1, 3 }, { 5, 5 }, { 10, 8 }, { 2, 2 } };
