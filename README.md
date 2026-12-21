@@ -15,7 +15,7 @@
 <br />
 
 > [!NOTE]
-> urPDF is under active development. Some features, including printing, may still be experimental.
+> urPDF is under active development. Some features may still be experimental.
 
 ## Running urPDF
 
