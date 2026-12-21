@@ -35,9 +35,18 @@ namespace urpdf
 
     bool PrinterProperties(HWND owner, PrinterConfiguration& c)
     {
-        const auto orientation = c.data().dmOrientation;
+        const auto before = c.data();
+        const auto orientation = before.dmOrientation;
         const auto color = c.data().dmColor;
         if (!Normalize(c, owner)) { return false; }
+        auto& after = c.data();
+        if (before.dmPaperSize != after.dmPaperSize ||
+            ((after.dmFields & DM_PAPERWIDTH) && before.dmPaperWidth != after.dmPaperWidth) ||
+            ((after.dmFields & DM_PAPERLENGTH) && before.dmPaperLength != after.dmPaperLength) ||
+            ((after.dmFields & DM_FORMNAME) && wcsncmp(before.dmFormName, after.dmFormName, CCHFORMNAME) != 0))
+        {
+            c.paperMode = PaperMode::manual;
+        }
         if (orientation != c.data().dmOrientation) { c.automatic = false; }
         if ((c.data().dmFields & DM_COLOR) && color != c.data().dmColor)
         {
@@ -48,10 +57,13 @@ namespace urpdf
 
     PrinterConfiguration ConfigurePrinter(PrinterConfiguration c)
     {
+        c.autoPaper.reset();
         const bool initial = c.mode.empty();
         const DEVMODEW requested = initial ? DEVMODEW{} : c.data();
         Normalize(c);
         auto& m = c.data();
+        if (initial) { c.defaultPaper = m; }
+        if (!initial && requested.dmPaperSize != m.dmPaperSize) { c.paperMode = PaperMode::manual; }
         c.adjusted = !initial && (requested.dmPaperSize != m.dmPaperSize ||
             requested.dmCopies != m.dmCopies || requested.dmCollate != m.dmCollate ||
             requested.dmOrientation != m.dmOrientation || requested.dmDuplex != m.dmDuplex ||
@@ -92,6 +104,7 @@ namespace urpdf
             c.papers.push_back({m.dmPaperSize, L"Printer default / custom", {m.dmPaperWidth, m.dmPaperLength}});
             paper = c.papers.end() - 1;
         }
+        if (initial) { c.defaultPaperName = paper->name; }
         for (int i = 0; i < 2; ++i)
         {
             if (i == 1 && (!c.automatic || !(m.dmFields & DM_ORIENTATION)))
@@ -133,7 +146,47 @@ namespace urpdf
                 c.metrics[i] = {254,254,int(w),int(h),50,50,int(w)-100,int(h)-100};
             }
         }
+        if (c.paperMode == PaperMode::matchPage)
+        {
+            c.autoPaper = std::make_shared<AutoPaperResolver>(c);
+        }
         return c;
+    }
+
+    AutoPaperResolver::AutoPaperResolver(PrinterConfiguration const& defaults) : m_defaults(defaults)
+    {
+        for (auto const& paper : defaults.papers)
+        {
+            m_sizes.push_back({paper.id, paper.size.x, paper.size.y});
+        }
+    }
+
+    std::shared_ptr<const PrinterConfiguration> AutoPaperResolver::Resolve(PrintPageBounds const& bounds)
+    {
+        const auto id = MatchPrintPaper(bounds, m_sizes);
+        if (!id || *id == m_defaults.defaultPaper.dmPaperSize) { return {}; }
+
+        std::lock_guard lock(m_mutex);
+        if (auto it = m_cache.find(*id); it != m_cache.end()) { return it->second; }
+
+        auto selected = m_defaults;
+        SelectPaper(selected, PaperMode::manual, *id);
+        std::shared_ptr<const PrinterConfiguration> result;
+        try
+        {
+            auto accepted = ConfigurePrinter(std::move(selected));
+            // Never silently change duplex, copies, color or orientation for a matched sheet.
+            if (!accepted.adjusted && accepted.gray == m_defaults.gray)
+            {
+                result = std::make_shared<PrinterConfiguration>(std::move(accepted));
+            }
+        }
+        catch (std::runtime_error const&)
+        {
+            // A listed size may be unavailable in the requested combination of options.
+        }
+        m_cache.emplace(*id, result);
+        return result;
     }
 
     GdiPrintSettings PreparePrinter(PrinterConfiguration c)
@@ -145,7 +198,11 @@ namespace urpdf
         job.grayscale = c.gray;
         job.dc.reset(CreateDCW(L"WINSPOOL", c.name.c_str(), nullptr, &c.data()));
         winrt::check_bool(job.dc.get() != nullptr);
-        if (c.automatic && (c.data().dmFields & DM_ORIENTATION)) { job.variants = std::move(c.variants); }
+        job.autoPaper = std::move(c.autoPaper);
+        if (job.autoPaper || (c.automatic && (c.data().dmFields & DM_ORIENTATION)))
+        {
+            job.variants = std::move(c.variants);
+        }
         return job;
     }
 }

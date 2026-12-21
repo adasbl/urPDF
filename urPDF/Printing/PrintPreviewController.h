@@ -1,5 +1,6 @@
 #pragma once
 #include "Printing/PrintRasterizer.h"
+#include "Printing/PrinterConfiguration.h"
 #include <array>
 #include <functional>
 #include "Core/PreviewQueue.h"
@@ -15,6 +16,7 @@ namespace winrt::urPDF::implementation
         int width, height;
         std::array<urpdf::PrintDeviceMetrics, 2> metrics;
         std::array<bool, 2> estimated;
+        std::shared_ptr<urpdf::AutoPaperResolver> autoPaper;
         bool operator==(PreviewRequest const&) const = default;
     };
 
@@ -23,6 +25,7 @@ namespace winrt::urPDF::implementation
         urpdf::PreviewLayout layout;
         bool estimated;
         std::vector<uint8_t> pixels;
+        std::wstring paperName;
     };
 
     // The dispatcher owns scheduling state. Only the single active worker touches the PDF.

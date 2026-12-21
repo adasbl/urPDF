@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "Printing/GdiPrintJob.h"
+#include "Printing/PrinterConfiguration.h"
 #include "Printing/PrintRasterizer.h"
 #include "resource.h"
 
@@ -251,7 +252,7 @@ namespace urpdf
         }
         const auto systemPages = settings.pages.empty() ? SelectPrintPages(settings.ranges, pageCount) : std::vector<int>{};
         const auto& pages = settings.pages.empty() ? systemPages : settings.pages;
-        int orientation = -1;
+        DEVMODEW const* activeMode = nullptr;
 
         PrintCancellation = &cancelled;
         const auto clearCancellation = wil::scope_exit([] { PrintCancellation = nullptr; });
@@ -289,12 +290,15 @@ namespace urpdf
             if (!settings.variants[0].empty())
             {
                 const int next = NativePrintOrientation(page.Bounds()) == PrintOrientation::landscape ? 1 : 0;
-                if (orientation != next)
+                auto paper = settings.autoPaper ? settings.autoPaper->Resolve(page.Bounds()) : nullptr;
+                auto const& variants = paper ? paper->variants : settings.variants;
+                auto variant = reinterpret_cast<const DEVMODEW*>(variants[next].data());
+                // Both the default variants and cached variants live for the whole job.
+                if (activeMode != variant)
                 {
-                    auto variant = reinterpret_cast<const DEVMODEW*>(settings.variants[next].data());
-                    CheckPrintResult(ResetDCW(dc, variant) != nullptr, "Could not set orientation");
+                    CheckPrintResult(ResetDCW(dc, variant) != nullptr, "Could not set paper and orientation");
                     CheckPrintResult(SetAbortProc(dc, ContinuePrint) > 0, "Could not restore cancellation");
-                    orientation = next;
+                    activeMode = variant;
                 }
             }
             const auto layout = CalculatePrintPageLayout(page.Bounds(), ReadPrinterMetrics(dc), settings.scale, settings.center);

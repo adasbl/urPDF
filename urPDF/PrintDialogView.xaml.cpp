@@ -221,7 +221,7 @@ namespace winrt::urPDF::implementation
         m_ready = false;
         UpdateButtons();
         ShowMessage(DeviceMessage(), config.name == m_config.name ? L"" : L"Checking printer settings...");
-        if (config.name != m_config.name || config.automatic != m_config.automatic ||
+        if (config.name != m_config.name || config.paperMode != m_config.paperMode || config.automatic != m_config.automatic ||
             config.gray != m_config.gray || config.data().dmPaperSize != m_config.data().dmPaperSize ||
             config.data().dmOrientation != m_config.data().dmOrientation || config.data().dmDuplex != m_config.data().dmDuplex)
         {
@@ -252,10 +252,15 @@ namespace winrt::urPDF::implementation
         auto& c = m_config;
         auto& m = c.data();
         PaperSize().Items().Clear();
-        int index = 0;
-        for (auto& p : c.papers)
+        PaperSize().Items().Append(box_value(hstring(L"Printer default (" + c.defaultPaperName + L")")));
+        PaperSize().Items().Append(box_value(hstring(L"Auto (match PDF page size)")));
+        int index = c.paperMode == urpdf::PaperMode::matchPage ? 1 : 0;
+        for (auto const& p : c.papers)
         {
-            if (p.id == m.dmPaperSize) { index = int(PaperSize().Items().Size()); }
+            if (c.paperMode == urpdf::PaperMode::manual && p.id == m.dmPaperSize)
+            {
+                index = int(PaperSize().Items().Size());
+            }
             PaperSize().Items().Append(box_value(hstring(p.name)));
         }
         PaperSize().SelectedIndex(index);
@@ -277,13 +282,21 @@ namespace winrt::urPDF::implementation
         auto c = m_config;
         auto& m = c.data();
         const int selected = PaperSize().SelectedIndex();
-        if (selected < 0 || size_t(selected) >= c.papers.size()) { return; }
-        auto id = c.papers[selected].id;
-        if (m.dmPaperSize != id)
+        if (selected < 0) { return; }
+        if (selected < 2)
         {
-            m.dmFields &= ~(DM_PAPERLENGTH | DM_PAPERWIDTH | DM_FORMNAME);
-            m.dmFields |= DM_PAPERSIZE;
-            m.dmPaperSize = id;
+            const auto mode = selected == 0 ? urpdf::PaperMode::printerDefault : urpdf::PaperMode::matchPage;
+            if (mode != c.paperMode) { urpdf::SelectPaper(c, mode); }
+        }
+        else
+        {
+            const size_t paperIndex = size_t(selected - 2);
+            if (paperIndex >= c.papers.size()) { return; }
+            const auto id = c.papers[paperIndex].id;
+            if (m.dmPaperSize != id || c.paperMode != urpdf::PaperMode::manual)
+            {
+                urpdf::SelectPaper(c, urpdf::PaperMode::manual, id);
+            }
         }
         c.automatic = OrientationMode().SelectedIndex() == 0;
         if (!c.automatic) { m.dmOrientation = short(OrientationMode().SelectedIndex()); }
@@ -351,10 +364,14 @@ namespace winrt::urPDF::implementation
         const int height = int(Viewport().ActualHeight() * dpi);
         if (width <= 0 || height <= 0) { return; }
         PreviewRequest request{page, urpdf::PrintScale(Scaling().SelectedIndex()), m_config.gray,
-            width, height, m_config.metrics, m_config.estimated};
+            width, height, m_config.metrics, m_config.estimated, m_config.autoPaper};
         if (!m_preview->Matches(request))
         {
-            // Keep the margin note stable while resizing to avoid a viewport resize loop.
+            // Preserve the note height during rendering without showing the previous page's paper.
+            if (m_config.autoPaper && Estimate().Visibility() == Visibility::Visible)
+            {
+                Estimate().Text(L"Matching paper...");
+            }
             Preview().Source(nullptr);
             Sheet().Visibility(Visibility::Collapsed);
             ShowMessage(PreviewError(), L"");
@@ -393,7 +410,13 @@ namespace winrt::urPDF::implementation
                 Preview().Height(l.imageHeight);
                 Preview().Source(bitmap);
                 Sheet().Visibility(Visibility::Visible);
-                if (image->estimated) { ShowMessage(Estimate(), L"Estimated margins"); }
+                std::wstring note;
+                if (m_config.autoPaper)
+                {
+                    note = image->paperName.empty() ? L"Printer default (" + m_config.defaultPaperName + L")" : image->paperName;
+                }
+                if (image->estimated) { note += note.empty() ? L"Estimated margins" : L" - Estimated margins"; }
+                ShowMessage(Estimate(), hstring(note));
                 return;
             }
             catch (...) { m_preview->Clear(); }

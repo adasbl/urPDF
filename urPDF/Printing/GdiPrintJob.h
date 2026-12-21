@@ -15,6 +15,7 @@
 namespace urpdf
 {
     class MuPdfRuntime;
+    class AutoPaperResolver;
 
     struct PrintJobInput
     {
@@ -46,6 +47,7 @@ namespace urpdf
         PrintScale scale{ PrintScale::fit };
         std::vector<int> pages;
         std::array<std::vector<unsigned char>, 2> variants;
+        std::shared_ptr<AutoPaperResolver> autoPaper;
         bool grayscale{};
         bool center{ true };
         bool autoOrientation{ true };

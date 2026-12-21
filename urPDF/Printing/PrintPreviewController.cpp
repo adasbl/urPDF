@@ -68,8 +68,18 @@ namespace winrt::urPDF::implementation
         }
         const auto bounds = m_page->Bounds();
         const int i = urpdf::NativePrintOrientation(bounds) == urpdf::PrintOrientation::landscape ? 1 : 0;
-        const auto layout = urpdf::CalculatePrintPageLayout(bounds, r.metrics[i], r.scale);
-        PreviewImage image{urpdf::PreviewGeometry(layout, r.metrics[i], r.width, r.height), r.estimated[i], {}};
+        auto paper = r.autoPaper ? r.autoPaper->Resolve(bounds) : nullptr;
+        const auto& metrics = paper ? paper->metrics[i] : r.metrics[i];
+        const auto layout = urpdf::CalculatePrintPageLayout(bounds, metrics, r.scale);
+        PreviewImage image{urpdf::PreviewGeometry(layout, metrics, r.width, r.height),
+            paper ? paper->estimated[i] : r.estimated[i], {}, {}};
+        if (paper)
+        {
+            for (auto const& item : paper->papers)
+            {
+                if (item.id == paper->data().dmPaperSize) { image.paperName = item.name; break; }
+            }
+        }
         const auto& raster = image.layout.raster;
         if (m_closed->load()) { throw hresult_canceled(); }
         auto band = m_page->RenderBand(raster, {0, raster.rasterHeight}, r.gray);

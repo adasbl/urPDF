@@ -1,6 +1,7 @@
 #include "CppUnitTest.h"
 #include "Core/PreviewQueue.h"
 #include "Core/PrintLayout.h"
+#include "Printing/PrinterConfiguration.h"
 
 #include <algorithm>
 #include <stdexcept>
@@ -127,6 +128,38 @@ namespace urPDFTests
             Assert::AreEqual(450, shrink.destinationWidth);
             Assert::AreEqual(1080, shrink.destinationHeight);
             Assert::AreEqual(0.0, shrink.rasterTranslateX, 0.0001);
+        }
+
+        TEST_METHOD(PaperSelectionRestoresPrinterFormWithoutChangingOtherOptions)
+        {
+            using namespace urpdf;
+            PrinterConfiguration printer;
+            Assert::IsTrue(printer.paperMode == PaperMode::printerDefault);
+            printer.mode.resize(sizeof(DEVMODEW) + 1);
+            printer.mode.back() = 42;
+            auto& m = printer.data();
+            m.dmFields = DM_PAPERWIDTH | DM_PAPERLENGTH | DM_FORMNAME | DM_ORIENTATION;
+            m.dmPaperSize = DMPAPER_USER;
+            m.dmPaperWidth = 1800;
+            m.dmPaperLength = 2200;
+            wcscpy_s(m.dmFormName, L"Custom form");
+            printer.defaultPaper = m;
+            m.dmOrientation = DMORIENT_LANDSCAPE;
+
+            for (auto mode : { PaperMode::matchPage, PaperMode::printerDefault })
+            {
+                SelectPaper(printer, PaperMode::manual, DMPAPER_A4);
+                Assert::IsTrue(m.dmFields == (DM_PAPERSIZE | DM_ORIENTATION));
+                Assert::IsTrue(m.dmPaperSize == DMPAPER_A4);
+                m.dmFormName[0] = 0;
+                m.dmPaperWidth = m.dmPaperLength = 0;
+                SelectPaper(printer, mode);
+                Assert::IsTrue(printer.paperMode == mode);
+                Assert::IsTrue(m.dmFields == printer.defaultPaper.dmFields);
+                Assert::IsTrue(m.dmPaperSize == DMPAPER_USER && m.dmPaperWidth == 1800 && m.dmPaperLength == 2200);
+                Assert::AreEqual(L"Custom form", m.dmFormName);
+                Assert::IsTrue(m.dmOrientation == DMORIENT_LANDSCAPE && printer.mode.back() == 42);
+            }
         }
 
         TEST_METHOD(MatchesPrinterPaperInEitherOrientation)
