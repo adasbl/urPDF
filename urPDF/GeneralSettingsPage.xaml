@@ -61,6 +61,15 @@
                     Toggled="AllowSelectingImagesToggle_Toggled"/>
             </local:SettingsCard>
 
+            <TextBlock Text="Printing" Style="{StaticResource SettingsSectionHeaderStyle}"/>
+            <local:SettingsCard Header="Default print dialog" IconGlyph="&#xE749;"
+                Description="Choose which dialog opens when you print">
+                <ComboBox x:Name="DefaultPrintDialogComboBox" Width="220"
+                    SelectionChanged="DefaultPrintDialogSelection_SelectionChanged">
+                    <ComboBoxItem Content="urPDF" Tag="UrPdf"/>
+                    <ComboBoxItem Content="Windows system dialog" Tag="System"/>
+                </ComboBox>
+            </local:SettingsCard>
         </StackPanel>
     </ScrollViewer>
 </Page>

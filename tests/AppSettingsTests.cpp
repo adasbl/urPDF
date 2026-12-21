@@ -493,6 +493,18 @@ namespace urPDFTests
             AssertWindowSettings(settings, state, urpdf::WindowStartupMode::Maximized);
         }
 
+        TEST_METHOD(PrintDialogPreference)
+        {
+            auto values = std::make_shared<Values>();
+            auto settings = MakeSettings(values);
+            Assert::IsTrue(settings.Get().defaultPrintDialog == urpdf::PrintDialogMode::UrPdf);
+            settings.SetDefaultPrintDialog(urpdf::PrintDialogMode::System);
+            auto copy = MakeSettings();
+            Assert::IsTrue(copy.ImportJson(MakeSettings(values).ExportJson()));
+            Assert::IsFalse(copy.ImportJson(LR"({"schemaVersion":1,"DefaultPrintDialog":"bad"})"));
+            Assert::IsTrue(copy.Get().defaultPrintDialog == urpdf::PrintDialogMode::System);
+        }
+
         TEST_METHOD(ExportThenImportRestoresSettings)
         {
             auto source = MakeSettings();

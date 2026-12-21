@@ -23,6 +23,7 @@ namespace winrt::urPDF::implementation
         void OnNavigatedTo(xaml::Navigation::NavigationEventArgs const& args);
         void LoadSavedSettings();
 
+        void DefaultPrintDialogSelection_SelectionChanged(foundation::IInspectable const& sender, controls::SelectionChangedEventArgs const& args);
         void WindowStartupModeSelection_SelectionChanged(foundation::IInspectable const& sender, controls::SelectionChangedEventArgs const& args);
         void OpenFilesInExistingWindowToggle_Toggled(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
         void AllowSelectingImagesToggle_Toggled(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
