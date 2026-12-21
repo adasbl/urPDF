@@ -22,6 +22,22 @@
                     </VisualState.Setters>
                 </VisualState>
             </VisualStateGroup>
+            <VisualStateGroup>
+                <VisualState x:Name="RegularHeight">
+                    <VisualState.StateTriggers><AdaptiveTrigger MinWindowHeight="600"/></VisualState.StateTriggers>
+                </VisualState>
+                <VisualState x:Name="CompactHeight">
+                    <VisualState.StateTriggers><AdaptiveTrigger MinWindowHeight="0"/></VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="HeaderPanel.Margin" Value="16,12,16,8"/>
+                        <Setter Target="BodyPanel.Margin" Value="16,0,16,8"/>
+                        <Setter Target="Footer.Padding" Value="16,8"/>
+                        <Setter Target="PreviewPanel.Padding" Value="4"/>
+                        <Setter Target="PreviewNavigation.Margin" Value="0,4,0,0"/>
+                        <Setter Target="OptionsStack.Spacing" Value="8"/>
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -37,7 +53,7 @@
             <Grid.ColumnDefinitions><ColumnDefinition x:Name="OptionsColumn"/><ColumnDefinition x:Name="PreviewColumn" Width="0"/></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition/><RowDefinition x:Name="PreviewRow"/></Grid.RowDefinitions>
             <ScrollViewer HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
-                <StackPanel Spacing="12" Padding="0,0,16,12">
+                <StackPanel x:Name="OptionsStack" Spacing="12" Padding="0,0,16,12">
                     <ComboBox x:Name="Printer" Header="Printer" HorizontalAlignment="Stretch"/>
                     <HyperlinkButton x:Name="PropertiesButton" Padding="0,4" Content="Printer properties"/>
                     <TextBlock x:Name="DeviceMessage" Visibility="Collapsed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
@@ -84,24 +100,32 @@
                     </ComboBox>
                 </StackPanel>
             </ScrollViewer>
-            <Grid x:Name="PreviewPanel" Grid.Row="1" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="8" Padding="8">
+            <Grid x:Name="PreviewPanel" Grid.Row="1" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="{ThemeResource OverlayCornerRadius}" Padding="16">
                 <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <Grid x:Name="Viewport">
                     <Viewbox Stretch="Uniform">
-                        <Border x:Name="Sheet" BorderThickness="1" BorderBrush="{ThemeResource TextFillColorSecondaryBrush}" Background="White" HighContrastAdjustment="None">
+                        <Border x:Name="Sheet" BorderThickness="1" BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}" Background="White" HighContrastAdjustment="None">
                             <Canvas x:Name="Surface"><Image x:Name="Preview" AutomationProperties.Name="Print preview" Stretch="Fill"/></Canvas>
                         </Border>
                     </Viewbox>
                     <ProgressRing x:Name="Loading" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     <TextBlock x:Name="PreviewError" Visibility="Collapsed" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Grid>
-                <StackPanel Grid.Row="1" Spacing="4" Margin="0,6,0,0">
+                <StackPanel x:Name="PreviewNavigation" Grid.Row="1" Spacing="4" Margin="0,12,0,0">
                     <TextBlock x:Name="Estimate" Visibility="Collapsed" HorizontalAlignment="Center"/>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
-                        <Button x:Name="Previous" AutomationProperties.Name="Previous page"><SymbolIcon Symbol="Back"/></Button>
-                        <TextBlock x:Name="Counter" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
-                        <Button x:Name="Next" AutomationProperties.Name="Next page"><SymbolIcon Symbol="Forward"/></Button>
-                    </StackPanel>
+                    <Grid ColumnSpacing="12" HorizontalAlignment="Center">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <Button x:Name="Previous" MinWidth="32" MinHeight="32" Padding="8,4"
+                                AutomationProperties.Name="Previous page" ToolTipService.ToolTip="Previous page">
+                            <FontIcon Glyph="&#xE76B;" FontSize="14"/>
+                        </Button>
+                        <TextBlock x:Name="Counter" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   AutomationProperties.LiveSetting="Polite"/>
+                        <Button x:Name="Next" Grid.Column="2" MinWidth="32" MinHeight="32" Padding="8,4"
+                                AutomationProperties.Name="Next page" ToolTipService.ToolTip="Next page">
+                            <FontIcon Glyph="&#xE76C;" FontSize="14"/>
+                        </Button>
+                    </Grid>
                 </StackPanel>
             </Grid>
         </Grid>
