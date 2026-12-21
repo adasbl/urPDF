@@ -11,6 +11,30 @@ namespace urPDFTests
     TEST_CLASS(PrintLayoutTests)
     {
     public:
+        TEST_METHOD(CustomSelectionAndNavigation)
+        {
+            using namespace urpdf;
+            PrintDialogState s;
+            s.Resolve(PrintSelection::custom, 7, 1, L"5-3, 1,7,5", PrintSubset::odd);
+            Assert::IsTrue(s.pages == std::vector<int>{5,3,1,7});
+            s.index = 2;
+            s.Resolve(PrintSelection::all, 7, 1, {}, PrintSubset::all);
+            Assert::IsTrue(s.index == 0);
+            for (auto bad : {L"", L"0", L"1-", L"-3", L"1,,2", L"99999999999999", L"8"})
+            {
+                s.Resolve(PrintSelection::custom, 7, 1, bad, PrintSubset::all);
+                Assert::IsFalse(s.CanPrint(true, false));
+            }
+            s.Resolve(PrintSelection::all, 1, 1, {}, PrintSubset::even);
+            Assert::IsTrue(s.pages.empty());
+            s.Resolve(PrintSelection::custom, 7, 1, L"1-5,3-7", PrintSubset::even);
+            Assert::IsTrue(s.pages == std::vector<int>{2,4,6});
+            Assert::IsFalse(s.CanPrint(false, false));
+            Assert::IsFalse(s.CanPrint(true, true));
+            s.Resolve(PrintSelection::current, 7, 6, {}, PrintSubset::all);
+            Assert::IsTrue(s.pages == std::vector<int>{6});
+        }
+
         TEST_METHOD(SelectsAscendingAndDescendingRangesOnce)
         {
             const std::vector<urpdf::PrintPageRange> ranges{ { 1, 3 }, { 5, 5 }, { 10, 8 }, { 2, 2 } };

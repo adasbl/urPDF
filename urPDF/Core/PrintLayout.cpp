@@ -146,3 +146,65 @@ namespace urpdf
             static_cast<double>(rasterY) * layout.destinationHeight / layout.rasterHeight));
     }
 }
+
+namespace urpdf
+{
+    void PrintDialogState::Resolve(PrintSelection selection, int count, int current,
+        std::wstring_view text, PrintSubset subset)
+    {
+        const int previous = pages.empty() ? 0 : pages[index];
+        const size_t oldIndex = index;
+        pages.clear();
+        index = 0;
+        error.clear();
+        std::vector<PrintPageRange> ranges;
+        if (selection == PrintSelection::all) { ranges.push_back({1, count}); }
+        else if (selection == PrintSelection::current) { ranges.push_back({current, current}); }
+        else
+        {
+            if (text.size() > 4096) { error = L"Range exceeds 4096 characters."; return; }
+            size_t pos = 0;
+            auto spaces = [&] { while (pos < text.size() && (text[pos] == L' ' || text[pos] == L'\t')) { ++pos; } };
+            auto number = [&]
+            {
+                spaces();
+                int value = 0;
+                while (pos < text.size() && text[pos] >= L'0' && text[pos] <= L'9')
+                {
+                    const int digit = text[pos] - L'0';
+                    if (value > count / 10 || value * 10 > count - digit) { return 0; }
+                    value = value * 10 + digit;
+                    ++pos;
+                }
+                spaces();
+                return value;
+            };
+            long long work = 0;
+            for (;;)
+            {
+                const int first = number();
+                int last = first;
+                if (pos < text.size() && text[pos] == L'-') { ++pos; last = number(); }
+                if (!first || !last || (pos < text.size() && text[pos] != L','))
+                {
+                    error = L"Expected pages 1 to " + std::to_wstring(count) +
+                        L" near character " + std::to_wstring(pos + 1) + L". Example: 1-3, 5";
+                    return;
+                }
+                work += 1LL + std::abs(last - first);
+                if (work > 1000000LL + count) { error = L"Too many overlapping ranges."; return; }
+                ranges.push_back({first, last});
+                if (pos == text.size()) { break; }
+                ++pos;
+            }
+        }
+        pages = SelectPrintPages(ranges, count);
+        std::erase_if(pages, [subset](int page)
+        {
+            return subset == PrintSubset::odd ? page % 2 == 0 : subset == PrintSubset::even && page % 2 != 0;
+        });
+        if (pages.empty()) { error = L"No pages match this filter."; return; }
+        auto it = std::find(pages.begin(), pages.end(), previous);
+        index = it == pages.end() ? std::min(oldIndex, pages.size() - 1) : static_cast<size_t>(it - pages.begin());
+    }
+}
