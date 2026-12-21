@@ -1,4 +1,5 @@
 #include "CppUnitTest.h"
+#include "Core/PreviewQueue.h"
 #include "Core/PrintLayout.h"
 
 #include <algorithm>
@@ -11,6 +12,24 @@ namespace urPDFTests
     TEST_CLASS(PrintLayoutTests)
     {
     public:
+        TEST_METHOD(PreviewCoalescesChangesAndRecoversAfterFailure)
+        {
+            using Queue = urpdf::PreviewQueue<int>;
+            Queue queue;
+            Assert::IsTrue(queue.Submit(1));
+            Assert::IsFalse(queue.Submit(2));
+            Assert::IsFalse(queue.Submit(3));
+            Assert::IsTrue(queue.Finish(1, true) == Queue::Action::render);
+            Assert::AreEqual(3, queue.Latest());
+            Assert::IsTrue(queue.Finish(3, false) == Queue::Action::publish);
+            Assert::IsTrue(queue.Submit(3));
+            queue.Clear();
+            Assert::IsTrue(queue.Finish(3, true) == Queue::Action::discard);
+            Assert::IsTrue(queue.Submit(4));
+            Assert::IsTrue(queue.Finish(4, true) == Queue::Action::publish);
+            Assert::IsFalse(queue.Submit(4));
+        }
+
         TEST_METHOD(CustomSelectionAndNavigation)
         {
             using namespace urpdf;

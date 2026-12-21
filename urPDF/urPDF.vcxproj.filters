@@ -206,6 +206,9 @@
     <ClCompile Include="Printing\PrinterConfiguration.cpp">
       <Filter>Printing</Filter>
     </ClCompile>
+    <ClCompile Include="Printing\PrintPreviewController.cpp">
+      <Filter>Printing</Filter>
+    </ClCompile>
     <ClCompile Include="Printing\PrinterDiscovery.cpp">
       <Filter>Printing</Filter>
     </ClCompile>
@@ -340,6 +343,9 @@
     <ClInclude Include="Core\PageLayoutGeometry.h">
       <Filter>Core</Filter>
     </ClInclude>
+    <ClInclude Include="Core\PreviewQueue.h">
+      <Filter>Core</Filter>
+    </ClInclude>
     <ClInclude Include="Core\PrintLayout.h">
       <Filter>Core</Filter>
     </ClInclude>
@@ -419,6 +425,9 @@
       <Filter>Printing</Filter>
     </ClInclude>
     <ClInclude Include="Printing\PrinterConfiguration.h">
+      <Filter>Printing</Filter>
+    </ClInclude>
+    <ClInclude Include="Printing\PrintPreviewController.h">
       <Filter>Printing</Filter>
     </ClInclude>
     <ClInclude Include="Printing\PrintController.h">
