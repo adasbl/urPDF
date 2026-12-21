@@ -203,6 +203,9 @@
     <ClCompile Include="Printing\GdiPrintJob.cpp">
       <Filter>Printing</Filter>
     </ClCompile>
+    <ClCompile Include="Printing\PrinterDiscovery.cpp">
+      <Filter>Printing</Filter>
+    </ClCompile>
     <ClCompile Include="Printing\PrintController.cpp">
       <Filter>Printing</Filter>
     </ClCompile>
@@ -410,6 +413,9 @@
       <Filter>Pdf</Filter>
     </ClInclude>
     <ClInclude Include="Printing\GdiPrintJob.h">
+      <Filter>Printing</Filter>
+    </ClInclude>
+    <ClInclude Include="Printing\PrinterConfiguration.h">
       <Filter>Printing</Filter>
     </ClInclude>
     <ClInclude Include="Printing\PrintController.h">
