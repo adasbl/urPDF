@@ -17,6 +17,7 @@ namespace urpdf
     // Enumerator order matches the ComboBox items in AppearanceSettingsPage.xaml and GeneralSettingsPage.xaml.
     enum class AppTheme { Default, Light, Dark };
     enum class Backdrop { None, Mica, MicaAlt };
+    enum class PrintDialogMode { UrPdf, System };
     enum class WindowStartupMode { RememberLastState, Maximized, Normal };
 
     struct WindowSize
@@ -51,6 +52,7 @@ namespace urpdf
         AppTheme theme{ AppTheme::Default };
         Backdrop backdrop{ Backdrop::None };
         WindowState windowState;
+        PrintDialogMode defaultPrintDialog{ PrintDialogMode::UrPdf };
         WindowStartupMode windowStartupMode{ WindowStartupMode::RememberLastState };
         bool openFilesInExistingWindow{ false };
         bool useWindowsAccentColorForTextSelection{ true };
@@ -60,9 +62,11 @@ namespace urpdf
 
     std::wstring_view ToString(AppTheme theme) noexcept;
     std::wstring_view ToString(Backdrop backdrop) noexcept;
+    std::wstring_view ToString(PrintDialogMode mode) noexcept;
     std::wstring_view ToString(WindowStartupMode mode) noexcept;
     std::optional<AppTheme> ParseAppTheme(std::wstring_view text) noexcept;
     std::optional<Backdrop> ParseBackdrop(std::wstring_view text) noexcept;
+    std::optional<PrintDialogMode> ParseDefaultPrintDialog(std::wstring_view text) noexcept;
     std::optional<WindowStartupMode> ParseWindowStartupMode(std::wstring_view text) noexcept;
 
     class AppSettings
@@ -79,6 +83,7 @@ namespace urpdf
         void SetTheme(AppTheme theme);
         void SetBackdrop(Backdrop backdrop);
         void SetWindowState(WindowState const& state);
+        void SetDefaultPrintDialog(PrintDialogMode mode);
         void SetWindowStartupMode(WindowStartupMode mode);
         void SetOpenFilesInExistingWindow(bool enabled);
         void SetUseWindowsAccentColorForTextSelection(bool enabled);

@@ -45,11 +45,27 @@ namespace winrt::urPDF::implementation
         });
 
         auto settings = urpdf::AppSettings::Instance().Get();
+        DefaultPrintDialogComboBox().SelectedIndex(static_cast<int32_t>(settings.defaultPrintDialog));
         WindowStartupModeComboBox().SelectedIndex(static_cast<int32_t>(settings.windowStartupMode));
         OpenFilesInExistingWindowToggle().IsOn(settings.openFilesInExistingWindow);
         AllowSelectingImagesToggle().IsOn(settings.allowSelectingImages);
     }
 
+    void GeneralSettingsPage::DefaultPrintDialogSelection_SelectionChanged(foundation::IInspectable const& sender, controls::SelectionChangedEventArgs const&)
+    {
+        if (m_isInitializing) { return; }
+
+        auto comboBox = sender.as<controls::ComboBox>();
+        if (auto selectedItem = comboBox.SelectedItem().try_as<controls::ComboBoxItem>())
+        {
+            auto modeTag = winrt::unbox_value<winrt::hstring>(selectedItem.Tag());
+            auto mode = urpdf::ParseDefaultPrintDialog(modeTag);
+            if (!mode) { return; }
+
+            urpdf::AppSettings::Instance().SetDefaultPrintDialog(*mode);
+            xaml::Application::Current().as<App>()->ApplySettingsToWindows();
+        }
+    }
     void GeneralSettingsPage::WindowStartupModeSelection_SelectionChanged(foundation::IInspectable const& sender, controls::SelectionChangedEventArgs const&)
     {
         if (m_isInitializing) { return; }

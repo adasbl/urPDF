@@ -21,6 +21,7 @@ namespace urpdf
         constexpr std::wstring_view ThemeKey = L"AppTheme";
         constexpr std::wstring_view BackdropKey = L"Transparency";
         constexpr std::wstring_view WindowStateKey = L"WindowState";
+        constexpr std::wstring_view DefaultPrintDialogKey = L"DefaultPrintDialog";
         constexpr std::wstring_view WindowStartupModeKey = L"WindowStartupMode";
 
         bool IsValid(WindowState const& state) noexcept
@@ -171,6 +172,14 @@ namespace urpdf
         return std::nullopt;
     }
 
+    std::wstring_view ToString(PrintDialogMode mode) noexcept
+    {
+        switch (mode)
+        {
+        case PrintDialogMode::System: return L"System";
+        default: return L"UrPdf";
+        }
+    }
     std::wstring_view ToString(WindowStartupMode mode) noexcept
     {
         switch (mode)
@@ -181,6 +190,12 @@ namespace urpdf
         }
     }
 
+    std::optional<PrintDialogMode> ParseDefaultPrintDialog(std::wstring_view text) noexcept
+    {
+        if (text == L"UrPdf") { return PrintDialogMode::UrPdf; }
+        if (text == L"System") { return PrintDialogMode::System; }
+        return std::nullopt;
+    }
     std::optional<WindowStartupMode> ParseWindowStartupMode(std::wstring_view text) noexcept
     {
         if (text == L"RememberLastState") { return WindowStartupMode::RememberLastState; }
@@ -215,6 +230,10 @@ namespace urpdf
             {
                 m_cache.windowState = ParseWindowState(root).value_or(m_cache.windowState);
             }
+        }
+        if (auto text = m_store->Read(DefaultPrintDialogKey))
+        {
+            m_cache.defaultPrintDialog = ParseDefaultPrintDialog(*text).value_or(m_cache.defaultPrintDialog);
         }
         if (auto text = m_store->Read(WindowStartupModeKey))
         {
@@ -292,6 +311,7 @@ namespace urpdf
         root.SetNamedValue(ThemeKey, json::JsonValue::CreateStringValue(ToString(m_cache.theme)));
         root.SetNamedValue(BackdropKey, json::JsonValue::CreateStringValue(ToString(m_cache.backdrop)));
         root.SetNamedValue(WindowStateKey, WindowStateJson(m_cache.windowState));
+        root.SetNamedValue(DefaultPrintDialogKey, json::JsonValue::CreateStringValue(ToString(m_cache.defaultPrintDialog)));
         root.SetNamedValue(WindowStartupModeKey, json::JsonValue::CreateStringValue(ToString(m_cache.windowStartupMode)));
         root.SetNamedValue(OpenFilesInExistingWindowKey, json::JsonValue::CreateBooleanValue(m_cache.openFilesInExistingWindow));
         root.SetNamedValue(UseWindowsAccentColorForTextSelectionKey, json::JsonValue::CreateBooleanValue(m_cache.useWindowsAccentColorForTextSelection));
@@ -317,6 +337,7 @@ namespace urpdf
         SettingsData imported = m_cache;
         if (!TryReadImportedValue(root, ThemeKey, ParseAppTheme, imported.theme)
             || !TryReadImportedValue(root, BackdropKey, ParseBackdrop, imported.backdrop)
+            || !TryReadImportedValue(root, DefaultPrintDialogKey, ParseDefaultPrintDialog, imported.defaultPrintDialog)
             || !TryReadImportedValue(root, WindowStartupModeKey, ParseWindowStartupMode, imported.windowStartupMode)
             || !TryReadImportedBool(root, OpenFilesInExistingWindowKey, imported.openFilesInExistingWindow)
             || !TryReadImportedBool(root, UseWindowsAccentColorForTextSelectionKey, imported.useWindowsAccentColorForTextSelection)
@@ -356,6 +377,7 @@ namespace urpdf
         m_store->Write(AllowSelectingImagesKey, ToString(settings.allowSelectingImages));
         m_store->Write(AskToSetAsDefaultPdfViewerKey, ToString(settings.askToSetAsDefaultPdfViewer));
         m_store->Write(WindowStateKey, WindowStateJson(settings.windowState).Stringify());
+        m_store->Write(DefaultPrintDialogKey, ToString(settings.defaultPrintDialog));
         m_store->Write(WindowStartupModeKey, ToString(settings.windowStartupMode));
     }
 
@@ -367,6 +389,12 @@ namespace urpdf
         catch (...) {}
     }
 
+    void AppSettings::SetDefaultPrintDialog(PrintDialogMode mode)
+    {
+        m_cache.defaultPrintDialog = mode;
+        try { m_store->Write(DefaultPrintDialogKey, ToString(mode)); }
+        catch (...) {}
+    }
     void AppSettings::SetWindowStartupMode(WindowStartupMode mode)
     {
         m_cache.windowStartupMode = mode;

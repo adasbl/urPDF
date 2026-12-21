@@ -1,5 +1,7 @@
 #include "CppUnitTest.h"
+#include "Core/PreviewQueue.h"
 #include "Core/PrintLayout.h"
+#include "Printing/PrinterConfiguration.h"
 
 #include <algorithm>
 #include <stdexcept>
@@ -11,6 +13,61 @@ namespace urPDFTests
     TEST_CLASS(PrintLayoutTests)
     {
     public:
+        TEST_METHOD(PreviewCoalescesChangesAndRecoversAfterFailure)
+        {
+            using Queue = urpdf::PreviewQueue<int>;
+            Queue queue;
+            Assert::IsTrue(queue.Submit(1));
+            Assert::IsFalse(queue.Submit(2));
+            Assert::IsFalse(queue.Submit(3));
+            Assert::IsTrue(queue.Finish(1, true) == Queue::Action::render);
+            Assert::AreEqual(3, queue.Latest());
+            Assert::IsTrue(queue.Finish(3, false) == Queue::Action::publish);
+            Assert::IsTrue(queue.Submit(3));
+            queue.Clear();
+            Assert::IsTrue(queue.Finish(3, true) == Queue::Action::discard);
+            Assert::IsTrue(queue.Submit(4));
+            Assert::IsTrue(queue.Finish(4, true) == Queue::Action::publish);
+            Assert::IsFalse(queue.Submit(4));
+        }
+
+        TEST_METHOD(CustomSelectionAndNavigation)
+        {
+            using namespace urpdf;
+            PrintDialogState s;
+            s.Resolve(PrintSelection::custom, 7, 1, L"5-3, 1,7,5", PrintSubset::odd);
+            Assert::IsTrue(s.pages == std::vector<int>{5,3,1,7});
+            s.index = 2;
+            s.Resolve(PrintSelection::all, 7, 1, {}, PrintSubset::all);
+            Assert::IsTrue(s.index == 0);
+            for (auto bad : {L"", L"0", L"1-", L"-3", L"1,,2", L"99999999999999", L"8"})
+            {
+                s.Resolve(PrintSelection::custom, 7, 1, bad, PrintSubset::all);
+                Assert::IsFalse(s.CanPrint(true, false));
+            }
+            s.Resolve(PrintSelection::all, 1, 1, {}, PrintSubset::even);
+            Assert::IsTrue(s.pages.empty());
+            s.Resolve(PrintSelection::custom, 7, 1, L"1-5,3-7", PrintSubset::even);
+            Assert::IsTrue(s.pages == std::vector<int>{2,4,6});
+            Assert::IsFalse(s.CanPrint(false, false));
+            Assert::IsFalse(s.CanPrint(true, true));
+            s.Resolve(PrintSelection::current, 7, 6, {}, PrintSubset::all);
+            Assert::IsTrue(s.pages == std::vector<int>{6});
+        }
+
+        TEST_METHOD(PreviewHonorsPhysicalOffsetsAndMemoryBudget)
+        {
+            using namespace urpdf;
+            PrintDeviceMetrics m{600,1200,6000,12000,60,240,5800,11000};
+            auto l = CalculatePrintPageLayout({10,10,900,900}, m, PrintScale::actual);
+            auto v = PreviewGeometry(l,m,1000,2000);
+            Assert::AreEqual(10.,v.x,0.01);
+            Assert::AreEqual(20.,v.y,0.01);
+            Assert::AreEqual(v.width,v.height,0.01);
+            v = PreviewGeometry(l,m,10000,10000);
+            Assert::IsTrue(v.raster.rasterHeight <= PrintBandRowLimit(v.raster.rasterWidth));
+        }
+
         TEST_METHOD(SelectsAscendingAndDescendingRangesOnce)
         {
             const std::vector<urpdf::PrintPageRange> ranges{ { 1, 3 }, { 5, 5 }, { 10, 8 }, { 2, 2 } };
@@ -71,6 +128,38 @@ namespace urPDFTests
             Assert::AreEqual(450, shrink.destinationWidth);
             Assert::AreEqual(1080, shrink.destinationHeight);
             Assert::AreEqual(0.0, shrink.rasterTranslateX, 0.0001);
+        }
+
+        TEST_METHOD(PaperSelectionRestoresPrinterFormWithoutChangingOtherOptions)
+        {
+            using namespace urpdf;
+            PrinterConfiguration printer;
+            Assert::IsTrue(printer.paperMode == PaperMode::printerDefault);
+            printer.mode.resize(sizeof(DEVMODEW) + 1);
+            printer.mode.back() = 42;
+            auto& m = printer.data();
+            m.dmFields = DM_PAPERWIDTH | DM_PAPERLENGTH | DM_FORMNAME | DM_ORIENTATION;
+            m.dmPaperSize = DMPAPER_USER;
+            m.dmPaperWidth = 1800;
+            m.dmPaperLength = 2200;
+            wcscpy_s(m.dmFormName, L"Custom form");
+            printer.defaultPaper = m;
+            m.dmOrientation = DMORIENT_LANDSCAPE;
+
+            for (auto mode : { PaperMode::matchPage, PaperMode::printerDefault })
+            {
+                SelectPaper(printer, PaperMode::manual, DMPAPER_A4);
+                Assert::IsTrue(m.dmFields == (DM_PAPERSIZE | DM_ORIENTATION));
+                Assert::IsTrue(m.dmPaperSize == DMPAPER_A4);
+                m.dmFormName[0] = 0;
+                m.dmPaperWidth = m.dmPaperLength = 0;
+                SelectPaper(printer, mode);
+                Assert::IsTrue(printer.paperMode == mode);
+                Assert::IsTrue(m.dmFields == printer.defaultPaper.dmFields);
+                Assert::IsTrue(m.dmPaperSize == DMPAPER_USER && m.dmPaperWidth == 1800 && m.dmPaperLength == 2200);
+                Assert::AreEqual(L"Custom form", m.dmFormName);
+                Assert::IsTrue(m.dmOrientation == DMORIENT_LANDSCAPE && printer.mode.back() == 42);
+            }
         }
 
         TEST_METHOD(MatchesPrinterPaperInEitherOrientation)

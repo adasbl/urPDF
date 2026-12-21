@@ -201,6 +201,7 @@
     <ClInclude Include="Core\DocumentContextMenu.h" />
     <ClInclude Include="Core\DocumentViewState.h" />
     <ClInclude Include="Core\PageLayoutGeometry.h" />
+    <ClInclude Include="Core\PreviewQueue.h" />
     <ClInclude Include="Core\PrintLayout.h" />
     <ClInclude Include="Core\PageCoordinateGeometry.h" />
     <ClInclude Include="Core\PageCoordinateMapping.h" />
@@ -240,6 +241,10 @@
       <DependentUpon>DefaultPdfViewerSettingsPage.xaml</DependentUpon>
       <SubType>Code</SubType>
     </ClInclude>
+    <ClInclude Include="PrintDialogView.xaml.h">
+      <DependentUpon>PrintDialogView.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </ClInclude>
     <ClInclude Include="GeneralSettingsPage.xaml.h">
       <DependentUpon>GeneralSettingsPage.xaml</DependentUpon>
       <SubType>Code</SubType>
@@ -272,6 +277,8 @@
     <ClInclude Include="Controllers\UiFocusHelpers.h" />
     <ClInclude Include="Controllers\WindowFullscreenController.h" />
     <ClInclude Include="Printing\GdiPrintJob.h" />
+    <ClInclude Include="Printing\PrinterConfiguration.h" />
+    <ClInclude Include="Printing\PrintPreviewController.h" />
     <ClInclude Include="Printing\PrintController.h" />
     <ClInclude Include="Printing\PrintRasterizer.h" />
     <ClInclude Include="Rendering\MuPdfWorkQueue.h" />
@@ -297,6 +304,9 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Include="DefaultPdfViewerSettingsPage.xaml">
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="PrintDialogView.xaml">
       <SubType>Designer</SubType>
     </Page>
     <Page Include="GeneralSettingsPage.xaml">
@@ -416,6 +426,10 @@
       <DependentUpon>DefaultPdfViewerSettingsPage.xaml</DependentUpon>
       <SubType>Code</SubType>
     </ClCompile>
+    <ClCompile Include="PrintDialogView.xaml.cpp">
+      <DependentUpon>PrintDialogView.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </ClCompile>
     <ClCompile Include="GeneralSettingsPage.xaml.cpp">
       <DependentUpon>GeneralSettingsPage.xaml</DependentUpon>
       <SubType>Code</SubType>
@@ -447,6 +461,9 @@
     <ClCompile Include="Controllers\TabController.cpp" />
     <ClCompile Include="Controllers\WindowFullscreenController.cpp" />
     <ClCompile Include="Printing\GdiPrintJob.cpp" />
+    <ClCompile Include="Printing\PrinterConfiguration.cpp" />
+    <ClCompile Include="Printing\PrintPreviewController.cpp" />
+    <ClCompile Include="Printing\PrinterDiscovery.cpp" />
     <ClCompile Include="Printing\PrintController.cpp" />
     <ClCompile Include="Printing\PrintRasterizer.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
@@ -486,6 +503,10 @@
     </Midl>
     <Midl Include="DefaultPdfViewerSettingsPage.idl">
       <DependentUpon>DefaultPdfViewerSettingsPage.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Midl>
+    <Midl Include="PrintDialogView.idl">
+      <DependentUpon>PrintDialogView.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Midl>
     <Midl Include="GeneralSettingsPage.idl">

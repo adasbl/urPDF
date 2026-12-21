@@ -18,7 +18,8 @@ namespace winrt::urPDF::implementation
 
         bool Start(urpdf::PrintJobInput input, std::shared_ptr<urpdf::MuPdfRuntime> runtime,
             winrt::Microsoft::UI::Dispatching::DispatcherQueue dispatcher,
-            std::shared_ptr<std::atomic<bool>> windowCancelled, urpdf::PrintProgress progress, Completion completed);
+            std::shared_ptr<std::atomic<bool>> windowCancelled, urpdf::PrintProgress progress, Completion completed,
+            std::optional<urpdf::GdiPrintSettings> settings = std::nullopt);
 
         void Cancel() noexcept;
         void Finish() noexcept { m_cancelled.reset(); }

@@ -47,6 +47,20 @@ namespace urPDFTests
     TEST_CLASS(PrintRasterizerTests)
     {
     public:
+        TEST_METHOD(GrayscaleSecondBand)
+        {
+            const TemporaryPdf fixture(TwoPagePdf());
+            urpdf::MuPdfRuntime runtime;
+            urpdf::PrintRasterDocument document(runtime, fixture.Utf8Path());
+            auto page = document.LoadPage(1);
+            auto layout = urpdf::CalculatePrintPageLayout(page.Bounds(), {72,72,200,300,0,0,200,300}, urpdf::PrintScale::actual);
+            auto band = page.RenderBand(layout, {100, 50}, true);
+            auto gray = band->samples[40 * 4];
+            Assert::IsTrue(gray > 0 && gray < 255);
+            CheckPixel(*band, 40, 0, {gray,gray,gray,255});
+            CheckPixel(*band, 0, 0, {255,255,255,255});
+        }
+
         TEST_METHOD(TileBoundaryFixtureMatchesFullRasterAcrossHorizontalSeam)
         {
             const auto bytes = TileBoundaryPdf();

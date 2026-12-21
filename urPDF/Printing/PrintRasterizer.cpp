@@ -90,7 +90,7 @@ namespace urpdf
         fz_drop_display_list(m_context, m_displayList);
     }
 
-    PrintPixmap PrintRasterPage::RenderBand(PrintPageLayout const& layout, PrintBand band) const
+    PrintPixmap PrintRasterPage::RenderBand(PrintPageLayout const& layout, PrintBand band, bool grayscale) const
     {
         if (band.top < 0 || band.top >= layout.rasterHeight || band.height <= 0
             || band.height > layout.rasterHeight - band.top || band.height > PrintBandRowLimit(layout.rasterWidth))
@@ -109,11 +109,27 @@ namespace urpdf
         fz_try(m_context)
         {
             // Opaque BGRA maps directly to a 32-bit top-down GDI DIB.
-            pixmap = fz_new_pixmap_with_bbox(m_context, fz_device_bgr(m_context), box, nullptr, 1);
+            pixmap = fz_new_pixmap_with_bbox(m_context, grayscale ? fz_device_gray(m_context) : fz_device_bgr(m_context), box, nullptr, 1);
             fz_clear_pixmap_with_value(m_context, pixmap, 255);
             device = fz_new_draw_device(m_context, fz_identity, pixmap);
             fz_run_display_list(m_context, m_displayList, device, transform, fz_rect_from_irect(box), nullptr);
             fz_close_device(m_context, device);
+            if (grayscale)
+            {
+                auto bgra = fz_new_pixmap_with_bbox(m_context, fz_device_bgr(m_context), box, nullptr, 1);
+                for (int y = 0; y < pixmap->h; ++y)
+                {
+                    auto src = pixmap->samples + y * pixmap->stride;
+                    auto dst = bgra->samples + y * bgra->stride;
+                    for (int x = 0; x < pixmap->w; ++x, src += pixmap->n, dst += 4)
+                    {
+                        dst[0] = dst[1] = dst[2] = src[0];
+                        dst[3] = 255;
+                    }
+                }
+                fz_drop_pixmap(m_context, pixmap);
+                pixmap = bgra;
+            }
         }
         fz_always(m_context)
         {

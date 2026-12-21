@@ -491,6 +491,7 @@ namespace winrt::urPDF::implementation
     {
         if (IsClosed()
             || !m_host.mainWindowUI || m_host.mainWindowUI.Visibility() != xaml::Visibility::Visible
+            || (m_host.printOverlay && m_host.printOverlay.Visibility() == xaml::Visibility::Visible)
             || (m_host.settingsOverlay && m_host.settingsOverlay.Visibility() == xaml::Visibility::Visible)
             || (m_host.rootFrame && m_host.rootFrame.Content() != nullptr))
         {
@@ -644,6 +645,7 @@ namespace winrt::urPDF::implementation
         xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args)
     {
         if (IsClosed()
+            || (m_host.printOverlay && m_host.printOverlay.Visibility() == xaml::Visibility::Visible)
             || (m_host.settingsOverlay && m_host.settingsOverlay.Visibility() == xaml::Visibility::Visible)
             || (m_host.rootFrame && m_host.rootFrame.Content() != nullptr))
         {
@@ -1117,6 +1119,7 @@ namespace winrt::urPDF::implementation
 
         if (titleBarVisible &&
             m_host.mainWindowUI.Visibility() == xaml::Visibility::Visible &&
+            m_host.printOverlay.Visibility() != xaml::Visibility::Visible &&
             m_host.settingsOverlay.Visibility() != xaml::Visibility::Visible)
         {
             const double scale = root.RasterizationScale();

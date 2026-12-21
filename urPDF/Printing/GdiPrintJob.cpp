@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "Printing/GdiPrintJob.h"
+#include "Printing/PrinterConfiguration.h"
 #include "Printing/PrintRasterizer.h"
 #include "resource.h"
 
@@ -249,7 +250,9 @@ namespace urpdf
         {
             throw std::runtime_error("The PDF page count changed. Reopen the document before printing it.");
         }
-        const auto pages = SelectPrintPages(settings.ranges, pageCount);
+        const auto systemPages = settings.pages.empty() ? SelectPrintPages(settings.ranges, pageCount) : std::vector<int>{};
+        const auto& pages = settings.pages.empty() ? systemPages : settings.pages;
+        DEVMODEW const* activeMode = nullptr;
 
         PrintCancellation = &cancelled;
         const auto clearCancellation = wil::scope_exit([] { PrintCancellation = nullptr; });
@@ -284,6 +287,20 @@ namespace urpdf
                     settings.autoOrientation ? std::optional{ NativePrintOrientation(bounds) } : std::nullopt,
                     settings.matchPaper, MatchPrintPaper(bounds, papers), defaultPaper);
             }
+            if (!settings.variants[0].empty())
+            {
+                const int next = NativePrintOrientation(page.Bounds()) == PrintOrientation::landscape ? 1 : 0;
+                auto paper = settings.autoPaper ? settings.autoPaper->Resolve(page.Bounds()) : nullptr;
+                auto const& variants = paper ? paper->variants : settings.variants;
+                auto variant = reinterpret_cast<const DEVMODEW*>(variants[next].data());
+                // Both the default variants and cached variants live for the whole job.
+                if (activeMode != variant)
+                {
+                    CheckPrintResult(ResetDCW(dc, variant) != nullptr, "Could not set paper and orientation");
+                    CheckPrintResult(SetAbortProc(dc, ContinuePrint) > 0, "Could not restore cancellation");
+                    activeMode = variant;
+                }
+            }
             const auto layout = CalculatePrintPageLayout(page.Bounds(), ReadPrinterMetrics(dc), settings.scale, settings.center);
             const int bandRows = PrintBandRowLimit(layout.rasterWidth);
             if (!started)
@@ -305,7 +322,7 @@ namespace urpdf
             {
                 if (cancelled.load(std::memory_order_acquire)) { return; }
                 const PrintBand band{ top, (std::min)(bandRows, layout.rasterHeight - top) };
-                const auto pixmap = page.RenderBand(layout, band);
+                const auto pixmap = page.RenderBand(layout, band, settings.grayscale);
                 if (cancelled.load(std::memory_order_acquire)) { return; }
                 WriteBand(dc, layout, band, *pixmap);
                 top += band.height;

@@ -19,6 +19,9 @@
     <Page Include="AppearanceSettingsPage.xaml">
       <Filter>UI\Pages</Filter>
     </Page>
+    <Page Include="PrintDialogView.xaml">
+      <Filter>UI\Pages</Filter>
+    </Page>
     <Page Include="GeneralSettingsPage.xaml">
       <Filter>UI\Pages</Filter>
     </Page>
@@ -55,6 +58,9 @@
       <Filter>UI\Pages</Filter>
     </Midl>
     <Midl Include="AppearanceSettingsPage.idl">
+      <Filter>UI\Pages</Filter>
+    </Midl>
+    <Midl Include="PrintDialogView.idl">
       <Filter>UI\Pages</Filter>
     </Midl>
     <Midl Include="GeneralSettingsPage.idl">
@@ -96,6 +102,9 @@
       <Filter>UI\Pages</Filter>
     </ClCompile>
     <ClCompile Include="AppearanceSettingsPage.xaml.cpp">
+      <Filter>UI\Pages</Filter>
+    </ClCompile>
+    <ClCompile Include="PrintDialogView.xaml.cpp">
       <Filter>UI\Pages</Filter>
     </ClCompile>
     <ClCompile Include="GeneralSettingsPage.xaml.cpp">
@@ -203,6 +212,15 @@
     <ClCompile Include="Printing\GdiPrintJob.cpp">
       <Filter>Printing</Filter>
     </ClCompile>
+    <ClCompile Include="Printing\PrinterConfiguration.cpp">
+      <Filter>Printing</Filter>
+    </ClCompile>
+    <ClCompile Include="Printing\PrintPreviewController.cpp">
+      <Filter>Printing</Filter>
+    </ClCompile>
+    <ClCompile Include="Printing\PrinterDiscovery.cpp">
+      <Filter>Printing</Filter>
+    </ClCompile>
     <ClCompile Include="Printing\PrintController.cpp">
       <Filter>Printing</Filter>
     </ClCompile>
@@ -263,6 +281,9 @@
       <Filter>UI\Pages</Filter>
     </ClInclude>
     <ClInclude Include="AppearanceSettingsPage.xaml.h">
+      <Filter>UI\Pages</Filter>
+    </ClInclude>
+    <ClInclude Include="PrintDialogView.xaml.h">
       <Filter>UI\Pages</Filter>
     </ClInclude>
     <ClInclude Include="GeneralSettingsPage.xaml.h">
@@ -332,6 +353,9 @@
       <Filter>Core</Filter>
     </ClInclude>
     <ClInclude Include="Core\PageLayoutGeometry.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\PreviewQueue.h">
       <Filter>Core</Filter>
     </ClInclude>
     <ClInclude Include="Core\PrintLayout.h">
@@ -410,6 +434,12 @@
       <Filter>Pdf</Filter>
     </ClInclude>
     <ClInclude Include="Printing\GdiPrintJob.h">
+      <Filter>Printing</Filter>
+    </ClInclude>
+    <ClInclude Include="Printing\PrinterConfiguration.h">
+      <Filter>Printing</Filter>
+    </ClInclude>
+    <ClInclude Include="Printing\PrintPreviewController.h">
       <Filter>Printing</Filter>
     </ClInclude>
     <ClInclude Include="Printing\PrintController.h">

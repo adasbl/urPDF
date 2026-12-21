@@ -4,6 +4,8 @@
 #include <optional>
 #include <span>
 #include <vector>
+#include <string>
+#include <string_view>
 
 namespace urpdf
 {
@@ -26,6 +28,7 @@ namespace urpdf
 
     struct PrintDeviceMetrics
     {
+        bool operator==(PrintDeviceMetrics const&) const = default;
         int dpiX, dpiY;
         int paperWidth, paperHeight;
         int offsetX, offsetY;
@@ -66,6 +69,24 @@ namespace urpdf
         int tolerance = PrintPaperTolerance) noexcept;
     PrintPageLayout CalculatePrintPageLayout(PrintPageBounds const& bounds,
         PrintDeviceMetrics const& printer, PrintScale scale, bool center = true);
+    enum class PrintSubset { all, odd, even };
+    enum class PrintSelection { all, current, custom };
+    struct PrintDialogState
+    {
+        std::vector<int> pages;
+        size_t index{};
+        std::wstring error;
+        void Resolve(PrintSelection selection, int count, int current, std::wstring_view text, PrintSubset subset);
+        bool CanPrint(bool ready, bool busy) const { return ready && !busy && !pages.empty(); }
+    };
+
+    struct PreviewLayout
+    {
+        double width, height, x, y, imageWidth, imageHeight;
+        PrintPageLayout raster;
+    };
+    PreviewLayout PreviewGeometry(PrintPageLayout layout, PrintDeviceMetrics m, double width, double height);
+
     int PrintBandRowLimit(int rasterWidth, std::size_t byteLimit = PrintBandByteLimit);
     int PrintBandDestinationY(PrintPageLayout const& layout, int rasterY) noexcept;
 }

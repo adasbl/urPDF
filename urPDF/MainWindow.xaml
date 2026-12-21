@@ -21,7 +21,8 @@
                 Grid.RowSpan="2"
                 Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"/>
 
-        <Grid x:Name="MainWindowUI" Grid.Row="0" Grid.RowSpan="2" KeyboardAcceleratorPlacementMode="Hidden">
+        <UserControl x:Name="DocumentHost" Grid.RowSpan="2" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False">
+        <Grid x:Name="MainWindowUI" KeyboardAcceleratorPlacementMode="Hidden">
             <Grid.KeyboardAccelerators>
                 <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="FindInDocument_Invoked"/>
                 <KeyboardAccelerator Key="F3" Invoked="FindNext_Invoked"/>
@@ -1047,8 +1048,13 @@
             </Border>
         </Grid>
 
+        </UserControl>
+
         <Frame x:Name="RootFrame" Grid.Row="0" Grid.RowSpan="2" IsHitTestVisible="False" Canvas.ZIndex="100"/>
 
+        <Grid x:Name="PrintOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="#80000000" Canvas.ZIndex="200">
+            <local:PrintDialogView x:Name="PrintView" Margin="12" MaxWidth="1160" MaxHeight="900"/>
+        </Grid>
         <Grid x:Name="SettingsOverlay"
             Grid.RowSpan="2"
             Visibility="Collapsed"
