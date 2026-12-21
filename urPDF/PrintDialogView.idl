@@ -1,0 +1,8 @@
+namespace urPDF
+{
+    [default_interface]
+    runtimeclass PrintDialogView : Microsoft.UI.Xaml.Controls.UserControl
+    {
+        PrintDialogView();
+    }
+}
