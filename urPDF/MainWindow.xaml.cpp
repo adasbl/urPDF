@@ -1634,8 +1634,7 @@ namespace winrt::urPDF::implementation
                 return;
             }
             m_printFocus = previousFocus;
-            MainWindowUI().IsHitTestVisible(false);
-            MainWindowUI().Visibility(xaml::Visibility::Collapsed);
+            DocumentHost().IsEnabled(false);
             PrintOverlay().Visibility(xaml::Visibility::Visible);
             get_self<PrintDialogView>(PrintView())->Open(input, m_runtime,
                 [weakThis, input](std::optional<urpdf::GdiPrintSettings> job)
@@ -1667,8 +1666,7 @@ namespace winrt::urPDF::implementation
         if (PrintOverlay().Visibility() != xaml::Visibility::Visible) { return; }
         get_self<PrintDialogView>(PrintView())->Close();
         PrintOverlay().Visibility(xaml::Visibility::Collapsed);
-        MainWindowUI().Visibility(xaml::Visibility::Visible);
-        MainWindowUI().IsHitTestVisible(true);
+        DocumentHost().IsEnabled(true);
         if (!m_printFocus || !m_printFocus.Focus(xaml::FocusState::Programmatic))
         {
             PdfScrollViewer().Focus(xaml::FocusState::Programmatic);

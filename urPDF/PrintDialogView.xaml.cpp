@@ -138,6 +138,7 @@ namespace winrt::urPDF::implementation
         m_state = {};
         m_config = {};
         DocumentTitle().Text(input.documentTitle);
+        xaml::Controls::ToolTipService::SetToolTip(DocumentTitle(), box_value(hstring(input.documentTitle)));
         Printer().Items().Clear();
         Printer().IsEnabled(true);
         SystemButton().IsEnabled(true);
