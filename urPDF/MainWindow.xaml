@@ -1057,6 +1057,10 @@
         </Grid>
         <Grid x:Name="SettingsOverlay"
             KeyDown="SettingsOverlay_KeyDown"
+            PointerPressed="SettingsOverlay_PointerPressed"
+            PointerReleased="SettingsOverlay_PointerReleased"
+            PointerCanceled="SettingsOverlay_PointerCanceled"
+            PointerCaptureLost="SettingsOverlay_PointerCanceled"
             Grid.RowSpan="2"
             Visibility="Collapsed"
             Background="#80000000"

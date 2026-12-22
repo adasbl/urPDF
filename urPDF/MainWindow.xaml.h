@@ -8,6 +8,7 @@
 #include "Printing/PrintController.h"
 #include "Rendering/PdfDocumentSession.h"
 #include "Settings/AppSettings.h"
+#include "Settings/SettingsBackdropGesture.h"
 #include "Startup/WindowCreationOptions.h"
 
 // Standard C++
@@ -143,6 +144,9 @@ namespace winrt::urPDF::implementation
         void PageText_DoubleTapped(foundation::IInspectable const& sender, xaml::Input::DoubleTappedRoutedEventArgs const& args);
         void SettingsButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
         void SettingsOverlay_KeyDown(foundation::IInspectable const& sender, xaml::Input::KeyRoutedEventArgs const& args);
+        void SettingsOverlay_PointerPressed(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args);
+        void SettingsOverlay_PointerReleased(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args);
+        void SettingsOverlay_PointerCanceled(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args);
         winrt::fire_and_forget RotateButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
         void PageNumberBox_ValueChanged(controls::NumberBox const& sender, controls::NumberBoxValueChangedEventArgs const& args);
         void NextPageButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
@@ -189,6 +193,8 @@ namespace winrt::urPDF::implementation
         winrt::event<xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
 
         void CloseSettingsOverlay();
+        bool IsOnSettingsBackdrop(xaml::Input::PointerRoutedEventArgs const& args);
+        urpdf::SettingsBackdropGesture m_settingsBackdrop;
         controls::Control m_settingsFocus{ nullptr };
 
         void RunPrintJob(urpdf::PrintJobInput input, std::optional<urpdf::GdiPrintSettings> settings);
