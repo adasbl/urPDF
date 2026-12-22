@@ -184,7 +184,7 @@ namespace winrt::urPDF::implementation
         if (!mapping) { return; }
         if (!entry.imageAreasBuilt)
         {
-            DrawPageImageAreas(parts->imageAreas, *mapping, *session, binding.pageIndex);
+            DrawPageImageAreas(parts->imageAreas, *mapping, *session, binding.pageIndex, m_useWindowsAccentColorForSelection);
             entry.imageAreasBuilt = true;
         }
         if (!entry.searchHighlightsBuilt)
@@ -194,7 +194,7 @@ namespace winrt::urPDF::implementation
         }
         if (!entry.selectionBuilt)
         {
-            DrawPageSelection(parts->highlights, *mapping, *session, binding.pageIndex, m_useWindowsAccentColorForTextSelection);
+            DrawPageSelection(parts->highlights, *mapping, *session, binding.pageIndex, m_useWindowsAccentColorForSelection);
             entry.selectionBuilt = true;
         }
         if (!entry.linkAreasBuilt
@@ -501,12 +501,13 @@ namespace winrt::urPDF::implementation
 
     void PageOverlayController::SetUseWindowsAccentColor(bool useWindowsAccentColor)
     {
-        m_useWindowsAccentColorForTextSelection = useWindowsAccentColor;
+        m_useWindowsAccentColorForSelection = useWindowsAccentColor;
         for (auto const& [element, entry] : m_pageOverlays)
         {
             if (const auto parts = TryGetPageElementParts(element))
             {
                 ApplyPageSelectionStyle(parts->highlights, useWindowsAccentColor);
+                ApplyPageImageSelectionStyle(parts->imageAreas, useWindowsAccentColor);
             }
         }
     }

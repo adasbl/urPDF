@@ -101,7 +101,7 @@ namespace urpdf
         }
 
         constexpr std::wstring_view OpenFilesInExistingWindowKey = L"OpenFilesInExistingWindow";
-        constexpr std::wstring_view UseWindowsAccentColorForTextSelectionKey = L"UseWindowsAccentColorForTextSelection";
+        constexpr std::wstring_view UseWindowsAccentColorForSelectionKey = L"UseWindowsAccentColorForSelection";
         constexpr std::wstring_view AllowSelectingImagesKey = L"AllowSelectingImages";
         constexpr std::wstring_view AskToSetAsDefaultPdfViewerKey = L"AskToSetAsDefaultPdfViewer";
 
@@ -243,9 +243,9 @@ namespace urpdf
         {
             m_cache.openFilesInExistingWindow = ParseBool(*text).value_or(m_cache.openFilesInExistingWindow);
         }
-        if (auto text = m_store->Read(UseWindowsAccentColorForTextSelectionKey))
+        if (auto text = m_store->Read(UseWindowsAccentColorForSelectionKey))
         {
-            m_cache.useWindowsAccentColorForTextSelection = ParseBool(*text).value_or(m_cache.useWindowsAccentColorForTextSelection);
+            m_cache.useWindowsAccentColorForSelection = ParseBool(*text).value_or(m_cache.useWindowsAccentColorForSelection);
         }
         if (auto text = m_store->Read(AllowSelectingImagesKey))
         {
@@ -283,10 +283,10 @@ namespace urpdf
         catch (...) {}
     }
 
-    void AppSettings::SetUseWindowsAccentColorForTextSelection(bool enabled)
+    void AppSettings::SetUseWindowsAccentColorForSelection(bool enabled)
     {
-        m_cache.useWindowsAccentColorForTextSelection = enabled;
-        try { m_store->Write(UseWindowsAccentColorForTextSelectionKey, ToString(enabled)); }
+        m_cache.useWindowsAccentColorForSelection = enabled;
+        try { m_store->Write(UseWindowsAccentColorForSelectionKey, ToString(enabled)); }
         catch (...) {}
     }
 
@@ -314,7 +314,7 @@ namespace urpdf
         root.SetNamedValue(DefaultPrintDialogKey, json::JsonValue::CreateStringValue(ToString(m_cache.defaultPrintDialog)));
         root.SetNamedValue(WindowStartupModeKey, json::JsonValue::CreateStringValue(ToString(m_cache.windowStartupMode)));
         root.SetNamedValue(OpenFilesInExistingWindowKey, json::JsonValue::CreateBooleanValue(m_cache.openFilesInExistingWindow));
-        root.SetNamedValue(UseWindowsAccentColorForTextSelectionKey, json::JsonValue::CreateBooleanValue(m_cache.useWindowsAccentColorForTextSelection));
+        root.SetNamedValue(UseWindowsAccentColorForSelectionKey, json::JsonValue::CreateBooleanValue(m_cache.useWindowsAccentColorForSelection));
         root.SetNamedValue(AllowSelectingImagesKey, json::JsonValue::CreateBooleanValue(m_cache.allowSelectingImages));
         root.SetNamedValue(AskToSetAsDefaultPdfViewerKey, json::JsonValue::CreateBooleanValue(m_cache.askToSetAsDefaultPdfViewer));
         return std::wstring{ root.Stringify() };
@@ -340,7 +340,7 @@ namespace urpdf
             || !TryReadImportedValue(root, DefaultPrintDialogKey, ParseDefaultPrintDialog, imported.defaultPrintDialog)
             || !TryReadImportedValue(root, WindowStartupModeKey, ParseWindowStartupMode, imported.windowStartupMode)
             || !TryReadImportedBool(root, OpenFilesInExistingWindowKey, imported.openFilesInExistingWindow)
-            || !TryReadImportedBool(root, UseWindowsAccentColorForTextSelectionKey, imported.useWindowsAccentColorForTextSelection)
+            || !TryReadImportedBool(root, UseWindowsAccentColorForSelectionKey, imported.useWindowsAccentColorForSelection)
             || !TryReadImportedBool(root, AllowSelectingImagesKey, imported.allowSelectingImages)
             || !TryReadImportedBool(root, AskToSetAsDefaultPdfViewerKey, imported.askToSetAsDefaultPdfViewer))
         {
@@ -373,7 +373,7 @@ namespace urpdf
         m_store->Write(ThemeKey, ToString(settings.theme));
         m_store->Write(BackdropKey, ToString(settings.backdrop));
         m_store->Write(OpenFilesInExistingWindowKey, ToString(settings.openFilesInExistingWindow));
-        m_store->Write(UseWindowsAccentColorForTextSelectionKey, ToString(settings.useWindowsAccentColorForTextSelection));
+        m_store->Write(UseWindowsAccentColorForSelectionKey, ToString(settings.useWindowsAccentColorForSelection));
         m_store->Write(AllowSelectingImagesKey, ToString(settings.allowSelectingImages));
         m_store->Write(AskToSetAsDefaultPdfViewerKey, ToString(settings.askToSetAsDefaultPdfViewer));
         m_store->Write(WindowStateKey, WindowStateJson(settings.windowState).Stringify());

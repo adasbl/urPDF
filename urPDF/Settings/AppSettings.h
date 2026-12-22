@@ -55,7 +55,7 @@ namespace urpdf
         PrintDialogMode defaultPrintDialog{ PrintDialogMode::UrPdf };
         WindowStartupMode windowStartupMode{ WindowStartupMode::RememberLastState };
         bool openFilesInExistingWindow{ false };
-        bool useWindowsAccentColorForTextSelection{ true };
+        bool useWindowsAccentColorForSelection{ true };
         bool allowSelectingImages{ true };
         bool askToSetAsDefaultPdfViewer{ true };
     };
@@ -86,7 +86,7 @@ namespace urpdf
         void SetDefaultPrintDialog(PrintDialogMode mode);
         void SetWindowStartupMode(WindowStartupMode mode);
         void SetOpenFilesInExistingWindow(bool enabled);
-        void SetUseWindowsAccentColorForTextSelection(bool enabled);
+        void SetUseWindowsAccentColorForSelection(bool enabled);
         void SetAllowSelectingImages(bool enabled);
         void SetAskToSetAsDefaultPdfViewer(bool enabled);
 

@@ -49,6 +49,14 @@
         <Setter Property="Opacity" Value="0.22"/>
     </Style>
 
+    <Style x:Key="PageImageSelectionBlueBorderStyle" TargetType="Border" BasedOn="{StaticResource PageImageSelectionBorderStyle}">
+        <Setter Property="BorderBrush" Value="#0078D4"/>
+    </Style>
+
+    <Style x:Key="PageImageSelectionBlueFillStyle" TargetType="Rectangle" BasedOn="{StaticResource PageImageSelectionFillStyle}">
+        <Setter Property="Fill" Value="#0078D4"/>
+    </Style>
+
     <Style x:Key="PageSearchMatchRectangleStyle" TargetType="Rectangle">
         <Setter Property="Fill" Value="{ThemeResource PageSearchMatchFillBrush}"/>
         <Setter Property="Opacity" Value="0.38"/>

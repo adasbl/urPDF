@@ -26,7 +26,7 @@ namespace winrt::urPDF::implementation
 
         void ThemeSelection_SelectionChanged(foundation::IInspectable const& sender, controls::SelectionChangedEventArgs const& args);
         void TransparencySelection_SelectionChanged(foundation::IInspectable const& sender, controls::SelectionChangedEventArgs const& args);
-        void UseWindowsAccentColorForTextSelectionToggle_Toggled(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
+        void UseWindowsAccentColorForSelectionToggle_Toggled(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
 
     private:
         bool m_isInitializing{ true };

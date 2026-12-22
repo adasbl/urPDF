@@ -56,7 +56,7 @@ namespace winrt::urPDF::implementation
         void ApplyTheme(winrt::hstring const& themeName);
         void ApplyBackdrop(urpdf::Backdrop backdrop);
         void RefreshBackdrop();
-        void ApplyTextSelectionColor(bool useWindowsAccentColor);
+        void ApplySelectionColor(bool useWindowsAccentColor);
         void LoadSettings();
 
         // Selection commands for the selected PDF tab, called on the UI thread.
