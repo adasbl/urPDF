@@ -66,8 +66,12 @@ Run [`scripts/stage-msi-payload.ps1`](../scripts/stage-msi-payload.ps1):
 This script:
 1. Copies `out\msi\x64\Release\bin\` to `out\msi\x64\Release\payload\` (excluding `.pdb`, `.lib`, `.exp`, etc.).
 2. Bundles the app-local `Microsoft.VC145.CRT` DLLs from Visual Studio 2026.
-3. Runs `dumpbin /dependents` on every `.exe` and `.dll` to verify that all static dependencies exist in the payload or in Windows itself (and that no debug runtimes are referenced).
+3. Checks the staged DLLs and the embedded `urPDF.exe` manifest (via `mt.exe`) for excluded SDK components. Runs `dumpbin /dependents` on every `.exe` and `.dll` to verify that all static dependencies exist in the payload or in Windows itself and that no debug runtimes are referenced.
 4. Starts `urPDF.exe` with a minimal `PATH` (`System32` and `Windows` only) and checks that all loaded non-Windows modules come from the payload. Pass `-SkipSmokeTest` to skip step 4 if needed.
+
+The self-contained build excludes the unused Windows App SDK AI, ML and Widgets components before the SDK collects files and generates the activation manifest. This also removes ONNX Runtime, DirectML and Workloads. The project keeps the NuGet imports for SDK dependency checks and disables ML auto-initialization only for self-contained builds.
+
+After an SDK update, start with a clean build output directory. If staging reports an excluded library, check for stale files and review the SDK component list and manifest generation together. Deleting DLLs during staging can leave registrations pointing to missing files.
 
 ### 3. Build the MSI package
 
@@ -79,6 +83,9 @@ dotnet build installer/urPDF.wixproj -c Release -nologo -v:minimal -p:AcceptEula
 
 - Output: `out\installer\bin\Release\urPDF.msi`.
 - Default CAB compression is `high`; pass `-p:CompressionLevel=none` for faster local iteration.
+
+> [!NOTE]
+> To verify PDF rendering, install the MSI on a clean Windows x64 machine without Visual Studio, Microsoft Store or a preinstalled Windows App Runtime. Open a multipage PDF and check that pages render when you navigate and zoom.
 
 ## Building the Microsoft Store package (`.msixupload`)
 
