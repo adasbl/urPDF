@@ -48,13 +48,13 @@
             </local:SettingsCard>
 
             <local:SettingsCard
-                Header="Use Windows accent color for text selection"
-                Description="Highlight selected PDF text using your Windows accent color"
+                Header="Use Windows accent color for selection"
+                Description="Highlight selected PDF text and images using your Windows accent color"
                 IconGlyph="&#xE7E6;">
                 <ToggleSwitch
-                    x:Name="UseWindowsAccentColorForTextSelectionToggle"
+                    x:Name="UseWindowsAccentColorForSelectionToggle"
                     Style="{StaticResource SettingsCardToggleSwitchStyle}"
-                    Toggled="UseWindowsAccentColorForTextSelectionToggle_Toggled"/>
+                    Toggled="UseWindowsAccentColorForSelectionToggle_Toggled"/>
             </local:SettingsCard>
 
         </StackPanel>

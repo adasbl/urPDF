@@ -669,7 +669,7 @@ namespace winrt::urPDF::implementation
 
         ApplyTheme(winrt::hstring{ urpdf::ToString(settings.theme) });
         ApplyBackdrop(settings.backdrop);
-        ApplyTextSelectionColor(settings.useWindowsAccentColorForTextSelection);
+        ApplySelectionColor(settings.useWindowsAccentColorForSelection);
         if (m_pageSelectionController)
         {
             m_pageSelectionController->SetAllowSelectingImages(settings.allowSelectingImages);
@@ -691,7 +691,7 @@ namespace winrt::urPDF::implementation
         }
     }
 
-    void MainWindow::ApplyTextSelectionColor(bool useWindowsAccentColor)
+    void MainWindow::ApplySelectionColor(bool useWindowsAccentColor)
     {
         if (m_pageOverlayController)
         {

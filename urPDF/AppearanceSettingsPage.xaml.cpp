@@ -48,7 +48,7 @@ namespace winrt::urPDF::implementation
         auto settings = urpdf::AppSettings::Instance().Get();
         ThemeComboBox().SelectedIndex(static_cast<int32_t>(settings.theme));
         RefreshBackdropAvailability();
-        UseWindowsAccentColorForTextSelectionToggle().IsOn(settings.useWindowsAccentColorForTextSelection);
+        UseWindowsAccentColorForSelectionToggle().IsOn(settings.useWindowsAccentColorForSelection);
     }
 
     void AppearanceSettingsPage::RefreshBackdropAvailability()
@@ -101,12 +101,12 @@ namespace winrt::urPDF::implementation
         }
     }
 
-    void AppearanceSettingsPage::UseWindowsAccentColorForTextSelectionToggle_Toggled(foundation::IInspectable const& sender, xaml::RoutedEventArgs const&)
+    void AppearanceSettingsPage::UseWindowsAccentColorForSelectionToggle_Toggled(foundation::IInspectable const& sender, xaml::RoutedEventArgs const&)
     {
         if (m_isInitializing) { return; }
 
         auto toggleSwitch = sender.as<controls::ToggleSwitch>();
-        urpdf::AppSettings::Instance().SetUseWindowsAccentColorForTextSelection(toggleSwitch.IsOn());
+        urpdf::AppSettings::Instance().SetUseWindowsAccentColorForSelection(toggleSwitch.IsOn());
         xaml::Application::Current().as<App>()->ApplySettingsToWindows();
     }
 }

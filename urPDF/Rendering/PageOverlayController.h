@@ -94,6 +94,6 @@ namespace winrt::urPDF::implementation
         std::shared_ptr<bool> m_alive{ std::make_shared<bool>(true) };
         std::map<xaml::UIElement, std::shared_ptr<PageOverlayElement>> m_pageOverlays;
         bool m_isPageLinksLoadRunning{ false };
-        bool m_useWindowsAccentColorForTextSelection{ true };
+        bool m_useWindowsAccentColorForSelection{ true };
     };
 }

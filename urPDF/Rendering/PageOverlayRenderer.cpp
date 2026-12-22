@@ -116,8 +116,26 @@ namespace winrt::urPDF::implementation
         parts.border.Opacity(0.65);
     }
 
+    static void StyleSelectedImage(controls::Border const& area, bool useWindowsAccentColor)
+    {
+        auto resources = xaml::Application::Current().Resources();
+        const wchar_t* borderKey = useWindowsAccentColor ? L"PageImageSelectionBorderStyle" : L"PageImageSelectionBlueBorderStyle";
+        const wchar_t* fillKey = useWindowsAccentColor ? L"PageImageSelectionFillStyle" : L"PageImageSelectionBlueFillStyle";
+        area.Style(resources.Lookup(winrt::box_value(borderKey)).as<xaml::Style>());
+        area.Child().as<xaml::Shapes::Rectangle>().Style(resources.Lookup(winrt::box_value(fillKey)).as<xaml::Style>());
+    }
+
+    void ApplyPageImageSelectionStyle(controls::Canvas const& canvas, bool useWindowsAccentColor)
+    {
+        for (auto const& child : canvas.Children())
+        {
+            auto area = child.as<controls::Border>();
+            if (area.Child()) { StyleSelectedImage(area, useWindowsAccentColor); }
+        }
+    }
+
     void DrawPageImageAreas(controls::Canvas const& canvas, urpdf::PageCoordinateMapping const& mapping,
-        PdfDocumentSession const& session, int32_t pageIndex)
+        PdfDocumentSession const& session, int32_t pageIndex, bool useWindowsAccentColor)
     {
         auto children = canvas.Children();
         if (pageIndex < 0
@@ -135,9 +153,6 @@ namespace winrt::urPDF::implementation
             return;
         }
 
-        auto resources = xaml::Application::Current().Resources();
-        const auto borderStyle = resources.Lookup(winrt::box_value(L"PageImageSelectionBorderStyle")).as<xaml::Style>();
-        const auto fillStyle = resources.Lookup(winrt::box_value(L"PageImageSelectionFillStyle")).as<xaml::Style>();
         std::uint32_t count = 0;
         for (auto const& image : images)
         {
@@ -162,19 +177,12 @@ namespace winrt::urPDF::implementation
                 && session.m_selectedImage->imageIndex == image.index;
             if (selected)
             {
-                area.Style(borderStyle);
-                if (!area.Child())
-                {
-                    xaml::Shapes::Rectangle fill;
-                    fill.Style(fillStyle);
-                    area.Child(fill);
-                }
+                if (!area.Child()) { area.Child(xaml::Shapes::Rectangle()); }
+                StyleSelectedImage(area, useWindowsAccentColor);
             }
             else
             {
                 area.Style(nullptr);
-                area.BorderThickness({ 0.0, 0.0, 0.0, 0.0 });
-                area.BorderBrush(nullptr);
                 area.Child(nullptr);
             }
             ++count;

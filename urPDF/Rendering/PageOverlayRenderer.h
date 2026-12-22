@@ -59,8 +59,9 @@ namespace winrt::urPDF::implementation
         std::optional<urpdf::PageCoordinateMapping> const& mapping = std::nullopt);
     void ClearPageOverlay(PageElementParts const& parts, PageOverlayElement* entry = nullptr);
     void ClearPageElement(PageElementParts const& parts, PageOverlayElement* entry = nullptr);
+    void ApplyPageImageSelectionStyle(controls::Canvas const& canvas, bool useWindowsAccentColor);
     void DrawPageImageAreas(controls::Canvas const& canvas, urpdf::PageCoordinateMapping const& mapping,
-        PdfDocumentSession const& session, int32_t pageIndex);
+        PdfDocumentSession const& session, int32_t pageIndex, bool useWindowsAccentColor);
     void DrawPageSearchMatches(controls::Canvas const& canvas, urpdf::PageCoordinateMapping const& mapping,
         PdfDocumentSession const& session, int32_t pageIndex);
     xaml::Style PageSelectionStyle(bool useWindowsAccentColor);
