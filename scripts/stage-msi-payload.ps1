@@ -11,7 +11,7 @@
     Steps:
       1. Copy the build output to the payload folder (no .pdb/.lib/.exp).
       2. Add the app-local Microsoft C++ runtime (VC redistributable DLLs).
-      3. Verify every static dependency resolves to the payload or to Windows itself.
+      3. Check excluded SDK components, embedded activation entries and static dependencies.
       4. Start urPDF.exe with a minimal PATH and confirm that the modules it loads
          come from the payload, not from the machine (WindowsApps, VS, vcpkg, ...).
 
@@ -106,7 +106,13 @@ $mustShip = '^(vcruntime|msvcp|concrt|vccorlib|vcomp|mfc)\d*'
 $debugRuntime = '^(vcruntime|msvcp|concrt|ucrtbase)\S*d\.dll$'
 $problems = [System.Collections.Generic.List[string]]::new()
 
-foreach ($binary in Get-ChildItem -LiteralPath $payloadFull -Recurse -File -Include *.dll, *.exe) {
+$excludedSdkDll = '^(onnxruntime|DirectML|Microsoft\.Windows\.(AI\..+|Workloads(\..+)?|Widgets)|Microsoft\.Graphics\.Imaging|SessionHandleIPCProxyStub)\.dll$'
+$binaries = Get-ChildItem -LiteralPath $payloadFull -Recurse -File |
+    Where-Object { $_.Extension -in '.dll', '.exe' }
+foreach ($binary in $binaries) {
+    if ($binary.Name -match $excludedSdkDll) {
+        $problems.Add("Excluded SDK library in payload: $($binary.Name). Rebuild from a clean output directory.")
+    }
     foreach ($line in (& $dumpbin /dependents $binary.FullName 2>$null)) {
         if ($line -notmatch '^\s+(\S+\.dll)\s*$') { continue }
         $dependency = $Matches[1].ToLowerInvariant()
@@ -118,6 +124,25 @@ foreach ($binary in Get-ChildItem -LiteralPath $payloadFull -Recurse -File -Incl
         elseif ($dependency -notmatch $mustShip -and (Test-Path -LiteralPath (Join-Path $env:windir "System32/$dependency"))) { continue }
         else { $problems.Add("$($binary.Name) needs $dependency, which is not in the payload") }
     }
+}
+
+# Inspect the shipped executable, including when -SourceDir points outside the build tree.
+$mt = Get-ChildItem -Path "$repoRoot/packages/Microsoft.Windows.SDK.BuildTools.*/bin/*/x64/mt.exe" |
+    Sort-Object { $_.VersionInfo.FileVersionRaw } -Descending | Select-Object -First 1
+if (-not $mt) { throw 'mt.exe was not found. Restore the Windows SDK BuildTools package first.' }
+$manifestPath = [System.IO.Path]::GetTempFileName()
+try {
+    & $mt.FullName -nologo "-inputresource:$payloadFull\urPDF.exe;#1" "-out:$manifestPath"
+    if ($LASTEXITCODE -ne 0) { throw 'Could not extract the embedded urPDF.exe manifest.' }
+    $manifest = [xml](Get-Content -LiteralPath $manifestPath -Raw)
+    foreach ($file in $manifest.SelectNodes("//*[local-name()='file']/@name")) {
+        if ($file.Value -match $excludedSdkDll) {
+            $problems.Add("Embedded manifest references excluded SDK library: $($file.Value)")
+        }
+    }
+}
+finally {
+    Remove-Item -LiteralPath $manifestPath
 }
 
 if ($problems.Count -gt 0) {
