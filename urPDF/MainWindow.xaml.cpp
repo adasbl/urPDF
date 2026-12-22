@@ -664,6 +664,16 @@ namespace winrt::urPDF::implementation
         UpdateTitleBarPassthroughRegions();
     }
 
+    void MainWindow::SettingsOverlay_KeyDown(
+        foundation::IInspectable const&, xaml::Input::KeyRoutedEventArgs const& args)
+    {
+        if (args.Key() == Windows::System::VirtualKey::Escape && !args.Handled())
+        {
+            args.Handled(true);
+            CloseSettingsOverlay();
+        }
+    }
+
     void MainWindow::CloseSettingsOverlay()
     {
         if (SettingsOverlay().Visibility() != xaml::Visibility::Visible) { return; }
