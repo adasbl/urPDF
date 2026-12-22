@@ -40,6 +40,7 @@
 #include <winrt/Windows.Storage.h>
 #include <winrt/Microsoft.UI.Composition.SystemBackdrops.h>
 #include <winrt/Microsoft.UI.Dispatching.h>
+#include <winrt/Microsoft.UI.Input.h>
 #include <winrt/Microsoft.UI.Windowing.h>
 #include <winrt/Microsoft.UI.Xaml.Input.h>
 #include <winrt/Microsoft.UI.Xaml.Media.h>
@@ -517,6 +518,7 @@ namespace winrt::urPDF::implementation
             if (!self || self->m_isClosed) { return; }
             if (args.WindowActivationState() == xaml::WindowActivationState::Deactivated)
             {
+                self->m_settingsBackdrop.Reset();
                 if (self->m_pageSelectionController) { self->m_pageSelectionController->HandleWindowDeactivated(); }
                 if (self->m_windowFullscreenController && self->m_windowFullscreenController->IsFullscreen())
                 {
@@ -645,21 +647,93 @@ namespace winrt::urPDF::implementation
         foundation::IInspectable const&,
         xaml::RoutedEventArgs const&)
     {
+        if (SettingsOverlay().Visibility() == xaml::Visibility::Visible) { return; }
         winrt::urPDF::SettingsPage settingsPage;
 
         settingsPage.BackRequested([weakThis = get_weak()](auto const&, auto const&)
         {
             if (auto self = weakThis.get())
             {
-                self->SettingsFrame().Content(nullptr);
-                self->SettingsOverlay().Visibility(xaml::Visibility::Collapsed);
-                self->MainWindowUI().IsHitTestVisible(true);
+                self->CloseSettingsOverlay();
             }
         });
 
+        m_settingsFocus = xaml::Input::FocusManager::GetFocusedElement(MainWindowUI().XamlRoot()).try_as<controls::Control>();
         SettingsFrame().Content(settingsPage);
         SettingsOverlay().Visibility(xaml::Visibility::Visible);
         MainWindowUI().IsHitTestVisible(false);
+        DocumentHost().IsEnabled(false);
+        UpdateTitleBarPassthroughRegions();
+    }
+
+    void MainWindow::SettingsOverlay_KeyDown(
+        foundation::IInspectable const&, xaml::Input::KeyRoutedEventArgs const& args)
+    {
+        if (args.Key() == Windows::System::VirtualKey::Escape && !args.Handled())
+        {
+            args.Handled(true);
+            CloseSettingsOverlay();
+        }
+    }
+
+    bool MainWindow::IsOnSettingsBackdrop(xaml::Input::PointerRoutedEventArgs const& args)
+    {
+        // A captured pointer can be released over the card or outside the window.
+        auto contains = [&args](xaml::FrameworkElement const& element)
+        {
+            const auto point = args.GetCurrentPoint(element).Position();
+            return point.X >= 0 && point.X < element.ActualWidth()
+                && point.Y >= 0 && point.Y < element.ActualHeight();
+        };
+        return contains(SettingsOverlay()) && !contains(SettingsCard());
+    }
+
+    void MainWindow::SettingsOverlay_PointerPressed(
+        foundation::IInspectable const&, xaml::Input::PointerRoutedEventArgs const& args)
+    {
+        const auto pointer = args.Pointer();
+        if (pointer.PointerDeviceType() == Microsoft::UI::Input::PointerDeviceType::Mouse
+            && args.GetCurrentPoint(SettingsOverlay()).Properties().PointerUpdateKind()
+                != Microsoft::UI::Input::PointerUpdateKind::LeftButtonPressed) { return; }
+
+        if (m_settingsBackdrop.Press(pointer.PointerId(), IsOnSettingsBackdrop(args)))
+        {
+            args.Handled(true);
+            if (!SettingsOverlay().CapturePointer(pointer)) { m_settingsBackdrop.Reset(); }
+        }
+    }
+
+    void MainWindow::SettingsOverlay_PointerReleased(
+        foundation::IInspectable const&, xaml::Input::PointerRoutedEventArgs const& args)
+    {
+        if (m_settingsBackdrop.Release(args.Pointer().PointerId(), IsOnSettingsBackdrop(args)))
+        {
+            args.Handled(true);
+            CloseSettingsOverlay();
+        }
+    }
+
+    void MainWindow::SettingsOverlay_PointerCanceled(
+        foundation::IInspectable const&, xaml::Input::PointerRoutedEventArgs const& args)
+    {
+        m_settingsBackdrop.Cancel(args.Pointer().PointerId());
+    }
+
+    void MainWindow::CloseSettingsOverlay()
+    {
+        if (SettingsOverlay().Visibility() != xaml::Visibility::Visible) { return; }
+
+        m_settingsBackdrop.Reset();
+        SettingsFrame().Content(nullptr);
+        SettingsOverlay().Visibility(xaml::Visibility::Collapsed);
+        MainWindowUI().IsHitTestVisible(true);
+        DocumentHost().IsEnabled(true);
+        if (!m_settingsFocus || !m_settingsFocus.Focus(xaml::FocusState::Programmatic))
+        {
+            PdfScrollViewer().Focus(xaml::FocusState::Programmatic);
+        }
+        m_settingsFocus = nullptr;
+        UpdateTitleBarPassthroughRegions();
     }
 
     void MainWindow::LoadSettings()

@@ -185,6 +185,7 @@
     <ClInclude Include="Settings\AppSettings.h" />
     <ClInclude Include="Settings\BackdropAvailability.h" />
     <ClInclude Include="Settings\DefaultPdfViewer.h" />
+    <ClInclude Include="Settings\SettingsBackdropGesture.h" />
     <ClInclude Include="Settings\SettingsNavigation.h" />
     <ClInclude Include="Settings\WindowPlacement.h" />
     <ClInclude Include="Pdf\MuPdfDocument.h" />
