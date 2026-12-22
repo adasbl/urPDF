@@ -187,6 +187,9 @@ namespace winrt::urPDF::implementation
         int32_t m_pageCounter{ 0 };
         winrt::event<xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
 
+        void CloseSettingsOverlay();
+        controls::Control m_settingsFocus{ nullptr };
+
         void RunPrintJob(urpdf::PrintJobInput input, std::optional<urpdf::GdiPrintSettings> settings);
         void ClosePrintOverlay();
         controls::Control m_printFocus{ nullptr };

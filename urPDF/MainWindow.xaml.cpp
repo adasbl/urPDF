@@ -645,21 +645,39 @@ namespace winrt::urPDF::implementation
         foundation::IInspectable const&,
         xaml::RoutedEventArgs const&)
     {
+        if (SettingsOverlay().Visibility() == xaml::Visibility::Visible) { return; }
         winrt::urPDF::SettingsPage settingsPage;
 
         settingsPage.BackRequested([weakThis = get_weak()](auto const&, auto const&)
         {
             if (auto self = weakThis.get())
             {
-                self->SettingsFrame().Content(nullptr);
-                self->SettingsOverlay().Visibility(xaml::Visibility::Collapsed);
-                self->MainWindowUI().IsHitTestVisible(true);
+                self->CloseSettingsOverlay();
             }
         });
 
+        m_settingsFocus = xaml::Input::FocusManager::GetFocusedElement(MainWindowUI().XamlRoot()).try_as<controls::Control>();
         SettingsFrame().Content(settingsPage);
         SettingsOverlay().Visibility(xaml::Visibility::Visible);
         MainWindowUI().IsHitTestVisible(false);
+        DocumentHost().IsEnabled(false);
+        UpdateTitleBarPassthroughRegions();
+    }
+
+    void MainWindow::CloseSettingsOverlay()
+    {
+        if (SettingsOverlay().Visibility() != xaml::Visibility::Visible) { return; }
+
+        SettingsFrame().Content(nullptr);
+        SettingsOverlay().Visibility(xaml::Visibility::Collapsed);
+        MainWindowUI().IsHitTestVisible(true);
+        DocumentHost().IsEnabled(true);
+        if (!m_settingsFocus || !m_settingsFocus.Focus(xaml::FocusState::Programmatic))
+        {
+            PdfScrollViewer().Focus(xaml::FocusState::Programmatic);
+        }
+        m_settingsFocus = nullptr;
+        UpdateTitleBarPassthroughRegions();
     }
 
     void MainWindow::LoadSettings()
