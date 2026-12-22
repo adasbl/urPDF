@@ -67,6 +67,7 @@
     <ClCompile Include="AppSettingsTests.cpp" />
     <ClCompile Include="BackdropAvailabilityTests.cpp" />
     <ClCompile Include="DefaultPdfViewerTests.cpp" />
+    <ClCompile Include="SettingsBackdropGestureTests.cpp" />
     <ClCompile Include="SettingsNavigationTests.cpp" />
     <ClCompile Include="WindowPlacementTests.cpp" />
     <ClCompile Include="DocumentViewStateTests.cpp" />
@@ -129,6 +130,7 @@
     <ClInclude Include="..\urPDF\Settings\AppSettings.h" />
     <ClInclude Include="..\urPDF\Settings\BackdropAvailability.h" />
     <ClInclude Include="..\urPDF\Settings\DefaultPdfViewer.h" />
+    <ClInclude Include="..\urPDF\Settings\SettingsBackdropGesture.h" />
     <ClInclude Include="..\urPDF\Settings\SettingsNavigation.h" />
     <ClInclude Include="..\urPDF\Settings\WindowPlacement.h" />
     <ClInclude Include="..\urPDF\Settings\SettingsStore.h" />

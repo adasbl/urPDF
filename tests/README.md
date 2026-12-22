@@ -45,6 +45,7 @@ Pure native C++ unit tests using the Microsoft Native Unit Test Framework. They 
 - `BackdropAvailabilityTests.cpp` — Mica availability, transparency settings, and restoration of the saved backdrop preference.
 - `AppSettingsTests.cpp` — settings defaults, persistence, legacy migration, multi-monitor window state tracking, JSON export/import validation, and schema versioning.
 - `DefaultPdfViewerTests.cpp` — default PDF association detection (packaged AUMID and unpackaged ProgID/executable path), prompt gating, and Windows Default Apps settings URI generation.
+- `SettingsBackdropGestureTests.cpp` covers matching pointer IDs, drags across the card boundary, cancellation, and reset when Settings closes.
 - `SettingsNavigationTests.cpp` — settings category catalog integrity and breadcrumb navigation trail.
 - `BackgroundWorkTests.cpp` — tracked background-work registration, shutdown draining, exception cleanup, and native resource release when callbacks are rejected or unexecuted.
 - `DocumentOperationTests.cpp` — serialized per-document operation generations, obsolete-generation skipping, cross-document independence, and lock release after failures.
@@ -112,6 +113,19 @@ powershell -ExecutionPolicy Bypass -File tests\smoke\DragSmoke.ps1 -CheckPresent
 ```
 
 The smoke scripts take over the mouse/keyboard and require an interactive desktop session, so they do not run in CI.
+
+### Settings overlay regression checks
+
+Use the unpackaged build with a PDF containing selectable text and a link. Repeat the backdrop checks with a narrow window and a maximized window.
+
+1. Open Settings from the toolbar. Press Tab and Shift+Tab through the controls. Focus stays inside Settings. Press Esc and check that focus returns to the toolbar.
+2. Open Settings again, enter Appearance, and press Esc. The entire overlay closes. Reopen it and verify that the home page appears.
+3. Expand the theme list in Appearance. The first Esc closes only the list. The next Esc closes Settings.
+4. Enter a category and use Back. The first Back returns home. The second closes Settings. Repeat with Alt+Left.
+5. Click blank space inside the card, drag from the card to the backdrop, then drag from the backdrop onto the card. Settings stays open in all three cases. Right-clicking the backdrop also leaves it open.
+6. Click or tap the backdrop over a PDF link. Settings closes without activating the link. Repeat with a pen if available.
+7. Select PDF text, open Settings and dismiss it with Esc. The selection remains visible. Repeat with a backdrop click. Press Esc again in the document to clear the selection.
+8. With Settings open, press F11 and verify that the window stays in its current presentation mode. After dismissing Settings, F11 works again.
 
 ## Optional renderer benchmark (interactive Windows desktop)
 
