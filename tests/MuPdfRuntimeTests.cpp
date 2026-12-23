@@ -1,9 +1,16 @@
 #include "CppUnitTest.h"
 #include "Pdf/MuPdfRuntime.h"
 
+#include <array>
+#include <cstdlib>
+#include <cstring>
 #include <future>
+#include <limits>
+#include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <type_traits>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -15,6 +22,8 @@ namespace urPDFTests
     static_assert(!std::is_copy_assignable_v<urpdf::MuPdfRuntime>);
     static_assert(!std::is_move_constructible_v<urpdf::MuPdfRuntime>);
     static_assert(!std::is_move_assignable_v<urpdf::MuPdfRuntime>);
+    static_assert(FZ_ENABLE_ICC == 0,
+        "MuPDF headers must match the pinned vcpkg libmupdf port (FZ_ENABLE_ICC=0 via MuPdf.props).");
 
     namespace
     {
@@ -98,6 +107,204 @@ namespace urPDFTests
                 throw std::runtime_error(fz_convert_error(context, &code));
             }
             return count;
+        }
+
+        // Reserves distinct poisoned padding after every allocation and records requested sizes
+        // so tests can verify MuPDF's compiled fz_context size matches consumer headers.
+        class GuardedMuPdfAllocator final
+        {
+        public:
+            static constexpr std::size_t GuardBytes = 32;
+
+            fz_alloc_context Context() noexcept
+            {
+                return fz_alloc_context{ this, &MallocCallback, &ReallocCallback, &FreeCallback };
+            }
+
+            std::optional<std::size_t> FindRequestedSize(const void* pointer) const
+            {
+                std::lock_guard lock(m_mutex);
+                auto it = m_allocations.find(pointer);
+                if (it == m_allocations.end())
+                {
+                    return std::nullopt;
+                }
+                return it->second.requestedSize;
+            }
+
+            bool GuardIntact(const void* pointer) const
+            {
+                std::lock_guard lock(m_mutex);
+                auto it = m_allocations.find(pointer);
+                if (it == m_allocations.end())
+                {
+                    return false;
+                }
+                return CheckGuardLocked(pointer, it->second);
+            }
+
+            bool HasCorruptedGuard() const
+            {
+                std::lock_guard lock(m_mutex);
+                return m_guardCorrupted;
+            }
+
+            std::size_t LiveAllocationCount() const
+            {
+                std::lock_guard lock(m_mutex);
+                return m_allocations.size();
+            }
+
+        private:
+            struct AllocationRecord
+            {
+                std::size_t requestedSize = 0;
+                unsigned char guardFill = 0;
+            };
+
+            static void* MallocCallback(void* user, std::size_t size)
+            {
+                return static_cast<GuardedMuPdfAllocator*>(user)->Allocate(size);
+            }
+
+            static void* ReallocCallback(void* user, void* pointer, std::size_t size)
+            {
+                return static_cast<GuardedMuPdfAllocator*>(user)->Reallocate(pointer, size);
+            }
+
+            static void FreeCallback(void* user, void* pointer)
+            {
+                static_cast<GuardedMuPdfAllocator*>(user)->Free(pointer);
+            }
+
+            static void FillGuard(void* pointer, const AllocationRecord& record) noexcept
+            {
+                auto* guard = static_cast<unsigned char*>(pointer) + record.requestedSize;
+                std::memset(guard, record.guardFill, GuardBytes);
+            }
+
+            static bool CheckGuardLocked(const void* pointer, const AllocationRecord& record) noexcept
+            {
+                const auto* guard = static_cast<const unsigned char*>(pointer) + record.requestedSize;
+                for (std::size_t index = 0; index < GuardBytes; ++index)
+                {
+                    if (guard[index] != record.guardFill)
+                    {
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+            void* Allocate(std::size_t size)
+            {
+                if (size > (std::numeric_limits<std::size_t>::max)() - GuardBytes)
+                {
+                    return nullptr;
+                }
+
+                void* pointer = std::malloc(size + GuardBytes);
+                if (!pointer)
+                {
+                    return nullptr;
+                }
+
+                std::lock_guard lock(m_mutex);
+                const unsigned char fill = static_cast<unsigned char>(0xA0u + (m_nextFill++ % 0x5Fu));
+                const AllocationRecord record{ size, fill };
+                FillGuard(pointer, record);
+                m_allocations.emplace(pointer, record);
+                return pointer;
+            }
+
+            void* Reallocate(void* pointer, std::size_t newSize)
+            {
+                if (!pointer)
+                {
+                    return Allocate(newSize);
+                }
+                if (newSize == 0)
+                {
+                    Free(pointer);
+                    return nullptr;
+                }
+                if (newSize > (std::numeric_limits<std::size_t>::max)() - GuardBytes)
+                {
+                    return nullptr;
+                }
+
+                unsigned char fill = 0;
+                {
+                    std::lock_guard lock(m_mutex);
+                    auto it = m_allocations.find(pointer);
+                    if (it != m_allocations.end())
+                    {
+                        if (!CheckGuardLocked(pointer, it->second))
+                        {
+                            m_guardCorrupted = true;
+                        }
+                        fill = it->second.guardFill;
+                    }
+                    else
+                    {
+                        fill = static_cast<unsigned char>(0xA0u + (m_nextFill++ % 0x5Fu));
+                    }
+                }
+
+                void* resized = std::realloc(pointer, newSize + GuardBytes);
+                if (!resized)
+                {
+                    return nullptr;
+                }
+
+                std::lock_guard lock(m_mutex);
+                if (resized != pointer)
+                {
+                    m_allocations.erase(pointer);
+                }
+                const AllocationRecord record{ newSize, fill };
+                FillGuard(resized, record);
+                m_allocations[resized] = record;
+                return resized;
+            }
+
+            void Free(void* pointer)
+            {
+                if (!pointer)
+                {
+                    return;
+                }
+
+                {
+                    std::lock_guard lock(m_mutex);
+                    auto it = m_allocations.find(pointer);
+                    if (it != m_allocations.end())
+                    {
+                        if (!CheckGuardLocked(pointer, it->second))
+                        {
+                            m_guardCorrupted = true;
+                        }
+                        m_allocations.erase(it);
+                    }
+                }
+
+                std::free(pointer);
+            }
+
+            mutable std::mutex m_mutex;
+            std::unordered_map<const void*, AllocationRecord> m_allocations;
+            std::size_t m_nextFill = 0;
+            bool m_guardCorrupted = false;
+        };
+
+        void LockTestMuPdf(void* user, int lock)
+        {
+            static_cast<std::mutex*>(user)[lock].lock();
+        }
+
+        void UnlockTestMuPdf(void* user, int lock)
+        {
+            static_cast<std::mutex*>(user)[lock].unlock();
         }
     }
 
@@ -191,16 +398,76 @@ namespace urPDFTests
             auto first = runtime->CloneContext();
             auto second = runtime->CloneContext();
 
-            Assert::IsTrue(first.get() != second.get());
+            Assert::IsTrue(first.get() != second.get(), L"Cloned MuPDF contexts must be distinct objects.");
             // These fields are exposed by the installed MuPDF headers.
-            Assert::IsTrue(first->store == second->store);
-            Assert::IsTrue(first->glyph_cache == second->glyph_cache);
-            Assert::IsTrue(first->locks.user == second->locks.user);
-            Assert::IsTrue(first->locks.lock == second->locks.lock);
-            Assert::IsTrue(first->locks.unlock == second->locks.unlock);
-            Assert::IsNotNull(first->locks.user);
-            Assert::IsTrue(RecognizesPdf(first.get()));
-            Assert::IsTrue(RecognizesPdf(second.get()));
+            Assert::IsNotNull(first->store, L"First cloned context store must not be null.");
+            Assert::IsTrue(first->store == second->store, L"Cloned contexts must share the same MuPDF resource store.");
+            Assert::IsNotNull(first->glyph_cache, L"First cloned context glyph cache must not be null.");
+            Assert::IsTrue(first->glyph_cache == second->glyph_cache, L"Cloned contexts must share the same MuPDF glyph cache.");
+            Assert::IsTrue(
+                static_cast<const void*>(first->store) != static_cast<const void*>(first->glyph_cache),
+                L"Context store and glyph cache must be distinct.");
+            Assert::IsTrue(first->locks.user == second->locks.user, L"Cloned contexts must share the same lock user pointer.");
+            Assert::IsTrue(first->locks.lock == second->locks.lock, L"Cloned contexts must share the same lock callback.");
+            Assert::IsTrue(first->locks.unlock == second->locks.unlock, L"Cloned contexts must share the same unlock callback.");
+            Assert::IsNotNull(first->locks.user, L"Cloned context lock user pointer must not be null.");
+            Assert::IsTrue(RecognizesPdf(first.get()), L"First cloned context must recognize PDF documents.");
+            Assert::IsTrue(RecognizesPdf(second.get()), L"Second cloned context must recognize PDF documents.");
+        }
+
+        TEST_METHOD(ContextLayoutMatchesMuPdfAllocationSize)
+        {
+            GuardedMuPdfAllocator allocator;
+            const fz_alloc_context allocContext = allocator.Context();
+            std::array<std::mutex, FZ_LOCK_MAX> mutexes;
+            fz_locks_context locks{ mutexes.data(), &LockTestMuPdf, &UnlockTestMuPdf };
+
+            {
+                urpdf::MuPdfRuntime::Context base{
+                    fz_new_context(&allocContext, &locks, FZ_STORE_DEFAULT),
+                    &fz_drop_context };
+                Assert::IsNotNull(base.get(), L"fz_new_context must succeed with the guarded allocator.");
+
+                urpdf::MuPdfRuntime::Context first{ fz_clone_context(base.get()), &fz_drop_context };
+                urpdf::MuPdfRuntime::Context second{ fz_clone_context(base.get()), &fz_drop_context };
+                Assert::IsNotNull(first.get(), L"First fz_clone_context must succeed with the guarded allocator.");
+                Assert::IsNotNull(second.get(), L"Second fz_clone_context must succeed with the guarded allocator.");
+
+                const auto baseAllocationSize = allocator.FindRequestedSize(base.get());
+                const auto firstAllocationSize = allocator.FindRequestedSize(first.get());
+                const auto secondAllocationSize = allocator.FindRequestedSize(second.get());
+
+                Assert::IsTrue(baseAllocationSize.has_value(), L"Base fz_context allocation must be recorded by the custom allocator.");
+                Assert::IsTrue(firstAllocationSize.has_value(), L"First cloned fz_context allocation must be recorded by the custom allocator.");
+                Assert::IsTrue(secondAllocationSize.has_value(), L"Second cloned fz_context allocation must be recorded by the custom allocator.");
+
+                Assert::AreEqual(sizeof(fz_context), *baseAllocationSize,
+                    L"Base fz_context allocation size must match consumer sizeof(fz_context).");
+                Assert::AreEqual(sizeof(fz_context), *firstAllocationSize,
+                    L"First cloned fz_context allocation size must match consumer sizeof(fz_context).");
+                Assert::AreEqual(sizeof(fz_context), *secondAllocationSize,
+                    L"Second cloned fz_context allocation size must match consumer sizeof(fz_context).");
+
+                Assert::IsNotNull(base->store, L"Base context store must not be null.");
+                Assert::IsNotNull(base->glyph_cache, L"Base context glyph cache must not be null.");
+                Assert::IsTrue(
+                    static_cast<const void*>(base->store) != static_cast<const void*>(base->glyph_cache),
+                    L"Base context store and glyph cache must be distinct.");
+                Assert::IsTrue(first->store == base->store, L"First clone must share the base context resource store.");
+                Assert::IsTrue(second->store == base->store, L"Second clone must share the base context resource store.");
+                Assert::IsTrue(first->glyph_cache == base->glyph_cache, L"First clone must share the base context glyph cache.");
+                Assert::IsTrue(second->glyph_cache == base->glyph_cache, L"Second clone must share the base context glyph cache.");
+                Assert::IsTrue(first->locks.user == locks.user, L"First clone must preserve the lock user pointer.");
+                Assert::IsTrue(second->locks.user == locks.user, L"Second clone must preserve the lock user pointer.");
+
+                Assert::IsTrue(allocator.GuardIntact(base.get()), L"Base context trailing guard bytes must stay intact.");
+                Assert::IsTrue(allocator.GuardIntact(first.get()), L"First clone trailing guard bytes must stay intact.");
+                Assert::IsTrue(allocator.GuardIntact(second.get()), L"Second clone trailing guard bytes must stay intact.");
+            }
+
+            Assert::IsFalse(allocator.HasCorruptedGuard(), L"No MuPDF allocation may overwrite its trailing guard bytes.");
+            Assert::AreEqual<std::size_t>(0, allocator.LiveAllocationCount(),
+                L"Dropping all MuPDF contexts must release every allocation made through the custom allocator.");
         }
 
         TEST_METHOD(RemainingOwnerKeepsRuntimeAliveAfterWindowOwnerIsReleased)
