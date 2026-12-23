@@ -221,7 +221,11 @@ namespace urpdf
                 GlobalUnlock(deviceNames.get());
             }
         }
-        if (dialog.Flags & PD_PRINTTOFILE) { settings.output = L"FILE:"; }
+        settings.printToFile = (dialog.Flags & PD_PRINTTOFILE) != 0;
+        if (settings.printerPort.empty() || RequiredPrintOutput(settings) != PrintOutput::direct)
+        {
+            ReadPrintDestination(settings);
+        }
         if (dialog.Flags & PD_PAGENUMS)
         {
             for (DWORD i = 0; i < dialog.nPageRanges; ++i)

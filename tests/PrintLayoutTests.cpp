@@ -13,6 +13,30 @@ namespace urPDFTests
     TEST_CLASS(PrintLayoutTests)
     {
     public:
+        TEST_METHOD(PrintOutputUsesDriverAndPortInsteadOfQueueNameAlone)
+        {
+            using urpdf::PrintOutput;
+            urpdf::GdiPrintSettings job;
+            job.printerName = L"Renamed printer";
+            job.printerPort = L"USB001";
+            Assert::IsTrue(RequiredPrintOutput(job) == PrintOutput::direct);
+            job.printToFile = true;
+            Assert::IsTrue(RequiredPrintOutput(job) == PrintOutput::file);
+            job.printToFile = false;
+            job.printerPort = L"file:";
+            Assert::IsTrue(RequiredPrintOutput(job) == PrintOutput::file);
+            job.printerPort = L"PORTPROMPT:";
+            Assert::IsTrue(RequiredPrintOutput(job) == PrintOutput::file);
+            job.driverName = L"Microsoft XPS Document Writer";
+            Assert::IsTrue(RequiredPrintOutput(job) == PrintOutput::xps);
+            job.driverName += L" v4";
+            Assert::IsTrue(RequiredPrintOutput(job) == PrintOutput::openXps);
+            job.driverName = L"Microsoft Print To PDF";
+            Assert::IsTrue(RequiredPrintOutput(job) == PrintOutput::pdf);
+            job.output = L"output.pdf";
+            Assert::IsTrue(RequiredPrintOutput(job) == PrintOutput::direct);
+        }
+
         TEST_METHOD(PreviewCoalescesChangesAndRecoversAfterFailure)
         {
             using Queue = urpdf::PreviewQueue<int>;

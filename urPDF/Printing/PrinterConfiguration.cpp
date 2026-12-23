@@ -189,10 +189,27 @@ namespace urpdf
         return result;
     }
 
+    void ReadPrintDestination(GdiPrintSettings& job)
+    {
+        if (job.printerName.empty()) { return; }
+        HANDLE printer{};
+        if (!OpenPrinterW(job.printerName.data(), &printer, nullptr)) { return; }
+        auto close = wil::scope_exit([&] { ClosePrinter(printer); });
+        DWORD bytes{};
+        GetPrinterW(printer, 2, nullptr, 0, &bytes);
+        if (!bytes) { return; }
+        std::vector<BYTE> buffer(bytes);
+        if (!GetPrinterW(printer, 2, buffer.data(), bytes, &bytes)) { return; }
+        auto const& info = *reinterpret_cast<PRINTER_INFO_2W const*>(buffer.data());
+        if (info.pDriverName) { job.driverName = info.pDriverName; }
+        if (job.printerPort.empty() && info.pPortName) { job.printerPort = info.pPortName; }
+    }
+
     GdiPrintSettings PreparePrinter(PrinterConfiguration c)
     {
         GdiPrintSettings job;
         job.printerName = c.name;
+        ReadPrintDestination(job);
         job.autoOrientation = false;
         job.matchPaper = false;
         job.grayscale = c.gray;
