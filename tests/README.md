@@ -36,7 +36,7 @@ Pure native C++ unit tests using the Microsoft Native Unit Test Framework. They 
 - `ExternalUriPolicyTests.cpp` — allowed external URI scheme validation, whitespace trimming, and rejection of unsupported schemes, malformed URIs, and embedded null/control characters.
 - `PageImagesStateTests.cpp` — image rectangle clipping, overlapping hit-testing, non-contiguous index lookup, and sanitized suggested export filenames.
 - `DocumentContextMenuTests.cpp` — context menu item and separator visibility across empty, plain-page, text-selection, image, external/internal link, and file-path states, plus selection search-query formatting.
-- `PrintLayoutTests.cpp` — page range parsing and deduplication, fit/centering at asymmetric printer DPI, actual-size clipping and oversized-page shrinking, paper-size matching, and raster band partitioning.
+- `PrintLayoutTests.cpp` — file-output printer detection, print cancellation codes, page range parsing and deduplication, fit/centering at asymmetric printer DPI, actual-size clipping and oversized-page shrinking, paper-size matching, and raster band partitioning.
 
 **Startup, windowing, settings, and concurrency**
 - `ActivationArgumentsTests.cpp` — forwarded launch-argument parsing and relative-path detection (`Startup/ActivationArguments`), covering unpackaged and packaged command lines, Unicode and UNC paths, normalization, and rejection of relative paths or flags.
@@ -52,7 +52,7 @@ Pure native C++ unit tests using the Microsoft Native Unit Test Framework. They 
 
 ### `urPDF.RuntimeTests`
 
-Native C++ tests that link against the same `vcpkg` MuPDF installation as the application. Restore the repository's `vcpkg` dependencies before building this project (see [`docs/building.md`](../docs/building.md)).
+Native C++ tests that link against the same `vcpkg` MuPDF installation as the application. Restore the repository's NuGet packages for WIL and its `vcpkg` dependencies before building this project (see [`docs/building.md`](../docs/building.md)).
 
 - `MuPdfRuntimeTests.cpp` — shared MuPDF resources and locks, runtime lifetime, concurrent context cloning, transferring prepared contexts to workers, error recovery, and document/context cleanup on shutdown without executing queued UI callbacks.
 - `MuPdfDocumentTests.cpp` — background document loading from paths with Polish/Unicode characters, open-error publication, independent temporary PDF lifetimes, and shutdown while a document is loading.
@@ -63,6 +63,7 @@ Native C++ tests that link against the same `vcpkg` MuPDF installation as the ap
 - `PageRenderPlanTests.cpp` — full-page and tiled rendering, preview limits, mixed book spreads under memory pressure, DPI anchors, rotated bounds, and scale validation.
 - `PdfTileRasterizerTests.cpp` — tile and full-page raster comparisons across scales, rotations, and tile sizes, display list and context reuse, concurrent document access, cancellation, and error recovery.
 - `PrintRasterizerTests.cpp` — multi-page print rasterization and seamless band joining.
+- `GdiPrintJobTests.cpp` � cancellation, error handling and cleanup using an in-memory device. The Microsoft Print to PDF regression runs `urPDF.PrintWorker.exe` beside the test DLL with a 60-second timeout. It prints two pages to a temporary path, allows up to 15 seconds for the spooler to release the file, then reopens it with MuPDF and checks both pages for visible content. If the Microsoft Print to PDF queue or driver is unavailable, the test logs `SKIP` and returns. VSTest counts this as a pass.
 
 ## Running unit and runtime tests
 

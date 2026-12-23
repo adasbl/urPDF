@@ -1,8 +1,11 @@
 #include "CppUnitTest.h"
 #include "Printing/GdiPrintJob.h"
-#include "Pdf/MuPdfRuntime.h"
+#include "Printing/PrintRasterizer.h"
+#include <wil/resource.h>
 #include "PrintTestPdf.h"
 #include "TemporaryPdf.h"
+
+extern "C" IMAGE_DOS_HEADER __ImageBase;
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -51,6 +54,71 @@ namespace urPDFTests
     TEST_CLASS(GdiPrintJobTests)
     {
     public:
+        TEST_METHOD(MicrosoftPrintToPdfProducesTwoNonBlankPages)
+        {
+            const TemporaryPdf source(TwoPagePdf());
+            const TemporaryPdf output;
+            wchar_t module[32768]{};
+            const DWORD size = GetModuleFileNameW(reinterpret_cast<HMODULE>(&__ImageBase), module, ARRAYSIZE(module));
+            Assert::IsTrue(size && size < ARRAYSIZE(module));
+            const auto worker = std::filesystem::path(module).parent_path() / L"urPDF.PrintWorker.exe";
+            auto command = L"\"" + worker.wstring() + L"\" \"" + source.Path().wstring() +
+                L"\" \"" + output.Path().wstring() + L"\"";
+            STARTUPINFOW startup{ sizeof(STARTUPINFOW) };
+            PROCESS_INFORMATION process{};
+            Assert::IsTrue(CreateProcessW(worker.c_str(), command.data(), nullptr, nullptr, FALSE,
+                CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process) != FALSE, L"Could not launch print worker");
+            wil::unique_handle handle(process.hProcess), thread(process.hThread);
+            if (WaitForSingleObject(handle.get(), 60000) != WAIT_OBJECT_0)
+            {
+                TerminateProcess(handle.get(), 1);
+                WaitForSingleObject(handle.get(), 5000);
+                Assert::Fail(L"Microsoft Print to PDF did not finish within 60 seconds");
+            }
+            DWORD code{};
+            Assert::IsTrue(GetExitCodeProcess(handle.get(), &code) != FALSE);
+            if (code == 2)
+            {
+                Logger::WriteMessage("SKIP: Microsoft Print to PDF is unavailable.");
+                return;
+            }
+            Assert::AreEqual(0UL, code, L"Print worker failed");
+
+            // EndDoc can return before the spooler closes the destination.
+            bool ready = false;
+            for (int attempt = 0; attempt < 150; ++attempt)
+            {
+                wil::unique_hfile file(CreateFileW(output.Path().c_str(), GENERIC_READ, 0, nullptr,
+                    OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+                LARGE_INTEGER bytes{};
+                if (file && GetFileSizeEx(file.get(), &bytes) && bytes.QuadPart > 0)
+                {
+                    ready = true;
+                    break;
+                }
+                file.reset();
+                Sleep(100);
+            }
+            Assert::IsTrue(ready, L"Missing, empty or locked PDF after 15 seconds");
+            urpdf::MuPdfRuntime runtime;
+            urpdf::PrintRasterDocument document(runtime, output.Utf8Path());
+            Assert::AreEqual(2, document.PageCount());
+            for (int number : { 1, 2 })
+            {
+                auto page = document.LoadPage(number);
+                auto layout = urpdf::CalculatePrintPageLayout(page.Bounds(),
+                    {72,72,256,256,0,0,256,256}, urpdf::PrintScale::fit);
+                auto image = page.RenderBand(layout, { 0, layout.rasterHeight }, true);
+                int ink = 0;
+                for (int y = 0; y < image->h; ++y)
+                {
+                    auto row = image->samples + y * image->stride;
+                    for (int x = 0; x < image->w; ++x) { if (row[x * 4] < 235) { ++ink; } }
+                }
+                Assert::IsTrue(ink > image->w * image->h / 20, L"Printed page is blank");
+            }
+        }
+
         TEST_METHOD(CancelBeforeOpeningDocument)
         {
             TestJob test;
