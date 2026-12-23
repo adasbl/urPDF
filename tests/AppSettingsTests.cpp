@@ -438,6 +438,29 @@ namespace urPDFTests
             AssertWindowSettings(withoutSize, {}, urpdf::WindowStartupMode::Normal);
         }
 
+        TEST_METHOD(AppearanceDefaultsToSystemAndMica)
+        {
+            AssertSettings(MakeSettings(), urpdf::AppTheme::Default, urpdf::Backdrop::Mica);
+
+            auto values = std::make_shared<Values>(Values{ { L"AppTheme", L"Dark" } });
+            AssertSettings(MakeSettings(values), urpdf::AppTheme::Dark, urpdf::Backdrop::Mica);
+
+            (*values)[L"Transparency"] = L"Unknown";
+            AssertSettings(MakeSettings(values), urpdf::AppTheme::Dark, urpdf::Backdrop::Mica);
+        }
+
+        TEST_METHOD(ExplicitNoneSurvivesReloadAndJsonRoundTrip)
+        {
+            auto values = std::make_shared<Values>(Values{ { L"Transparency", L"None" } });
+            auto source = MakeSettings(values);
+            AssertSettings(source, urpdf::AppTheme::Default, urpdf::Backdrop::None);
+
+            auto imported = std::make_shared<Values>();
+            auto target = MakeSettings(imported);
+            Assert::IsTrue(target.ImportJson(source.ExportJson()));
+            AssertSettings(MakeSettings(imported), urpdf::AppTheme::Default, urpdf::Backdrop::None);
+        }
+
         TEST_METHOD(LegacySettingsKeepWindowDefaults)
         {
             auto values = std::make_shared<Values>(Values{ { L"AppTheme", L"Dark" }, { L"Transparency", L"Mica" } });
@@ -665,11 +688,11 @@ namespace urPDFTests
         TEST_METHOD(MissingKeyKeepsCurrentValue)
         {
             auto settings = MakeSettings();
-            settings.SetBackdrop(urpdf::Backdrop::Mica);
+            settings.SetBackdrop(urpdf::Backdrop::MicaAlt);
             settings.SetUseWindowsAccentColorForSelection(false);
 
             Assert::IsTrue(settings.ImportJson(LR"({"schemaVersion":1,"AppTheme":"Dark"})"));
-            AssertSettings(settings, urpdf::AppTheme::Dark, urpdf::Backdrop::Mica, false, false);
+            AssertSettings(settings, urpdf::AppTheme::Dark, urpdf::Backdrop::MicaAlt, false, false);
         }
 
         TEST_METHOD(IgnoresUnknownKeys)
