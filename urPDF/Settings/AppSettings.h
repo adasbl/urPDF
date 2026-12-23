@@ -50,7 +50,7 @@ namespace urpdf
     struct SettingsData
     {
         AppTheme theme{ AppTheme::Default };
-        Backdrop backdrop{ Backdrop::None };
+        Backdrop backdrop{ Backdrop::Mica };
         WindowState windowState;
         PrintDialogMode defaultPrintDialog{ PrintDialogMode::UrPdf };
         WindowStartupMode windowStartupMode{ WindowStartupMode::RememberLastState };
