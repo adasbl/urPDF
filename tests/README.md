@@ -54,7 +54,7 @@ Pure native C++ unit tests using the Microsoft Native Unit Test Framework. They 
 
 Native C++ tests that link against the same `vcpkg` MuPDF installation as the application. Restore the repository's NuGet packages for WIL and its `vcpkg` dependencies before building this project (see [`docs/building.md`](../docs/building.md)).
 
-- `MuPdfRuntimeTests.cpp` — shared MuPDF resources and locks, runtime lifetime, concurrent context cloning, transferring prepared contexts to workers, error recovery, and document/context cleanup on shutdown without executing queued UI callbacks.
+- `MuPdfRuntimeTests.cpp` — shared MuPDF resources and locks, `fz_context` ABI allocation-size compatibility with a guarded allocator, runtime lifetime, concurrent context cloning, transferring prepared contexts to workers, error recovery, and document/context cleanup on shutdown without executing queued UI callbacks.
 - `MuPdfDocumentTests.cpp` — background document loading from paths with Polish/Unicode characters, open-error publication, independent temporary PDF lifetimes, and shutdown while a document is loading.
 - `MuPdfSearchTests.cpp` — text search across single/multiple pages and lines, case-insensitive Unicode/Polish matching, rotated page coordinates, hit-buffer growth, error recovery, and cancellable background search.
 - `PageTextTests.cpp` — reading-order text line extraction on cloned contexts, ligature splitting, shared page-space coordinates, and error recovery.
