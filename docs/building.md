@@ -11,7 +11,7 @@ This guide covers setting up the build environment, building both packaging vari
 - **vcpkg** — MuPDF (`libmupdf` `1.28.7`) is managed in manifest mode via [`vcpkg.json`](../vcpkg.json).
   - The MSBuild project resolves `vcpkg` from the `VcpkgRoot` MSBuild property, the `VCPKG_ROOT` environment variable, or `C:\vcpkg\` automatically.
   - To match CI exactly, check out `microsoft/vcpkg` at the `builtin-baseline` commit listed in [`vcpkg.json`](../vcpkg.json) and run `bootstrap-vcpkg.bat`.
-  - Both `urPDF` and `urPDF.RuntimeTests` import [`MuPdf.props`](../MuPdf.props) to mirror the `PRIVATE` `FZ_ENABLE_*=0` compile definitions from the pinned `libmupdf` port (notably `FZ_ENABLE_ICC=0`, which affects `fz_context` layout). When updating [`vcpkg.json`](../vcpkg.json), re-check `ports/libmupdf/CMakeLists.txt` in vcpkg and perform a clean rebuild.
+  - `urPDF` imports [`MuPdf.props`](../MuPdf.props) directly. `urPDF.RuntimeTests` and `urPDF.PrintWorker` import it through [`RuntimeBuild.props`](../tests/RuntimeBuild.props). All three projects mirror the `PRIVATE` `FZ_ENABLE_*=0` compile definitions from the pinned `libmupdf` port (notably `FZ_ENABLE_ICC=0`, which affects `fz_context` layout). When updating [`vcpkg.json`](../vcpkg.json), re-check `ports/libmupdf/CMakeLists.txt` in vcpkg and perform a clean rebuild.
 - **.NET SDK** *(optional)* — only needed to build the WiX 7 MSI installer ([`installer/urPDF.wixproj`](../installer/urPDF.wixproj)).
 
 ## Solution and platforms

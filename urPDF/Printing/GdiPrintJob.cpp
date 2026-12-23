@@ -1,4 +1,4 @@
-#include "pch.h"
+#include <winrt/base.h>
 
 #include "Printing/GdiPrintJob.h"
 #include "Printing/PrinterConfiguration.h"
@@ -76,15 +76,19 @@ namespace
         return !PrintCancellation || !PrintCancellation->load(std::memory_order_acquire);
     }
 
-    void CheckPrintResult(bool success, char const* operation)
+    void CheckPrintResult(bool success, char const* operation, DWORD error)
     {
         if (success) { return; }
-        const DWORD error = GetLastError();
         if (error != ERROR_SUCCESS)
         {
             throw std::system_error(static_cast<int>(error), std::system_category(), operation);
         }
         throw std::runtime_error(operation);
+    }
+
+    void CheckPrintResult(bool success, char const* operation)
+    {
+        if (!success) { CheckPrintResult(false, operation, GetLastError()); }
     }
 
     std::vector<urpdf::PrintPaperSize> ReadPrinterPapers(urpdf::GdiPrintSettings const& settings, DEVMODEW const* mode)
@@ -125,7 +129,7 @@ namespace
     }
 
     void SetPageSetup(HDC dc, DEVMODEW& mode, std::optional<urpdf::PrintOrientation> orientation,
-        bool matchPaper, std::optional<short> paper, DefaultPaperSetup const& defaultPaper)
+        bool matchPaper, std::optional<short> paper, DefaultPaperSetup const& defaultPaper, urpdf::GdiSpoolApi const& api)
     {
         bool changed = false;
         if (orientation)
@@ -155,7 +159,7 @@ namespace
         SetLastError(ERROR_SUCCESS);
         CheckPrintResult(ResetDCW(dc, &mode) != nullptr, "Couldn't set the page size and orientation");
         SetLastError(ERROR_SUCCESS);
-        CheckPrintResult(SetAbortProc(dc, ContinuePrint) > 0, "Couldn't configure print cancellation");
+        CheckPrintResult(api.setAbortProc(dc, ContinuePrint) > 0, "Couldn't configure print cancellation");
     }
 
     void WriteBand(HDC dc, urpdf::PrintPageLayout const& layout, urpdf::PrintBand band, fz_pixmap const& pixmap)
@@ -221,7 +225,11 @@ namespace urpdf
                 GlobalUnlock(deviceNames.get());
             }
         }
-        if (dialog.Flags & PD_PRINTTOFILE) { settings.output = L"FILE:"; }
+        settings.printToFile = (dialog.Flags & PD_PRINTTOFILE) != 0;
+        if (settings.printerPort.empty() || RequiredPrintOutput(settings) != PrintOutput::direct)
+        {
+            ReadPrintDestination(settings);
+        }
         if (dialog.Flags & PD_PAGENUMS)
         {
             for (DWORD i = 0; i < dialog.nPageRanges; ++i)
@@ -241,7 +249,7 @@ namespace urpdf
     }
 
     void SpoolGdiPrintJob(MuPdfRuntime& runtime, PrintJobInput const& input, GdiPrintSettings const& settings,
-        std::atomic<bool> const& cancelled, PrintProgress const& progress)
+        std::atomic<bool> const& cancelled, PrintProgress const& progress, GdiSpoolApi const& api)
     {
         if (cancelled.load(std::memory_order_acquire)) { return; }
         PrintRasterDocument document(runtime, input.documentPath);
@@ -258,7 +266,7 @@ namespace urpdf
         const auto clearCancellation = wil::scope_exit([] { PrintCancellation = nullptr; });
         const HDC dc = settings.dc.get();
         SetLastError(ERROR_SUCCESS);
-        CheckPrintResult(SetAbortProc(dc, ContinuePrint) > 0, "Couldn't configure print cancellation");
+        CheckPrintResult(api.setAbortProc(dc, ContinuePrint) > 0, "Couldn't configure print cancellation");
 
         DEVMODEW* mode = nullptr;
         if (settings.autoOrientation || settings.matchPaper)
@@ -273,7 +281,7 @@ namespace urpdf
             ? ReadPrinterPapers(settings, mode) : std::vector<PrintPaperSize>{};
 
         bool started = false;
-        auto abortJob = wil::scope_exit([&] { if (started) { AbortDoc(dc); } });
+        auto abortJob = wil::scope_exit([&] { if (started) { api.abortDoc(dc); } });
         for (std::size_t i = 0; i < pages.size(); ++i)
         {
             if (cancelled.load(std::memory_order_acquire)) { return; }
@@ -285,7 +293,7 @@ namespace urpdf
                 const auto bounds = page.Bounds();
                 SetPageSetup(dc, *mode,
                     settings.autoOrientation ? std::optional{ NativePrintOrientation(bounds) } : std::nullopt,
-                    settings.matchPaper, MatchPrintPaper(bounds, papers), defaultPaper);
+                    settings.matchPaper, MatchPrintPaper(bounds, papers), defaultPaper, api);
             }
             if (!settings.variants[0].empty())
             {
@@ -297,11 +305,11 @@ namespace urpdf
                 if (activeMode != variant)
                 {
                     CheckPrintResult(ResetDCW(dc, variant) != nullptr, "Could not set paper and orientation");
-                    CheckPrintResult(SetAbortProc(dc, ContinuePrint) > 0, "Could not restore cancellation");
+                    CheckPrintResult(api.setAbortProc(dc, ContinuePrint) > 0, "Could not restore cancellation");
                     activeMode = variant;
                 }
             }
-            const auto layout = CalculatePrintPageLayout(page.Bounds(), ReadPrinterMetrics(dc), settings.scale, settings.center);
+            const auto layout = CalculatePrintPageLayout(page.Bounds(), api.metrics ? api.metrics(dc) : ReadPrinterMetrics(dc), settings.scale, settings.center);
             const int bandRows = PrintBandRowLimit(layout.rasterWidth);
             if (!started)
             {
@@ -310,14 +318,15 @@ namespace urpdf
                 info.lpszDocName = input.documentTitle.c_str();
                 if (!settings.output.empty()) { info.lpszOutput = settings.output.c_str(); }
                 SetLastError(ERROR_SUCCESS);
-                const int jobId = StartDocW(dc, &info);
-                if (jobId == SP_USERABORT || (jobId <= 0 && GetLastError() == ERROR_CANCELLED)) { return; }
-                CheckPrintResult(jobId > 0, "Couldn't start the print job");
+                const int jobId = api.startDoc(dc, &info);
+                const DWORD error = GetLastError();
+                if (PrintStartCancelled(jobId, error)) { return; }
+                CheckPrintResult(jobId > 0, "Couldn't start the print job", error);
                 started = true;
             }
 
             SetLastError(ERROR_SUCCESS);
-            CheckPrintResult(StartPage(dc) > 0, "Couldn't start a printed page");
+            CheckPrintResult(api.startPage(dc) > 0, "Couldn't start a printed page");
             for (int top = 0; top < layout.rasterHeight;)
             {
                 if (cancelled.load(std::memory_order_acquire)) { return; }
@@ -328,11 +337,11 @@ namespace urpdf
                 top += band.height;
             }
             SetLastError(ERROR_SUCCESS);
-            CheckPrintResult(EndPage(dc) > 0, "Couldn't finish a printed page");
+            CheckPrintResult(api.endPage(dc) > 0, "Couldn't finish a printed page");
         }
         if (cancelled.load(std::memory_order_acquire)) { return; }
         SetLastError(ERROR_SUCCESS);
-        CheckPrintResult(EndDoc(dc) > 0, "Couldn't finish the print job");
+        CheckPrintResult(api.endDoc(dc) > 0, "Couldn't finish the print job");
         abortJob.release();
     }
 }

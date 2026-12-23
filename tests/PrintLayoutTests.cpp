@@ -13,6 +13,41 @@ namespace urPDFTests
     TEST_CLASS(PrintLayoutTests)
     {
     public:
+        TEST_METHOD(PrintStartOnlyTreatsCancelledFailuresAsCancellation)
+        {
+            using urpdf::PrintStartCancelled;
+            Assert::IsTrue(PrintStartCancelled(SP_USERABORT, ERROR_SUCCESS));
+            Assert::IsTrue(PrintStartCancelled(0, ERROR_CANCELLED));
+            Assert::IsTrue(PrintStartCancelled(SP_ERROR, ERROR_PRINT_CANCELLED));
+            Assert::IsFalse(PrintStartCancelled(42, ERROR_PRINT_CANCELLED));
+            Assert::IsFalse(PrintStartCancelled(SP_ERROR, ERROR_ACCESS_DENIED));
+            Assert::IsFalse(PrintStartCancelled(0, ERROR_SUCCESS));
+        }
+
+        TEST_METHOD(PrintOutputUsesDriverAndPortInsteadOfQueueNameAlone)
+        {
+            using urpdf::PrintOutput;
+            urpdf::GdiPrintSettings job;
+            job.printerName = L"Renamed printer";
+            job.printerPort = L"USB001";
+            Assert::IsTrue(RequiredPrintOutput(job) == PrintOutput::direct);
+            job.printToFile = true;
+            Assert::IsTrue(RequiredPrintOutput(job) == PrintOutput::file);
+            job.printToFile = false;
+            job.printerPort = L"file:";
+            Assert::IsTrue(RequiredPrintOutput(job) == PrintOutput::file);
+            job.printerPort = L"PORTPROMPT:";
+            Assert::IsTrue(RequiredPrintOutput(job) == PrintOutput::file);
+            job.driverName = L"Microsoft XPS Document Writer";
+            Assert::IsTrue(RequiredPrintOutput(job) == PrintOutput::xps);
+            job.driverName += L" v4";
+            Assert::IsTrue(RequiredPrintOutput(job) == PrintOutput::openXps);
+            job.driverName = L"Microsoft Print To PDF";
+            Assert::IsTrue(RequiredPrintOutput(job) == PrintOutput::pdf);
+            job.output = L"output.pdf";
+            Assert::IsTrue(RequiredPrintOutput(job) == PrintOutput::direct);
+        }
+
         TEST_METHOD(PreviewCoalescesChangesAndRecoversAfterFailure)
         {
             using Queue = urpdf::PreviewQueue<int>;

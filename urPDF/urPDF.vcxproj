@@ -470,8 +470,12 @@
     <ClCompile Include="Controllers\PageSelectionController.cpp" />
     <ClCompile Include="Controllers\TabController.cpp" />
     <ClCompile Include="Controllers\WindowFullscreenController.cpp" />
-    <ClCompile Include="Printing\GdiPrintJob.cpp" />
-    <ClCompile Include="Printing\PrinterConfiguration.cpp" />
+    <ClCompile Include="Printing\GdiPrintJob.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="Printing\PrinterConfiguration.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="Printing\PrintPreviewController.cpp" />
     <ClCompile Include="Printing\PrinterDiscovery.cpp" />
     <ClCompile Include="Printing\PrintController.cpp" />
