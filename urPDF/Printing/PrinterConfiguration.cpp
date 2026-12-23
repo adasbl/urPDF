@@ -1,4 +1,4 @@
-#include "pch.h"
+#include <winrt/base.h>
 #include "Printing/PrinterConfiguration.h"
 #include <winspool.h>
 #include <wil/resource.h>

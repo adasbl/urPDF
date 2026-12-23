@@ -53,7 +53,7 @@
     </ClCompile>
     <Link>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>icuuc.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>icuuc.lib;runtimeobject.lib;winspool.lib;comdlg32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -65,6 +65,9 @@
     <ClCompile Include="..\urPDF\Core\PageCoordinateMapping.cpp" />
     <ClCompile Include="..\urPDF\Core\DocumentViewState.cpp" />
     <ClCompile Include="PrintRasterizerTests.cpp" />
+    <ClCompile Include="GdiPrintJobTests.cpp" />
+    <ClCompile Include="..\urPDF\Printing\GdiPrintJob.cpp" />
+    <ClCompile Include="..\urPDF\Printing\PrinterConfiguration.cpp" />
     <ClInclude Include="TemporaryPdf.h" />
     <ClInclude Include="..\urPDF\Core\DocumentViewState.h" />
     <ClInclude Include="..\urPDF\Core\PageCoordinateGeometry.h" />
@@ -76,6 +79,7 @@
     <ClInclude Include="..\urPDF\Core\PdfRenderScale.h" />
     <ClInclude Include="..\urPDF\Core\ZoomScale.h" />
     <ClInclude Include="..\urPDF\Rendering\PageRasterBounds.h" />
+    <ClInclude Include="PrintTestPdf.h" />
     <ClInclude Include="TileBoundaryPdf.h" />
     <ClCompile Include="..\urPDF\Core\PrintLayout.cpp" />
     <ClCompile Include="..\urPDF\Rendering\PdfPixmap.cpp" />
@@ -106,4 +110,5 @@
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Import Project="$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.targets" Condition="'$(VcpkgTargetsImported)' != 'true' and Exists('$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.targets')" />
+  <Import Project="..\packages\Microsoft.Windows.ImplementationLibrary.1.0.260126.7\build\native\Microsoft.Windows.ImplementationLibrary.targets" />
 </Project>

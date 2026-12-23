@@ -81,6 +81,14 @@ namespace urpdf
     using PrintProgress = std::function<void(int page, int total)>;
 
     std::optional<GdiPrintSettings> ShowGdiPrintDialog(PrintJobInput const& input);
+    struct GdiSpoolApi
+    {
+        std::function<int(HDC, ABORTPROC)> setAbortProc{ SetAbortProc };
+        std::function<int(HDC, DOCINFOW const*)> startDoc{ StartDocW };
+        std::function<int(HDC)> startPage{ StartPage }, endPage{ EndPage }, endDoc{ EndDoc }, abortDoc{ AbortDoc };
+        std::function<PrintDeviceMetrics(HDC)> metrics;
+    };
+
     void SpoolGdiPrintJob(MuPdfRuntime& runtime, PrintJobInput const& input, GdiPrintSettings const& settings,
-        std::atomic<bool> const& cancelled, PrintProgress const& progress);
+        std::atomic<bool> const& cancelled, PrintProgress const& progress, GdiSpoolApi const& api = {});
 }
