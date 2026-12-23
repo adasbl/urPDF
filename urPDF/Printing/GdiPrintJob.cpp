@@ -76,15 +76,19 @@ namespace
         return !PrintCancellation || !PrintCancellation->load(std::memory_order_acquire);
     }
 
-    void CheckPrintResult(bool success, char const* operation)
+    void CheckPrintResult(bool success, char const* operation, DWORD error)
     {
         if (success) { return; }
-        const DWORD error = GetLastError();
         if (error != ERROR_SUCCESS)
         {
             throw std::system_error(static_cast<int>(error), std::system_category(), operation);
         }
         throw std::runtime_error(operation);
+    }
+
+    void CheckPrintResult(bool success, char const* operation)
+    {
+        if (!success) { CheckPrintResult(false, operation, GetLastError()); }
     }
 
     std::vector<urpdf::PrintPaperSize> ReadPrinterPapers(urpdf::GdiPrintSettings const& settings, DEVMODEW const* mode)
@@ -315,8 +319,9 @@ namespace urpdf
                 if (!settings.output.empty()) { info.lpszOutput = settings.output.c_str(); }
                 SetLastError(ERROR_SUCCESS);
                 const int jobId = StartDocW(dc, &info);
-                if (jobId == SP_USERABORT || (jobId <= 0 && GetLastError() == ERROR_CANCELLED)) { return; }
-                CheckPrintResult(jobId > 0, "Couldn't start the print job");
+                const DWORD error = GetLastError();
+                if (PrintStartCancelled(jobId, error)) { return; }
+                CheckPrintResult(jobId > 0, "Couldn't start the print job", error);
                 started = true;
             }
 

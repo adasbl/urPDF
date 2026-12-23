@@ -72,6 +72,12 @@ namespace urpdf
 
     void ReadPrintDestination(GdiPrintSettings& job);
 
+    inline bool PrintStartCancelled(int jobId, DWORD error) noexcept
+    {
+        return jobId == SP_USERABORT ||
+            (jobId <= 0 && (error == ERROR_CANCELLED || error == ERROR_PRINT_CANCELLED));
+    }
+
     using PrintProgress = std::function<void(int page, int total)>;
 
     std::optional<GdiPrintSettings> ShowGdiPrintDialog(PrintJobInput const& input);

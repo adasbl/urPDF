@@ -13,6 +13,17 @@ namespace urPDFTests
     TEST_CLASS(PrintLayoutTests)
     {
     public:
+        TEST_METHOD(PrintStartOnlyTreatsCancelledFailuresAsCancellation)
+        {
+            using urpdf::PrintStartCancelled;
+            Assert::IsTrue(PrintStartCancelled(SP_USERABORT, ERROR_SUCCESS));
+            Assert::IsTrue(PrintStartCancelled(0, ERROR_CANCELLED));
+            Assert::IsTrue(PrintStartCancelled(SP_ERROR, ERROR_PRINT_CANCELLED));
+            Assert::IsFalse(PrintStartCancelled(42, ERROR_PRINT_CANCELLED));
+            Assert::IsFalse(PrintStartCancelled(SP_ERROR, ERROR_ACCESS_DENIED));
+            Assert::IsFalse(PrintStartCancelled(0, ERROR_SUCCESS));
+        }
+
         TEST_METHOD(PrintOutputUsesDriverAndPortInsteadOfQueueNameAlone)
         {
             using urpdf::PrintOutput;
