@@ -63,7 +63,7 @@ Native C++ tests that link against the same `vcpkg` MuPDF installation as the ap
 - `PageRenderPlanTests.cpp` — full-page and tiled rendering, preview limits, mixed book spreads under memory pressure, DPI anchors, rotated bounds, and scale validation.
 - `PdfTileRasterizerTests.cpp` — tile and full-page raster comparisons across scales, rotations, and tile sizes, display list and context reuse, concurrent document access, cancellation, and error recovery.
 - `PrintRasterizerTests.cpp` — multi-page print rasterization and seamless band joining.
-- `GdiPrintJobTests.cpp` � cancellation, error handling and cleanup using an in-memory device. The Microsoft Print to PDF regression runs `urPDF.PrintWorker.exe` beside the test DLL with a 60-second timeout. It prints two pages to a temporary path, allows up to 15 seconds for the spooler to release the file, then reopens it with MuPDF and checks both pages for visible content. If the Microsoft Print to PDF queue or driver is unavailable, the test logs `SKIP` and returns. VSTest counts this as a pass.
+- `GdiPrintJobTests.cpp` — cancellation, error handling and cleanup using an in-memory device. The Microsoft Print to PDF regression runs `urPDF.PrintWorker.exe` beside the test DLL with a 60-second timeout. It prints two pages to a temporary path, allows up to 15 seconds for the spooler to release the file, then reopens it with MuPDF and checks both pages for visible content. If the Microsoft Print to PDF queue or driver is unavailable, the test logs `SKIP` and returns. VSTest counts this as a pass.
 
 ## Running unit and runtime tests
 
