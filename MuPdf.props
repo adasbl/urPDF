@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!--
+    Match the PRIVATE compile definitions used by the pinned vcpkg libmupdf port
+    (vcpkg.json builtin-baseline c3be54d72ec5fbddd98a516d54e6ccf1d9605251, libmupdf 1.28.7,
+    ports/libmupdf/CMakeLists.txt). Installed headers default these macros to 1, and
+    FZ_ENABLE_ICC controls the conditional icc_enabled member in struct fz_context (and
+    the icc union arm in struct fz_colorspace), so omitting FZ_ENABLE_ICC=0 causes an ABI
+    mismatch between compiled libmupdf.lib and consumers.
+
+    Re-check ports/libmupdf/CMakeLists.txt whenever vcpkg.json is updated.
+  -->
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <PreprocessorDefinitions>FZ_ENABLE_BARCODE=0;FZ_ENABLE_BROTLI=0;FZ_ENABLE_DOCX_OUTPUT=0;FZ_ENABLE_HYPHEN=0;FZ_ENABLE_ICC=0;FZ_ENABLE_JS=0;FZ_ENABLE_MD=0;FZ_ENABLE_ODT_OUTPUT=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+</Project>
