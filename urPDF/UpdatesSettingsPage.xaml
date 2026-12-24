@@ -8,13 +8,6 @@
     mc:Ignorable="d"
     Background="Transparent">
 
-    <Page.Resources>
-        <Storyboard x:Key="SyncAnimation">
-            <DoubleAnimation Storyboard.TargetName="SyncRotation" Storyboard.TargetProperty="Angle"
-                             From="0" To="360" Duration="0:0:1.65" RepeatBehavior="Forever"/>
-        </Storyboard>
-    </Page.Resources>
-
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                   HorizontalContentAlignment="Stretch">
         <StackPanel Spacing="4" Padding="0,0,0,12" XYFocusKeyboardNavigation="Enabled">
@@ -31,20 +24,14 @@
                 <Grid x:Name="StatusIcon" Width="74" Height="74" VerticalAlignment="Center"
                       AutomationProperties.AccessibilityView="Raw">
                     <Viewbox>
-                        <Canvas Width="76" Height="76" RenderTransformOrigin="0.5,0.5">
-                            <Canvas.RenderTransform>
-                                <RotateTransform x:Name="SyncRotation"/>
-                            </Canvas.RenderTransform>
-                            <Path Data="M8,32 A30.7,30.7 0 0 1 65.5,24 M66,8 V25 H49 M68,44 A30.7,30.7 0 0 1 10.5,52 M10,68 V51 H27"
-                                  StrokeThickness="5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
-                                <Path.Stroke>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                        <GradientStop Color="#98E4FF" Offset="0"/>
-                                        <GradientStop Color="#3595F9" Offset="1"/>
-                                    </LinearGradientBrush>
-                                </Path.Stroke>
-                            </Path>
-                        </Canvas>
+                        <FontIcon Glyph="&#xE895;" FontSize="64" Width="74" Height="74">
+                            <FontIcon.Foreground>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#98E4FF" Offset="0"/>
+                                    <GradientStop Color="#3595F9" Offset="1"/>
+                                </LinearGradientBrush>
+                            </FontIcon.Foreground>
+                        </FontIcon>
                     </Viewbox>
                     <Border x:Name="Badge" Width="33" Height="33" CornerRadius="17" BorderThickness="3"
                             BorderBrush="{ThemeResource ApplicationPageBackgroundThemeBrush}"
@@ -55,6 +42,9 @@
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
                     <TextBlock x:Name="Headline" Style="{ThemeResource SubtitleTextBlockStyle}"
                                TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                    <ProgressBar x:Name="UpdateProgress" Visibility="Collapsed" Margin="0,4,0,6"
+                                 HorizontalAlignment="Stretch"
+                                 AutomationProperties.LabeledBy="{Binding ElementName=Headline}"/>
                     <TextBlock x:Name="Detail" FontSize="13" TextWrapping="Wrap"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                 </StackPanel>

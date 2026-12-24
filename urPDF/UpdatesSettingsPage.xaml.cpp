@@ -5,8 +5,6 @@
 #include <shobjidl_core.h>
 #include <winrt/Windows.System.h>
 #include <winrt/Windows.Globalization.DateTimeFormatting.h>
-#include <winrt/Windows.UI.ViewManagement.h>
-#include <winrt/Microsoft.UI.Xaml.Media.Animation.h>
 
 #if __has_include("UpdatesSettingsPage.g.cpp")
 #include "UpdatesSettingsPage.g.cpp"
@@ -81,14 +79,12 @@ namespace winrt::urPDF::implementation
         m_action = action;
         Headline().Text(title);
         Detail().Text(detail);
+        Detail().Visibility(detail.empty() ? Visibility::Collapsed : Visibility::Visible);
         ActionButton().Content(box_value(label));
-        ActionButton().IsEnabled(status != Status::Busy);
-        auto animation = Resources().Lookup(box_value(L"SyncAnimation")).as<Media::Animation::Storyboard>();
-        if (status == Status::Busy && Windows::UI::ViewManagement::UISettings().AnimationsEnabled())
-        {
-            animation.Begin();
-        }
-        else if (IsLoaded()) { animation.Stop(); }
+        bool const busy = status == Status::Busy;
+        ActionButton().IsEnabled(!busy);
+        UpdateProgress().Visibility(busy ? Visibility::Visible : Visibility::Collapsed);
+        UpdateProgress().IsIndeterminate(busy);
 
         auto badge = [&](hstring const& glyph, Windows::UI::Color color)
         {
@@ -144,8 +140,7 @@ namespace winrt::urPDF::implementation
 
     IAsyncAction UpdatesSettingsPage::Check()
     {
-        Show(Status::Busy, L"Checking for updates\u2026", m_packaged ? L"Contacting Microsoft Store\u2026"
-            : L"Contacting GitHub Releases\u2026", L"Checking\u2026");
+        Show(Status::Busy, L"Checking for updates\u2026", L"", L"Check for updates");
         if (m_packaged)
         {
             auto hwnd = ::GetActiveWindow();
