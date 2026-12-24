@@ -187,15 +187,18 @@
                                 <FontIcon Glyph="&#xEA18;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
                                 <StackPanel>
                                     <TextBlock Text="Privacy Policy" Style="{StaticResource BodyStrongTextBlockStyle}"/>
-                                    <TextBlock Text="Completely local and offline" 
+                                    <TextBlock Text="Local processing and offline use"
                                                Style="{StaticResource CaptionTextBlockStyle}" 
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                 </StackPanel>
                             </StackPanel>
                         </Expander.Header>
                         <StackPanel Spacing="12" Padding="0,8,0,0">
-                            <TextBlock Text="This application operates entirely offline. It does not collect, store, transmit, or share any personal data, telemetry, or documents. All PDF parsing and rendering happens solely within local device." 
-                                       TextWrapping="Wrap" 
+                            <TextBlock Text="urPDF processes all documents locally on your device and works offline. It does not collect, store, or share personal data, telemetry, or user documents."
+                                       TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <TextBlock Text="The only network requests are update checks via Microsoft Store or GitHub Releases (manual, or at startup if enabled), which receive standard request data (such as your IP address) and, for GitHub, the app version."
+                                       TextWrapping="Wrap"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                             <HyperlinkButton Content="Read Online Policy" 
                                              NavigateUri="https://raw.githubusercontent.com/adasbl/urPDF/main/PRIVACY.md" 
