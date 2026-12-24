@@ -150,7 +150,7 @@
       <WarningLevel>Level4</WarningLevel>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
-      <PreprocessorDefinitions>DISABLE_XAML_GENERATED_MAIN;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>URPDF_APP_VERSION=L"$(UrPDFVersion)";DISABLE_XAML_GENERATED_MAIN;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalOptions>%(AdditionalOptions) /bigobj</AdditionalOptions>
     </ClCompile>
     <Link>
@@ -195,6 +195,8 @@
     <ClInclude Include="Settings\BackdropAvailability.h" />
     <ClInclude Include="Settings\DefaultPdfViewer.h" />
     <ClInclude Include="Settings\SettingsBackdropGesture.h" />
+    <ClInclude Include="Settings\GitHubUpdates.h" />
+    <ClInclude Include="Settings\ReleaseVersion.h" />
     <ClInclude Include="Settings\SettingsNavigation.h" />
     <ClInclude Include="Settings\WindowPlacement.h" />
     <ClInclude Include="Pdf\MuPdfDocument.h" />
@@ -361,6 +363,7 @@
     <ClCompile Include="Settings\DefaultPdfViewer.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="Settings\GitHubUpdates.cpp" />
     <ClCompile Include="Settings\SettingsNavigation.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
