@@ -140,7 +140,9 @@ namespace winrt::urPDF::implementation
 
     IAsyncAction UpdatesSettingsPage::Check()
     {
-        Show(Status::Busy, L"Checking for updates\u2026", L"", L"Check for updates");
+        Show(Status::Busy,
+             m_packaged ? L"Checking Microsoft Store for updates\u2026" : L"Checking GitHub Releases for updates\u2026",
+             L"", L"Check for updates");
         if (m_packaged)
         {
             auto hwnd = ::GetActiveWindow();
