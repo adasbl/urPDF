@@ -37,9 +37,17 @@ namespace
         HHOOK hook{};
         bool cancelled{};
         controls::TabViewItem tab{ nullptr };
-        void Stop()
+        winrt::urPDF::implementation::TabController const* owner{ nullptr };
+        void Stop() noexcept
         {
             if (hook) { UnhookWindowsHookEx(std::exchange(hook, nullptr)); }
+        }
+        void Reset() noexcept
+        {
+            Stop();
+            cancelled = false;
+            tab = nullptr;
+            owner = nullptr;
         }
         ~TabDragKeyboardState() { Stop(); }
     };
@@ -111,6 +119,10 @@ namespace winrt::urPDF::implementation
 
     void TabController::Shutdown() noexcept
     {
+        if (TabDragKeyboard.owner == this)
+        {
+            TabDragKeyboard.Reset();
+        }
         for (auto const& tabEntry : m_openedTabs)
         {
             tabEntry.second->CancelWork();
@@ -566,9 +578,9 @@ namespace winrt::urPDF::implementation
             return;
         }
 
-        TabDragKeyboard.Stop();
-        TabDragKeyboard.cancelled = false;
+        TabDragKeyboard.Reset();
         TabDragKeyboard.tab = tab;
+        TabDragKeyboard.owner = this;
         if (m_host.refreshTabDragRegions) { m_host.refreshTabDragRegions(); }
         TabDragKeyboard.hook = SetWindowsHookExW(WH_KEYBOARD, TrackTabDragKey, nullptr, GetCurrentThreadId());
         args.Data().SetData(TabDragProperty, winrt::box_value(true));
@@ -589,8 +601,10 @@ namespace winrt::urPDF::implementation
 
     void TabController::HandleTabDragCompleted()
     {
-        TabDragKeyboard.Stop();
-        TabDragKeyboard.tab = nullptr;
+        if (TabDragKeyboard.owner == this)
+        {
+            TabDragKeyboard.Reset();
+        }
         if (m_host.refreshTabDragRegions) { m_host.refreshTabDragRegions(); }
     }
 

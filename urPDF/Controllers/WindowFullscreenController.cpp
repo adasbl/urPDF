@@ -1127,8 +1127,16 @@ namespace winrt::urPDF::implementation
             auto toRect = [scale](xaml::FrameworkElement const& element) -> std::optional<RectInt32>
             {
                 if (!element.IsLoaded() || element.ActualWidth() <= 0 || element.ActualHeight() <= 0) { return std::nullopt; }
-                const auto bounds = element.TransformToVisual(nullptr).TransformBounds(
-                    { 0, 0, static_cast<float>(element.ActualWidth()), static_cast<float>(element.ActualHeight()) });
+                foundation::Rect bounds{};
+                try
+                {
+                    bounds = element.TransformToVisual(nullptr).TransformBounds(
+                        { 0, 0, static_cast<float>(element.ActualWidth()), static_cast<float>(element.ActualHeight()) });
+                }
+                catch (...)
+                {
+                    return std::nullopt;
+                }
                 RectInt32 rect{};
                 rect.X = static_cast<int32_t>(std::floor(bounds.X * scale));
                 rect.Y = static_cast<int32_t>(std::floor(bounds.Y * scale));
@@ -1183,6 +1191,7 @@ namespace winrt::urPDF::implementation
         if (m_passthroughRects && sameRects(*m_passthroughRects, rects)) { return; }
 
         const auto input = winrt::Microsoft::UI::Input::InputNonClientPointerSource::GetForWindowId(m_host.appWindow.Id());
+        if (!input) { return; }
         const auto region = winrt::Microsoft::UI::Input::NonClientRegionKind::Passthrough;
         if (!rects.empty())
         {
