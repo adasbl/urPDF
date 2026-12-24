@@ -92,7 +92,7 @@ namespace urpdf
             {
                 for (int i = 0; i < count; ++i)
                 {
-                    if (ids[i] == DMPAPER_USER) { continue; }
+                    if (ids[i] >= DMPAPER_USER) { continue; }
                     auto name = names.data() + size_t(i) * 64;
                     c.papers.push_back({short(ids[i]), std::wstring(name, wcsnlen(name, 64)), sizes[i]});
                 }

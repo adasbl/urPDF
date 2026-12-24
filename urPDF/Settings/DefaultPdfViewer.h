@@ -1,10 +1,15 @@
 #pragma once
 
 // Standard C++
+#include <optional>
 #include <string>
 #include <string_view>
 
 // Windows SDK / WinRT
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
 #include <winrt/Windows.Foundation.h>
 
 namespace urpdf
@@ -54,6 +59,8 @@ namespace urpdf
     bool ShouldShowDefaultPdfViewerPrompt(DefaultPdfViewerPromptContext const& context) noexcept;
 
     std::wstring BuildDefaultAppsSettingsUri(AppRegistrationInfo const& app);
+
+    std::optional<std::wstring> QueryRegistryStringValue(HKEY root, wchar_t const* subKey, wchar_t const* valueName);
 
     AppRegistrationInfo QueryAppRegistrationInfo();
     DefaultPdfAssociationSnapshot QueryDefaultPdfAssociation();
