@@ -8,37 +8,70 @@
     mc:Ignorable="d"
     Background="Transparent">
 
-    <ScrollViewer
-        VerticalScrollBarVisibility="Auto"
-        HorizontalScrollBarVisibility="Disabled"
-        HorizontalContentAlignment="Stretch">
-        <StackPanel
-            Spacing="4"
-            HorizontalAlignment="Stretch"
-            Padding="0,0,0,12"
-            XYFocusKeyboardNavigation="Enabled">
+    <Page.Resources>
+        <Storyboard x:Key="SyncAnimation">
+            <DoubleAnimation Storyboard.TargetName="SyncRotation" Storyboard.TargetProperty="Angle"
+                             From="0" To="360" Duration="0:0:1.65" RepeatBehavior="Forever"/>
+        </Storyboard>
+    </Page.Resources>
 
-            <local:SettingsCard
-                x:Name="UpdateCard"
-                Header="urPDF"
-                IconGlyph="&#xE895;">
-                <Button
-                    x:Name="CheckButton"
-                    Click="Check_Click"
-                    Content="Check for updates"
-                    Style="{StaticResource AccentButtonStyle}"/>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                  HorizontalContentAlignment="Stretch">
+        <StackPanel Spacing="4" Padding="0,0,0,12" XYFocusKeyboardNavigation="Enabled">
+            <Grid ColumnSpacing="20" Margin="0,4,0,24" MinHeight="84" SizeChanged="Header_SizeChanged">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid x:Name="StatusIcon" Width="74" Height="74" VerticalAlignment="Center"
+                      AutomationProperties.AccessibilityView="Raw">
+                    <Viewbox>
+                        <Canvas Width="76" Height="76" RenderTransformOrigin="0.5,0.5">
+                            <Canvas.RenderTransform>
+                                <RotateTransform x:Name="SyncRotation"/>
+                            </Canvas.RenderTransform>
+                            <Path Data="M8,32 A30.7,30.7 0 0 1 65.5,24 M66,8 V25 H49 M68,44 A30.7,30.7 0 0 1 10.5,52 M10,68 V51 H27"
+                                  StrokeThickness="5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                                <Path.Stroke>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="#98E4FF" Offset="0"/>
+                                        <GradientStop Color="#3595F9" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Path.Stroke>
+                            </Path>
+                        </Canvas>
+                    </Viewbox>
+                    <Border x:Name="Badge" Width="33" Height="33" CornerRadius="17" BorderThickness="3"
+                            BorderBrush="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+                            VerticalAlignment="Bottom" HorizontalAlignment="Right" Visibility="Collapsed">
+                        <FontIcon x:Name="BadgeIcon" FontSize="16" FontWeight="SemiBold" Foreground="#14202B"/>
+                    </Border>
+                </Grid>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                    <TextBlock x:Name="Headline" Style="{ThemeResource SubtitleTextBlockStyle}"
+                               TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                    <TextBlock x:Name="Detail" FontSize="13" TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </StackPanel>
+                <Button x:Name="ActionButton" Grid.Column="2" MinWidth="138" VerticalAlignment="Center"
+                        Style="{StaticResource AccentButtonStyle}" Click="Action_Click"/>
+            </Grid>
+            <local:SettingsCard x:Name="VersionCard" Header="Installed version" IconGlyph="&#xE946;">
+                <TextBlock x:Name="VersionText" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
             </local:SettingsCard>
+            <local:SettingsCard x:Name="StoreCard" Header="Automatic updates" IconGlyph="&#xE719;"
+                                Description="Microsoft Store manages updates for urPDF." Visibility="Collapsed"/>
             <local:SettingsCard x:Name="StartupCard" Header="Automatically check for updates"
                                 Description="Check GitHub Releases when urPDF starts."
                                 IconGlyph="&#xE72C;" Visibility="Collapsed">
                 <ToggleSwitch x:Name="StartupToggle" Toggled="Startup_Toggled"
                               AutomationProperties.Name="Automatically check for updates"/>
             </local:SettingsCard>
-            <StackPanel Spacing="8" Margin="12,8">
-                <TextBlock x:Name="StatusText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-                <Button x:Name="ActionButton" Visibility="Collapsed" Click="Action_Click"/>
-            </StackPanel>
-
         </StackPanel>
     </ScrollViewer>
 </Page>

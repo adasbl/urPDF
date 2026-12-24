@@ -10,12 +10,18 @@ namespace winrt::urPDF::implementation
     {
         UpdatesSettingsPage();
         void Startup_Toggled(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
-        fire_and_forget Check_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void Header_SizeChanged(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::SizeChangedEventArgs const&);
         fire_and_forget Action_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
 
     private:
-        void Busy(bool busy);
+        enum class Action { Check, Download, Install, OpenStore };
+        enum class Status { Idle, Busy, Current, Available, Warning, Store };
+        void Show(Status status, hstring const& title, hstring const& detail, hstring const& label, Action action = Action::Check);
+        void ShowAvailable();
+        Windows::Foundation::IAsyncAction Check();
+        Windows::Foundation::IAsyncAction Install();
         Windows::Foundation::IAsyncAction OpenStore();
+        Action m_action{ Action::Check };
         bool m_packaged{};
         hstring m_tag;
         Windows::Services::Store::StoreContext m_store{ nullptr };

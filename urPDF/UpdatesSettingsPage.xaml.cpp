@@ -4,6 +4,9 @@
 #include "Settings/GitHubUpdates.h"
 #include <shobjidl_core.h>
 #include <winrt/Windows.System.h>
+#include <winrt/Windows.Globalization.DateTimeFormatting.h>
+#include <winrt/Windows.UI.ViewManagement.h>
+#include <winrt/Microsoft.UI.Xaml.Media.Animation.h>
 
 #if __has_include("UpdatesSettingsPage.g.cpp")
 #include "UpdatesSettingsPage.g.cpp"
@@ -15,22 +18,53 @@ namespace winrt::urPDF::implementation
     using namespace Windows::Foundation;
     using namespace Microsoft::UI::Xaml;
 
+    namespace
+    {
+        hstring LastChecked()
+        {
+            using Windows::Globalization::DateTimeFormatting::DateTimeFormatter;
+            auto ticks = ::urpdf::AppSettings::Instance().LastUpdateCheckTicks();
+            if (!ticks) { return L"No checks yet."; }
+            try
+            {
+                DateTime time{ clock::duration{ *ticks } };
+                auto date = DateTimeFormatter::ShortDate();
+                auto day = date.Format(time);
+                if (day == date.Format(clock::now())) { day = L"today"; }
+                return L"Last checked " + day + L" at " + DateTimeFormatter::ShortTime().Format(time);
+            }
+            catch (...) { return L"Last check time unavailable."; }
+        }
+    }
+
     UpdatesSettingsPage::UpdatesSettingsPage() : m_packaged(::urpdf::HasPackageIdentity())
     {
         InitializeComponent();
-        UpdateCard().Header(L"urPDF - Version " URPDF_APP_VERSION);
+        VersionText().Text(L"urPDF " URPDF_APP_VERSION);
         if (m_packaged)
         {
-            UpdateCard().Description(L"Updates are managed automatically by Microsoft Store.");
+            VersionCard().Description(L"Microsoft Store");
+            StoreCard().Visibility(Visibility::Visible);
         }
         else
         {
-            UpdateCard().Description(std::wstring_view(URPDF_APP_VERSION).starts_with(L"0.")
-                ? L"Check GitHub Releases for beta and stable versions."
-                : L"Check GitHub Releases for stable versions.");
+            VersionCard().Description(std::wstring_view(URPDF_APP_VERSION).starts_with(L"0.")
+                ? L"GitHub Releases \u00B7 Beta channel" : L"GitHub Releases \u00B7 Stable channel");
             StartupToggle().IsOn(::urpdf::AppSettings::Instance().Get().checkUpdatesAtStartup);
             StartupCard().Visibility(Visibility::Visible);
         }
+        Show(Status::Idle, L"urPDF updates", LastChecked(), L"Check for updates");
+    }
+
+    void UpdatesSettingsPage::Header_SizeChanged(IInspectable const&, SizeChangedEventArgs const& args)
+    {
+        bool compact = args.NewSize().Width < 540;
+        Controls::Grid::SetRow(ActionButton(), compact ? 1 : 0);
+        Controls::Grid::SetColumn(ActionButton(), compact ? 1 : 2);
+        ActionButton().Margin(Thickness{ 0, compact ? 12.0 : 0.0, 0, 0 });
+        StatusIcon().Width(compact ? 54 : 74);
+        StatusIcon().Height(compact ? 54 : 74);
+        Headline().FontSize(compact ? 19 : 23);
     }
 
     void UpdatesSettingsPage::Startup_Toggled(IInspectable const&, RoutedEventArgs const&)
@@ -41,111 +75,155 @@ namespace winrt::urPDF::implementation
         }
     }
 
-    void UpdatesSettingsPage::Busy(bool busy)
+    void UpdatesSettingsPage::Show(Status status, hstring const& title, hstring const& detail,
+                                   hstring const& label, Action action)
     {
-        CheckButton().IsEnabled(!busy);
-        ActionButton().IsEnabled(!busy);
+        m_action = action;
+        Headline().Text(title);
+        Detail().Text(detail);
+        ActionButton().Content(box_value(label));
+        ActionButton().IsEnabled(status != Status::Busy);
+        auto animation = Resources().Lookup(box_value(L"SyncAnimation")).as<Media::Animation::Storyboard>();
+        if (status == Status::Busy && Windows::UI::ViewManagement::UISettings().AnimationsEnabled())
+        {
+            animation.Begin();
+        }
+        else if (IsLoaded()) { animation.Stop(); }
+
+        auto badge = [&](hstring const& glyph, Windows::UI::Color color)
+        {
+            BadgeIcon().Glyph(glyph);
+            Badge().Background(Media::SolidColorBrush(color));
+            Badge().Visibility(Visibility::Visible);
+        };
+        switch (status)
+        {
+        case Status::Current: badge(L"\uE73E", { 255, 117, 221, 135 }); break;
+        case Status::Available: badge(L"\uE896", { 255, 121, 204, 255 }); break;
+        case Status::Warning: badge(L"\uE7BA", { 255, 255, 206, 99 }); break;
+        case Status::Store: badge(L"\uE8A7", { 255, 154, 216, 255 }); break;
+        default: Badge().Visibility(Visibility::Collapsed); break;
+        }
+    }
+
+    void UpdatesSettingsPage::ShowAvailable()
+    {
+        if (m_packaged)
+        {
+            Show(Status::Available, L"An update is available", L"Install the update through Microsoft Store.",
+                 L"Update", Action::Install);
+        }
+        else
+        {
+            std::wstring_view version{ m_tag };
+            if (version.starts_with(L'v')) { version.remove_prefix(1); }
+            Show(Status::Available, L"urPDF " + hstring(version) + L" is available",
+                 L"Get the new version from GitHub Releases.", L"Download", Action::Download);
+        }
     }
 
     IAsyncAction UpdatesSettingsPage::OpenStore()
     {
-        if (!IsLoaded()) { co_return; }
         bool opened = false;
         try
         {
             opened = co_await Windows::System::Launcher::LaunchUriAsync(Uri(L"ms-windows-store://downloadsandupdates"));
         }
         catch (...) {}
-        if (IsLoaded())
+        if (!IsLoaded()) { co_return; }
+        if (opened)
         {
-            StatusText().Text(opened ? L"Check for updates in Microsoft Store."
-                                     : L"Couldn't open Microsoft Store. Please try again later.");
+            Show(Status::Store, L"Continue in Microsoft Store", L"Check for updates on the Downloads page.",
+                 L"Open Microsoft Store", Action::OpenStore);
+        }
+        else
+        {
+            Show(Status::Warning, L"Couldn't open Microsoft Store", L"Please try again later.", L"Try again");
         }
     }
 
-    fire_and_forget UpdatesSettingsPage::Check_Click(IInspectable const&, RoutedEventArgs const&)
+    IAsyncAction UpdatesSettingsPage::Check()
     {
-        auto lifetime = get_strong();
-        Busy(true);
-        ActionButton().Visibility(Visibility::Collapsed);
-        StatusText().Text(L"Checking for updates...");
-        bool fallback = false;
-        try
+        Show(Status::Busy, L"Checking for updates\u2026", m_packaged ? L"Contacting Microsoft Store\u2026"
+            : L"Contacting GitHub Releases\u2026", L"Checking\u2026");
+        if (m_packaged)
         {
-            if (m_packaged)
-            {
-                auto hwnd = ::GetActiveWindow();
-                if (!hwnd) { throw hresult_error(E_FAIL); }
-                m_store = StoreContext::GetDefault();
-                check_hresult(m_store.as<::IInitializeWithWindow>()->Initialize(hwnd));
-                auto product = co_await m_store.GetStoreProductForCurrentAppAsync();
-                if (!IsLoaded()) { co_return; }
-                if (!product.Product()) { throw hresult_error(E_FAIL); }
-                m_updates = co_await m_store.GetAppAndOptionalStorePackageUpdatesAsync();
-            }
-            else
-            {
-                m_tag = co_await ::urpdf::CheckGitHubUpdates();
-            }
+            auto hwnd = ::GetActiveWindow();
+            if (!hwnd) { throw hresult_error(E_FAIL); }
+            m_store = StoreContext::GetDefault();
+            check_hresult(m_store.as<::IInitializeWithWindow>()->Initialize(hwnd));
+            auto product = co_await m_store.GetStoreProductForCurrentAppAsync();
             if (!IsLoaded()) { co_return; }
-            if (m_packaged ? m_updates.Size() != 0 : !m_tag.empty())
-            {
-                StatusText().Text(m_packaged ? hstring(L"An update is available in Microsoft Store.")
-                                            : L"Version " + m_tag + L" is available.");
-                ActionButton().Content(box_value(m_packaged ? L"Update" : L"Download"));
-                ActionButton().Visibility(Visibility::Visible);
-            }
-            else { StatusText().Text(L"You're up to date."); }
+            if (!product.Product()) { throw hresult_error(E_FAIL); }
+            m_updates = co_await m_store.GetAppAndOptionalStorePackageUpdatesAsync();
         }
-        catch (...)
+        else { m_tag = co_await ::urpdf::CheckGitHubUpdates(); }
+
+        ::urpdf::AppSettings::Instance().RecordUpdateCheck();
+        if (!IsLoaded()) { co_return; }
+        if (m_packaged ? m_updates.Size() != 0 : !m_tag.empty()) { ShowAvailable(); }
+        else { Show(Status::Current, L"You\u2019re up to date", LastChecked(), L"Check for updates"); }
+    }
+
+    IAsyncAction UpdatesSettingsPage::Install()
+    {
+        Show(Status::Busy, L"Updating urPDF\u2026", L"Microsoft Store is installing the update.", L"Updating\u2026");
+        auto result = co_await m_store.RequestDownloadAndInstallStorePackageUpdatesAsync(m_updates);
+        if (!IsLoaded()) { co_return; }
+        switch (result.OverallState())
         {
-            if (!IsLoaded()) { co_return; }
-            fallback = m_packaged;
-            if (!m_packaged)
-            {
-                StatusText().Text(to_hresult() == E_ACCESSDENIED
-                    ? L"GitHub declined the request. The rate limit may have been reached. Try again later."
-                    : L"Couldn't check for updates. Check your connection and try again.");
-            }
+        case StorePackageUpdateState::Completed:
+            Show(Status::Current, L"Update complete", L"Restart urPDF to use the new version.", L"Check for updates");
+            break;
+        case StorePackageUpdateState::Canceled:
+            Show(Status::Available, L"Update canceled", L"An update is still available.", L"Update", Action::Install);
+            break;
+        default: co_await OpenStore(); break;
         }
-        if (fallback) { co_await OpenStore(); }
-        if (IsLoaded()) { Busy(false); }
     }
 
     fire_and_forget UpdatesSettingsPage::Action_Click(IInspectable const&, RoutedEventArgs const&)
     {
         auto lifetime = get_strong();
-        Busy(true);
-        bool fallback = false;
+        auto action = m_action;
+        ActionButton().IsEnabled(false);
         try
         {
-            if (m_packaged)
+            switch (action)
             {
-                StatusText().Text(L"Updating via Microsoft Store...");
-                auto result = co_await m_store.RequestDownloadAndInstallStorePackageUpdatesAsync(m_updates);
-                if (!IsLoaded()) { co_return; }
-                if (result.OverallState() == StorePackageUpdateState::Completed)
+            case Action::Check: co_await Check(); break;
+            case Action::Install: co_await Install(); break;
+            case Action::OpenStore: co_await OpenStore(); break;
+            case Action::Download:
+                if (!co_await Windows::System::Launcher::LaunchUriAsync(::urpdf::ReleaseUri(m_tag)))
                 {
-                    StatusText().Text(L"Update complete. Restart urPDF to use the new version.");
-                    ActionButton().Visibility(Visibility::Collapsed);
+                    throw hresult_error(E_FAIL);
                 }
-                else if (result.OverallState() == StorePackageUpdateState::Canceled)
-                {
-                    StatusText().Text(L"Update canceled.");
-                }
-                else { fallback = true; }
+                if (IsLoaded()) { ShowAvailable(); }
+                break;
             }
-            else if (!co_await Windows::System::Launcher::LaunchUriAsync(::urpdf::ReleaseUri(m_tag)))
-            {
-                throw hresult_error(E_FAIL);
-            }
+            co_return;
         }
         catch (...)
         {
-            fallback = m_packaged;
-            if (!m_packaged && IsLoaded()) { StatusText().Text(L"Couldn't open the release page. Please try again."); }
+            if (!IsLoaded()) { co_return; }
+            if (!m_packaged)
+            {
+                if (action == Action::Download)
+                {
+                    Show(Status::Warning, L"Couldn't open the release page", L"Please try again.",
+                         L"Try again", Action::Download);
+                }
+                else
+                {
+                    Show(Status::Warning, L"Couldn\u2019t check for updates", to_hresult() == E_ACCESSDENIED
+                        ? L"GitHub declined the request. Try again later."
+                        : L"Check your internet connection and try again.", L"Try again");
+                }
+                co_return;
+            }
         }
-        if (fallback) { co_await OpenStore(); }
-        if (IsLoaded()) { Busy(false); }
+        try { co_await OpenStore(); }
+        catch (...) { if (IsLoaded()) { ActionButton().IsEnabled(true); } }
     }
 }
