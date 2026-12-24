@@ -60,9 +60,10 @@ namespace urpdf
 
     std::optional<int> RunCommandLine(int argc, wchar_t const* const* argv)
     {
-        if (argc < 2 || argv == nullptr) { return std::nullopt; }
+        if (argc < 2 || argv == nullptr || argv[1] == nullptr) { return std::nullopt; }
 
         const std::wstring_view name = argv[1];
+        if (name == L"--") { return std::nullopt; }
         for (auto const& command : Commands)
         {
             if (command.name != name) { continue; }
@@ -79,13 +80,34 @@ namespace urpdf
         return std::nullopt;
     }
 
+    std::vector<std::wstring> DocumentPathArguments(int argc, wchar_t const* const* argv)
+    {
+        std::vector<std::wstring> paths;
+        if (argc < 2 || argv == nullptr) { return paths; }
+
+        int start = 1;
+        if (argv[1] != nullptr && std::wstring_view{ argv[1] } == L"--")
+        {
+            start = 2;
+        }
+
+        for (int i = start; i < argc; ++i)
+        {
+            if (argv[i] == nullptr || argv[i][0] == L'\0') { continue; }
+            std::error_code error;
+            auto path = std::filesystem::absolute(argv[i], error);
+            if (!error)
+            {
+                paths.push_back(path.wstring());
+            }
+        }
+        return paths;
+    }
+
     std::optional<std::wstring> DocumentPathArgument(int argc, wchar_t const* const* argv)
     {
-        if (argc < 2 || argv == nullptr || argv[1][0] == L'\0') { return std::nullopt; }
-
-        std::error_code error;
-        auto path = std::filesystem::absolute(argv[1], error);
-        if (error) { return std::nullopt; }
-        return path.wstring();
+        auto paths = DocumentPathArguments(argc, argv);
+        if (paths.empty()) { return std::nullopt; }
+        return std::move(paths.front());
     }
 }

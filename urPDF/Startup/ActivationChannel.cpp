@@ -317,6 +317,10 @@ namespace urpdf
             {
                 std::memcpy(path.data(), bytes.data() + offset, byteCount);
                 offset += byteCount;
+                if (path.find(L'\0') != std::wstring::npos)
+                {
+                    return std::nullopt;
+                }
             }
             payload.filePaths.push_back(std::move(path));
         }

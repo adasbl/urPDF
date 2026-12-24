@@ -78,6 +78,20 @@ namespace urPDFTests
             Assert::IsFalse(urpdf::DecodeActivationPayload(trailing).has_value());
         }
 
+        TEST_METHOD(DecodeRejectsEmbeddedNulCharactersInPaths)
+        {
+            std::wstring withMidNul = L"C:\\Docs\\Alpha";
+            withMidNul.push_back(L'\0');
+            withMidNul += L".pdf";
+            const auto encodedMid = urpdf::EncodeActivationPayload({ { withMidNul } });
+            Assert::IsFalse(urpdf::DecodeActivationPayload(encodedMid).has_value());
+
+            std::wstring withTrailingNul = L"C:\\Docs\\Beta.pdf";
+            withTrailingNul.push_back(L'\0');
+            const auto encodedTrailing = urpdf::EncodeActivationPayload({ { withTrailingNul } });
+            Assert::IsFalse(urpdf::DecodeActivationPayload(encodedTrailing).has_value());
+        }
+
         TEST_METHOD(BuildActivationPipeNameDistinguishesScopesAndProducesValidPipePath)
         {
             const auto first = urpdf::BuildActivationPipeName(L"packaged:pkg-a");
