@@ -98,6 +98,38 @@ namespace urpdf
         return quoted;
     }
 
+    std::optional<std::wstring_view> CommandLineCommandName(int argc, wchar_t const* const* argv) noexcept
+    {
+        if (argc < 2 || argv == nullptr || argv[1] == nullptr || argv[1][0] == L'\0') { return std::nullopt; }
+        const std::wstring_view name = argv[1];
+        if (name == L"--") { return std::nullopt; }
+        return name;
+    }
+
+    std::vector<std::wstring> DocumentPathArguments(int argc, wchar_t const* const* argv)
+    {
+        std::vector<std::wstring> paths;
+        if (argc < 2 || argv == nullptr) { return paths; }
+
+        int start = 1;
+        if (argv[1] != nullptr && std::wstring_view{ argv[1] } == L"--")
+        {
+            start = 2;
+        }
+
+        for (int i = start; i < argc; ++i)
+        {
+            if (argv[i] == nullptr || argv[i][0] == L'\0') { continue; }
+            std::error_code error;
+            auto path = std::filesystem::absolute(argv[i], error);
+            if (!error)
+            {
+                paths.push_back(path.wstring());
+            }
+        }
+        return paths;
+    }
+
     std::vector<std::wstring> BuildRelaunchCommandLines(
         std::wstring_view executable,
         std::span<std::wstring const> filePaths,

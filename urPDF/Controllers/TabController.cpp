@@ -42,10 +42,10 @@ namespace
         {
             if (hook) { UnhookWindowsHookEx(std::exchange(hook, nullptr)); }
         }
-        void Reset() noexcept
+        void Reset(bool clearCancelled = true) noexcept
         {
             Stop();
-            cancelled = false;
+            if (clearCancelled) { cancelled = false; }
             tab = nullptr;
             owner = nullptr;
         }
@@ -603,7 +603,8 @@ namespace winrt::urPDF::implementation
     {
         if (TabDragKeyboard.owner == this)
         {
-            TabDragKeyboard.Reset();
+            // Keep cancelled intact until HandleTabDroppedOutside runs immediately after.
+            TabDragKeyboard.Reset(false);
         }
         if (m_host.refreshTabDragRegions) { m_host.refreshTabDragRegions(); }
     }

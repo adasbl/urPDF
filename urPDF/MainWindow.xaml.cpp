@@ -1086,57 +1086,71 @@ namespace winrt::urPDF::implementation
     winrt::fire_and_forget MainWindow::OpenPdfFileAsync(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         auto strongThis = get_strong();
-        if (m_isClosed || !m_documentOpenController) { co_return; }
-        winrt::hstring errorMessage;
         try
         {
-            auto selectedTab = MainTabView().SelectedItem().try_as<controls::TabViewItem>();
-            winrt::weak_ref<controls::TabViewItem> targetTab;
-            if (selectedTab && m_tabController && !m_tabController->HasOpenedTab(selectedTab))
+            if (m_isClosed || !m_documentOpenController) { co_return; }
+            winrt::hstring errorMessage;
+            try
             {
-                targetTab = winrt::make_weak(selectedTab);
-            }
-            auto file = co_await m_documentOpenController->PickPdfFileAsync();
-            if (!file || m_isClosed) { co_return; }
+                auto selectedTab = MainTabView().SelectedItem().try_as<controls::TabViewItem>();
+                winrt::weak_ref<controls::TabViewItem> targetTab;
+                if (selectedTab && m_tabController && !m_tabController->HasOpenedTab(selectedTab))
+                {
+                    targetTab = winrt::make_weak(selectedTab);
+                }
+                auto file = co_await m_documentOpenController->PickPdfFileAsync();
+                if (!file || m_isClosed) { co_return; }
 
-            urpdf::WindowCreationOptions document;
-            document.file = file;
-            OpenDocument(document, targetTab);
+                urpdf::WindowCreationOptions document;
+                document.file = file;
+                OpenDocument(document, targetTab);
+            }
+            catch (...)
+            {
+                errorMessage = CurrentDocumentErrorMessage();
+            }
+
+            if (!errorMessage.empty() && !m_isClosed)
+            {
+                ShowDocumentErrorAsync(errorMessage);
+            }
         }
         catch (...)
         {
-            errorMessage = CurrentDocumentErrorMessage();
-        }
-
-        if (!errorMessage.empty() && !m_isClosed)
-        {
-            ShowDocumentErrorAsync(errorMessage);
+            OutputDebugStringW(L"urPDF: failed to open PDF file.\n");
         }
     }
 
     winrt::fire_and_forget MainWindow::OpenPdfInNewWindowAsync(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         auto strongThis = get_strong();
-        if (!m_documentOpenController) { co_return; }
-        winrt::hstring errorMessage;
         try
         {
-            auto file = co_await m_documentOpenController->PickPdfFileAsync();
-            if (!file || m_isClosed) { co_return; }
+            if (m_isClosed || !m_documentOpenController) { co_return; }
+            winrt::hstring errorMessage;
+            try
+            {
+                auto file = co_await m_documentOpenController->PickPdfFileAsync();
+                if (!file || m_isClosed) { co_return; }
 
-            urpdf::WindowCreationOptions options;
-            options.file = file;
-            auto app = xaml::Application::Current().as<App>();
-            app->CreateWindow(options);
+                urpdf::WindowCreationOptions options;
+                options.file = file;
+                auto app = xaml::Application::Current().as<App>();
+                app->CreateWindow(options);
+            }
+            catch (...)
+            {
+                errorMessage = CurrentDocumentErrorMessage();
+            }
+
+            if (!errorMessage.empty() && !m_isClosed)
+            {
+                ShowDocumentErrorAsync(errorMessage);
+            }
         }
         catch (...)
         {
-            errorMessage = CurrentDocumentErrorMessage();
-        }
-
-        if (!errorMessage.empty() && !m_isClosed)
-        {
-            ShowDocumentErrorAsync(errorMessage);
+            OutputDebugStringW(L"urPDF: failed to open PDF file in a new window.\n");
         }
     }
 
@@ -1426,13 +1440,13 @@ namespace winrt::urPDF::implementation
     winrt::fire_and_forget MainWindow::ContextMenuSavePageAsImage_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         auto strongThis = get_strong();
-        if (!m_pageSelectionController || !m_pageImageExporter) { co_return; }
-        const auto session = m_pageSelectionController->ContextMenuSession();
-        const auto page = m_pageSelectionController->ContextMenuPage();
-        if (!session || !page) { co_return; }
-
         try
         {
+            if (m_isClosed || !m_pageSelectionController || !m_pageImageExporter) { co_return; }
+            const auto session = m_pageSelectionController->ContextMenuSession();
+            const auto page = m_pageSelectionController->ContextMenuPage();
+            if (!session || !page) { co_return; }
+
             const winrt::hstring suggestedName{ urpdf::SuggestedPageImageFileName(session->m_fileName, *page) };
             auto file = co_await m_pageImageExporter->PickImageSaveFileAsync(suggestedName);
             if (!file || m_isClosed || !m_pageImageExporter) { co_return; }
@@ -1585,24 +1599,24 @@ namespace winrt::urPDF::implementation
     winrt::fire_and_forget MainWindow::SaveImageAsMenuItem_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         auto strongThis = get_strong();
-        if (!m_pageImageExporter) { co_return; }
-
-        std::shared_ptr<PdfDocumentSession> session;
-        std::optional<urpdf::PageImageSelection> selection;
-        if (const auto target = m_pageImageExporter->TakeContextMenuTarget())
-        {
-            session = target->session.lock();
-            selection = target->selection;
-        }
-        else if (auto current = SelectedPdfDocument(); current && current->m_selectedImage)
-        {
-            session = std::move(current);
-            selection = session->m_selectedImage;
-        }
-        if (!session || !selection) { co_return; }
-
         try
         {
+            if (m_isClosed || !m_pageImageExporter) { co_return; }
+
+            std::shared_ptr<PdfDocumentSession> session;
+            std::optional<urpdf::PageImageSelection> selection;
+            if (const auto target = m_pageImageExporter->TakeContextMenuTarget())
+            {
+                session = target->session.lock();
+                selection = target->selection;
+            }
+            else if (auto current = SelectedPdfDocument(); current && current->m_selectedImage)
+            {
+                session = std::move(current);
+                selection = session->m_selectedImage;
+            }
+            if (!session || !selection) { co_return; }
+
             const winrt::hstring suggestedName{
                 urpdf::SuggestedImageFileName(session->m_fileName, selection->page, selection->imageIndex) };
             auto file = co_await m_pageImageExporter->PickImageSaveFileAsync(suggestedName);

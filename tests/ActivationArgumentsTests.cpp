@@ -197,5 +197,43 @@ namespace urPDFTests
                 Assert::IsTrue(command.size() < 64);
             }
         }
+
+        TEST_METHOD(CommandLineCommandNameStopsAtEndOfOptionsSeparator)
+        {
+            Assert::IsFalse(urpdf::CommandLineCommandName(0, nullptr).has_value());
+            Assert::IsFalse(urpdf::CommandLineCommandName(2, nullptr).has_value());
+
+            std::array<wchar_t const*, 2> nullArg{ L"urPDF.exe", nullptr };
+            Assert::IsFalse(urpdf::CommandLineCommandName(static_cast<int>(nullArg.size()), nullArg.data()).has_value());
+
+            std::array<wchar_t const*, 3> exportCmd{ L"urPDF.exe", L"--export-settings", L"C:\\out.json" };
+            const auto matched = urpdf::CommandLineCommandName(static_cast<int>(exportCmd.size()), exportCmd.data());
+            Assert::IsTrue(matched.has_value());
+            Assert::IsTrue(*matched == L"--export-settings");
+
+            std::array<wchar_t const*, 4> separated{ L"urPDF.exe", L"--", L"--export-settings", L"C:\\out.json" };
+            Assert::IsFalse(urpdf::CommandLineCommandName(static_cast<int>(separated.size()), separated.data()).has_value());
+        }
+
+        TEST_METHOD(DocumentPathArgumentsParsesMultiplePathsAfterEndOfOptionsAndSkipsEmpty)
+        {
+            Assert::IsTrue(urpdf::DocumentPathArguments(0, nullptr).empty());
+            Assert::IsTrue(urpdf::DocumentPathArguments(2, nullptr).empty());
+
+            std::array<wchar_t const*, 6> separated{
+                L"urPDF.exe", L"--", L"", nullptr, L"C:\\Docs\\One.pdf", L"C:\\Docs\\Two.pdf"
+            };
+            const auto paths = urpdf::DocumentPathArguments(static_cast<int>(separated.size()), separated.data());
+            Assert::AreEqual(std::size_t{ 2 }, paths.size());
+            Assert::AreEqual(std::wstring{ L"C:\\Docs\\One.pdf" }, paths[0]);
+            Assert::AreEqual(std::wstring{ L"C:\\Docs\\Two.pdf" }, paths[1]);
+
+            // Relative paths are resolved against the current working directory.
+            std::array<wchar_t const*, 3> relative{ L"urPDF.exe", L"--", L"relative.pdf" };
+            const auto resolved = urpdf::DocumentPathArguments(static_cast<int>(relative.size()), relative.data());
+            Assert::AreEqual(std::size_t{ 1 }, resolved.size());
+            Assert::IsTrue(resolved[0].ends_with(L"relative.pdf"));
+            Assert::IsTrue(resolved[0].size() > std::wstring_view{ L"relative.pdf" }.size());
+        }
     };
 }

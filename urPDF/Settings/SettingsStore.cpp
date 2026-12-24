@@ -166,24 +166,6 @@ namespace urpdf
 
     namespace
     {
-        class FallbackSettingsStore final : public ISettingsStore
-        {
-        public:
-            std::optional<std::wstring> Read(std::wstring_view key) const override
-            {
-                if (auto it = m_values.find(key); it != m_values.end()) { return it->second; }
-                return std::nullopt;
-            }
-
-            void Write(std::wstring_view key, std::wstring_view value) override
-            {
-                m_values.insert_or_assign(std::wstring{ key }, std::wstring{ value });
-            }
-
-        private:
-            std::map<std::wstring, std::wstring, std::less<>> m_values;
-        };
-
         std::unique_ptr<ISettingsStore> CreateSettingsStore() noexcept
         {
             try
@@ -196,7 +178,7 @@ namespace urpdf
             }
             catch (...)
             {
-                return std::make_unique<FallbackSettingsStore>();
+                return nullptr;
             }
         }
     }

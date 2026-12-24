@@ -1,9 +1,11 @@
 #pragma once
 
+// Project
+#include "Startup/ActivationArguments.h"
+
 // Standard C++
 #include <optional>
 #include <string>
-#include <vector>
 
 namespace urpdf
 {
@@ -15,7 +17,4 @@ namespace urpdf
 
     // Returns the absolute path of the first document to open, resolved against the current directory.
     std::optional<std::wstring> DocumentPathArgument(int argc, wchar_t const* const* argv);
-
-    // Returns absolute paths of all documents to open, supporting a leading "--" end-of-options separator.
-    std::vector<std::wstring> DocumentPathArguments(int argc, wchar_t const* const* argv);
 }

@@ -28,6 +28,12 @@ namespace urpdf
     // Escapes a single argument for Windows CommandLineToArgvW / CRT parsing.
     std::wstring QuoteCommandLineArgument(std::wstring_view argument);
 
+    // Returns argv[1] as a candidate CLI command name, or std::nullopt when absent or "--" (end of options).
+    std::optional<std::wstring_view> CommandLineCommandName(int argc, wchar_t const* const* argv) noexcept;
+
+    // Returns absolute paths of all documents to open, supporting a leading "--" end-of-options separator.
+    std::vector<std::wstring> DocumentPathArguments(int argc, wchar_t const* const* argv);
+
     // Builds bounded, properly escaped relaunch command lines separated by "--"
     // so document paths cannot be parsed as CLI flags and shutdown never causes a process storm.
     std::vector<std::wstring> BuildRelaunchCommandLines(
