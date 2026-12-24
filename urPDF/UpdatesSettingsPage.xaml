@@ -69,8 +69,11 @@
             <local:SettingsCard x:Name="StartupCard" Header="Automatically check for updates"
                                 Description="Check GitHub Releases when urPDF starts."
                                 IconGlyph="&#xE72C;" Visibility="Collapsed">
-                <ToggleSwitch x:Name="StartupToggle" Toggled="Startup_Toggled"
-                              AutomationProperties.Name="Automatically check for updates"/>
+                <ToggleSwitch
+                    x:Name="StartupToggle"
+                    Style="{StaticResource SettingsCardToggleSwitchStyle}"
+                    Toggled="Startup_Toggled"
+                    AutomationProperties.Name="Automatically check for updates"/>
             </local:SettingsCard>
         </StackPanel>
     </ScrollViewer>
