@@ -4,6 +4,7 @@
 // Standard C++
 #include <cmath>
 #include <limits>
+#include <stdexcept>
 #include <utility>
 
 // Windows SDK / WinRT
@@ -217,47 +218,58 @@ namespace urpdf
     AppSettings::AppSettings(std::unique_ptr<ISettingsStore> store)
         : m_store(std::move(store))
     {
-        if (auto text = m_store->Read(ThemeKey))
+        auto tryRead = [&](std::wstring_view key) -> std::optional<std::wstring>
+        {
+            if (!m_store) { return std::nullopt; }
+            try { return m_store->Read(key); }
+            catch (...) { return std::nullopt; }
+        };
+
+        if (auto text = tryRead(ThemeKey))
         {
             m_cache.theme = ParseAppTheme(*text).value_or(m_cache.theme);
         }
-        if (auto text = m_store->Read(BackdropKey))
+        if (auto text = tryRead(BackdropKey))
         {
             m_cache.backdrop = ParseBackdrop(*text).value_or(m_cache.backdrop);
         }
-        if (auto text = m_store->Read(WindowStateKey))
+        if (auto text = tryRead(WindowStateKey))
         {
-            json::JsonObject root{ nullptr };
-            if (json::JsonObject::TryParse(*text, root))
+            try
             {
-                m_cache.windowState = ParseWindowState(root).value_or(m_cache.windowState);
+                json::JsonObject root{ nullptr };
+                if (json::JsonObject::TryParse(*text, root))
+                {
+                    m_cache.windowState = ParseWindowState(root).value_or(m_cache.windowState);
+                }
             }
+            catch (...) {}
         }
-        if (auto text = m_store->Read(DefaultPrintDialogKey))
+        if (auto text = tryRead(DefaultPrintDialogKey))
         {
             m_cache.defaultPrintDialog = ParseDefaultPrintDialog(*text).value_or(m_cache.defaultPrintDialog);
         }
-        if (auto text = m_store->Read(WindowStartupModeKey))
+        if (auto text = tryRead(WindowStartupModeKey))
         {
             m_cache.windowStartupMode = ParseWindowStartupMode(*text).value_or(m_cache.windowStartupMode);
         }
-        if (auto text = m_store->Read(OpenFilesInExistingWindowKey))
+        if (auto text = tryRead(OpenFilesInExistingWindowKey))
         {
             m_cache.openFilesInExistingWindow = ParseBool(*text).value_or(m_cache.openFilesInExistingWindow);
         }
-        if (auto text = m_store->Read(UseWindowsAccentColorForSelectionKey))
+        if (auto text = tryRead(UseWindowsAccentColorForSelectionKey))
         {
             m_cache.useWindowsAccentColorForSelection = ParseBool(*text).value_or(m_cache.useWindowsAccentColorForSelection);
         }
-        if (auto text = m_store->Read(AllowSelectingImagesKey))
+        if (auto text = tryRead(AllowSelectingImagesKey))
         {
             m_cache.allowSelectingImages = ParseBool(*text).value_or(m_cache.allowSelectingImages);
         }
-        if (auto text = m_store->Read(AskToSetAsDefaultPdfViewerKey))
+        if (auto text = tryRead(AskToSetAsDefaultPdfViewerKey))
         {
             m_cache.askToSetAsDefaultPdfViewer = ParseBool(*text).value_or(m_cache.askToSetAsDefaultPdfViewer);
         }
-        if (auto text = m_store->Read(CheckUpdatesAtStartupKey))
+        if (auto text = tryRead(CheckUpdatesAtStartupKey))
         {
             m_cache.checkUpdatesAtStartup = ParseBool(*text).value_or(m_cache.checkUpdatesAtStartup);
         }
@@ -271,6 +283,7 @@ namespace urpdf
     void AppSettings::SetTheme(AppTheme theme)
     {
         m_cache.theme = theme;
+        if (!m_store) { return; }
         try { m_store->Write(ThemeKey, ToString(theme)); }
         catch (...) {}
     }
@@ -278,6 +291,7 @@ namespace urpdf
     void AppSettings::SetBackdrop(Backdrop backdrop)
     {
         m_cache.backdrop = backdrop;
+        if (!m_store) { return; }
         try { m_store->Write(BackdropKey, ToString(backdrop)); }
         catch (...) {}
     }
@@ -285,6 +299,7 @@ namespace urpdf
     void AppSettings::SetOpenFilesInExistingWindow(bool enabled)
     {
         m_cache.openFilesInExistingWindow = enabled;
+        if (!m_store) { return; }
         try { m_store->Write(OpenFilesInExistingWindowKey, ToString(enabled)); }
         catch (...) {}
     }
@@ -292,6 +307,7 @@ namespace urpdf
     void AppSettings::SetUseWindowsAccentColorForSelection(bool enabled)
     {
         m_cache.useWindowsAccentColorForSelection = enabled;
+        if (!m_store) { return; }
         try { m_store->Write(UseWindowsAccentColorForSelectionKey, ToString(enabled)); }
         catch (...) {}
     }
@@ -299,6 +315,7 @@ namespace urpdf
     void AppSettings::SetAllowSelectingImages(bool enabled)
     {
         m_cache.allowSelectingImages = enabled;
+        if (!m_store) { return; }
         try { m_store->Write(AllowSelectingImagesKey, ToString(enabled)); }
         catch (...) {}
     }
@@ -306,6 +323,7 @@ namespace urpdf
     void AppSettings::SetAskToSetAsDefaultPdfViewer(bool enabled)
     {
         m_cache.askToSetAsDefaultPdfViewer = enabled;
+        if (!m_store) { return; }
         try { m_store->Write(AskToSetAsDefaultPdfViewerKey, ToString(enabled)); }
         catch (...) {}
     }
@@ -313,18 +331,21 @@ namespace urpdf
     void AppSettings::SetCheckUpdatesAtStartup(bool enabled)
     {
         m_cache.checkUpdatesAtStartup = enabled;
+        if (!m_store) { return; }
         try { m_store->Write(CheckUpdatesAtStartupKey, ToString(enabled)); }
         catch (...) {}
     }
 
     void AppSettings::RecordUpdateCheck() noexcept
     {
+        if (!m_store) { return; }
         try { m_store->Write(LastUpdateCheckKey, std::to_wstring(winrt::clock::now().time_since_epoch().count())); }
         catch (...) {} // A failed history write must not invalidate a successful check.
     }
 
     std::optional<std::int64_t> AppSettings::LastUpdateCheckTicks() const noexcept
     {
+        if (!m_store) { return std::nullopt; }
         try
         {
             if (auto text = m_store->Read(LastUpdateCheckKey))
@@ -409,6 +430,7 @@ namespace urpdf
 
     void AppSettings::Store(SettingsData const& settings)
     {
+        if (!m_store) { throw std::runtime_error("Settings store unavailable."); }
         m_store->Write(ThemeKey, ToString(settings.theme));
         m_store->Write(BackdropKey, ToString(settings.backdrop));
         m_store->Write(OpenFilesInExistingWindowKey, ToString(settings.openFilesInExistingWindow));
@@ -425,6 +447,7 @@ namespace urpdf
     {
         if (!IsValid(state)) { return; }
         m_cache.windowState = state;
+        if (!m_store) { return; }
         try { m_store->Write(WindowStateKey, WindowStateJson(state).Stringify()); }
         catch (...) {}
     }
@@ -432,12 +455,14 @@ namespace urpdf
     void AppSettings::SetDefaultPrintDialog(PrintDialogMode mode)
     {
         m_cache.defaultPrintDialog = mode;
+        if (!m_store) { return; }
         try { m_store->Write(DefaultPrintDialogKey, ToString(mode)); }
         catch (...) {}
     }
     void AppSettings::SetWindowStartupMode(WindowStartupMode mode)
     {
         m_cache.windowStartupMode = mode;
+        if (!m_store) { return; }
         try { m_store->Write(WindowStartupModeKey, ToString(mode)); }
         catch (...) {}
     }
