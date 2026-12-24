@@ -365,7 +365,10 @@ namespace winrt::urPDF::implementation
         try
         {
             auto tag = co_await ::urpdf::CheckGitHubUpdates();
-            if (auto self = weak.get(); self && !tag.empty() && ::urpdf::AppSettings::Instance().Get().checkUpdatesAtStartup)
+            auto self = weak.get();
+            if (!self) { co_return; }
+            ::urpdf::AppSettings::Instance().RecordUpdateCheck();
+            if (!tag.empty() && ::urpdf::AppSettings::Instance().Get().checkUpdatesAtStartup)
             {
                 if (auto window = self->LastActiveWindow())
                 {

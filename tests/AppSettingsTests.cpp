@@ -528,6 +528,20 @@ namespace urPDFTests
             Assert::IsTrue(copy.Get().defaultPrintDialog == urpdf::PrintDialogMode::System);
         }
 
+        TEST_METHOD(UpdateHistoryIsLocalAndSurvivesRestart)
+        {
+            auto values = std::make_shared<Values>();
+            auto settings = MakeSettings(values);
+            Assert::IsFalse(settings.LastUpdateCheckTicks().has_value());
+            settings.RecordUpdateCheck();
+            auto saved = settings.LastUpdateCheckTicks();
+            Assert::IsTrue(saved.has_value());
+            Assert::IsTrue(MakeSettings(values).LastUpdateCheckTicks() == saved);
+            auto copy = MakeSettings();
+            Assert::IsTrue(copy.ImportJson(settings.ExportJson()));
+            Assert::IsFalse(copy.LastUpdateCheckTicks().has_value());
+        }
+
         TEST_METHOD(ExportThenImportRestoresSettings)
         {
             auto source = MakeSettings();

@@ -92,6 +92,10 @@ namespace urpdf
         void SetAskToSetAsDefaultPdfViewer(bool enabled);
         void SetCheckUpdatesAtStartup(bool enabled);
 
+        // Local check history is independent of exported preferences.
+        void RecordUpdateCheck() noexcept;
+        std::optional<std::int64_t> LastUpdateCheckTicks() const noexcept;
+
         std::wstring ExportJson() const;
         bool ImportJson(std::wstring_view text);
 

@@ -104,6 +104,7 @@ namespace urpdf
         constexpr std::wstring_view UseWindowsAccentColorForSelectionKey = L"UseWindowsAccentColorForSelection";
         constexpr std::wstring_view AllowSelectingImagesKey = L"AllowSelectingImages";
         constexpr std::wstring_view AskToSetAsDefaultPdfViewerKey = L"AskToSetAsDefaultPdfViewer";
+        constexpr std::wstring_view LastUpdateCheckKey = L"LastUpdateCheckTicks";
         constexpr std::wstring_view CheckUpdatesAtStartupKey = L"CheckUpdatesAtStartup";
 
         std::wstring_view ToString(bool value) noexcept
@@ -314,6 +315,30 @@ namespace urpdf
         m_cache.checkUpdatesAtStartup = enabled;
         try { m_store->Write(CheckUpdatesAtStartupKey, ToString(enabled)); }
         catch (...) {}
+    }
+
+    void AppSettings::RecordUpdateCheck() noexcept
+    {
+        try { m_store->Write(LastUpdateCheckKey, std::to_wstring(winrt::clock::now().time_since_epoch().count())); }
+        catch (...) {} // A failed history write must not invalidate a successful check.
+    }
+
+    std::optional<std::int64_t> AppSettings::LastUpdateCheckTicks() const noexcept
+    {
+        try
+        {
+            if (auto text = m_store->Read(LastUpdateCheckKey))
+            {
+                size_t end{};
+                auto ticks = std::stoll(*text, &end);
+                if (end == text->size() && ticks > 0 && ticks <= winrt::clock::now().time_since_epoch().count())
+                {
+                    return ticks;
+                }
+            }
+        }
+        catch (...) {}
+        return std::nullopt;
     }
 
     std::wstring AppSettings::ExportJson() const
