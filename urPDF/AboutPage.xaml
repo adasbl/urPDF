@@ -88,7 +88,7 @@
                         <HyperlinkButton Grid.Column="1" 
                                          HorizontalAlignment="Stretch" 
                                          HorizontalContentAlignment="Stretch"
-                                         NavigateUri="ms-windows-store://review/?ProductId=TODO"
+                                         NavigateUri="ms-windows-store://review/?ProductId=9P181WBHDLN3"
                                          Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                          BorderThickness="1"
