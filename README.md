@@ -45,9 +45,11 @@ The urPDF source code is distributed under the [GNU Affero General Public Licens
 MuPDF is a separate third-party dependency with its own licensing terms. See the [MuPDF licensing information](https://mupdf.com/licensing/) before redistributing urPDF or distributing a modified build.
 
 ## Privacy
-urPDF is designed to work offline. It does not collect, store, transmit, or share personal data, telemetry, or user documents. All document processing takes place locally on the device.
 
-See [PRIVACY.md](PRIVACY.md) for the project's privacy statement.
+urPDF processes all documents locally on your device and works offline.
+Network requests are limited to update checks via Microsoft Store or GitHub Releases.
+
+See [PRIVACY.md](PRIVACY.md) for details.
 
 ## Security
 To report a security vulnerability, please follow the instructions in [SECURITY.md](SECURITY.md).

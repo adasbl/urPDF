@@ -211,6 +211,10 @@ namespace winrt::urPDF::implementation
         {
             winrt::get_self<DefaultPdfViewerSettingsPage>(defaultViewerPage)->LoadSavedSettings();
         }
+        else if (auto updates = content.try_as<winrt::urPDF::UpdatesSettingsPage>())
+        {
+            winrt::get_self<UpdatesSettingsPage>(updates)->LoadSavedSettings();
+        }
     }
 
     winrt::event_token SettingsPage::BackRequested(foundation::EventHandler<foundation::IInspectable> const& handler)

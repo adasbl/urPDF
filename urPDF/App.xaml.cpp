@@ -3,6 +3,7 @@
 #include "MainWindow.xaml.h"
 #include "Startup/ActivationChannel.h"
 #include "Settings/AppSettings.h"
+#include "Settings/GitHubUpdates.h"
 #include "Startup/CommandLine.h"
 #include "Pdf/MuPdfRuntime.h"
 
@@ -343,6 +344,10 @@ namespace winrt::urPDF::implementation
 
         OpenActivationDocuments(DocumentsFromPayload(m_initialActivation));
         m_initialActivation.filePaths.clear();
+        if (!::urpdf::HasPackageIdentity() && ::urpdf::AppSettings::Instance().Get().checkUpdatesAtStartup)
+        {
+            CheckUpdatesAtStartup();
+        }
 
         Activations().Attach(dispatcher,
             [weakThis = get_weak()](::urpdf::ActivationPayload const& payload)
@@ -352,6 +357,26 @@ namespace winrt::urPDF::implementation
                     self->OpenActivationDocuments(DocumentsFromPayload(payload));
                 }
             });
+    }
+
+    fire_and_forget App::CheckUpdatesAtStartup()
+    {
+        auto weak = get_weak();
+        try
+        {
+            auto tag = co_await ::urpdf::CheckGitHubUpdates();
+            auto self = weak.get();
+            if (!self) { co_return; }
+            ::urpdf::AppSettings::Instance().RecordUpdateCheck();
+            if (!tag.empty() && ::urpdf::AppSettings::Instance().Get().checkUpdatesAtStartup)
+            {
+                if (auto window = self->LastActiveWindow())
+                {
+                    get_self<MainWindow>(window)->ShowAvailableUpdate(tag);
+                }
+            }
+        }
+        catch (...) {} // Only manual checks surface errors.
     }
 
     void App::StartObservingSystemTransparency(Microsoft::UI::Dispatching::DispatcherQueue const& dispatcher)

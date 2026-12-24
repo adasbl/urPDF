@@ -22,6 +22,11 @@ namespace winrt::urPDF::implementation
             // See https://github.com/microsoft/cppwinrt/tree/master/nuget#initializecomponent
         }
 
+        void VersionText_Loaded(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+        {
+            VersionText().Text(L"Version " URPDF_APP_VERSION);
+        }
+
         void UseSettingsLayout();
         void OnNavigatedTo(xaml::Navigation::NavigationEventArgs const& args);
         void BackButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);

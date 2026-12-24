@@ -10,8 +10,8 @@ urPDF uses a single `X.Y.Z` version across the repository. The canonical list of
 
 - [`vcpkg.json`](../vcpkg.json) (`version-string`) — also read at build time by [`urPDF/urPDF.vcxproj`](../urPDF/urPDF.vcxproj) (for `urPDF.version.rc` `VERSIONINFO`) and by [`installer/urPDF.wixproj`](../installer/urPDF.wixproj) (for MSI `ProductVersion`).
 - [`urPDF/Package.appxmanifest`](../urPDF/Package.appxmanifest) (`X.Y.Z.0`, four-part MSIX format).
-- [`urPDF/AboutPage.xaml`](../urPDF/AboutPage.xaml).
-- [`urPDF/UpdatesSettingsPage.xaml`](../urPDF/UpdatesSettingsPage.xaml).
+
+About and Updates display the version compiled from `vcpkg.json`. The release workflow marks all `0.x` versions as betas. MSI installations on that channel check for both beta and stable releases. Stable installations check only for stable releases.
 
 ### Bumping the version
 

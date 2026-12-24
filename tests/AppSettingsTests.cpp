@@ -528,6 +528,30 @@ namespace urPDFTests
             Assert::IsTrue(copy.Get().defaultPrintDialog == urpdf::PrintDialogMode::System);
         }
 
+        TEST_METHOD(IgnoresInvalidUpdateHistory)
+        {
+            for (auto text : { L"", L"invalid", L"-1", L"0", L"123abc", L"9223372036854775807", L"9223372036854775808" })
+            {
+                auto values = std::make_shared<Values>();
+                (*values)[L"LastUpdateCheckTicks"] = text;
+                Assert::IsFalse(MakeSettings(values).LastUpdateCheckTicks().has_value(), text);
+            }
+        }
+
+        TEST_METHOD(UpdateHistoryIsLocalAndSurvivesRestart)
+        {
+            auto values = std::make_shared<Values>();
+            auto settings = MakeSettings(values);
+            Assert::IsFalse(settings.LastUpdateCheckTicks().has_value());
+            settings.RecordUpdateCheck();
+            auto saved = settings.LastUpdateCheckTicks();
+            Assert::IsTrue(saved.has_value());
+            Assert::IsTrue(MakeSettings(values).LastUpdateCheckTicks() == saved);
+            auto copy = MakeSettings();
+            Assert::IsTrue(copy.ImportJson(settings.ExportJson()));
+            Assert::IsFalse(copy.LastUpdateCheckTicks().has_value());
+        }
+
         TEST_METHOD(ExportThenImportRestoresSettings)
         {
             auto source = MakeSettings();
@@ -539,6 +563,8 @@ namespace urPDFTests
             source.SetOpenFilesInExistingWindow(true);
             source.SetUseWindowsAccentColorForSelection(false);
             source.SetAskToSetAsDefaultPdfViewer(false);
+            Assert::IsFalse(source.Get().checkUpdatesAtStartup);
+            source.SetCheckUpdatesAtStartup(true);
             source.SetAllowSelectingImages(false);
 
             auto values = std::make_shared<Values>();
@@ -550,6 +576,7 @@ namespace urPDFTests
             auto reloaded = MakeSettings(values);
             AssertSettings(reloaded, urpdf::AppTheme::Dark, urpdf::Backdrop::MicaAlt, true, false, false);
             Assert::IsFalse(reloaded.Get().allowSelectingImages);
+            Assert::IsTrue(reloaded.Get().checkUpdatesAtStartup);
             AssertWindowSettings(reloaded, state, urpdf::WindowStartupMode::Normal);
         }
 
@@ -705,6 +732,8 @@ namespace urPDFTests
         TEST_METHOD(RejectsInvalidImportsWithoutChanges)
         {
             const wchar_t* invalidImports[] = {
+                LR"({"schemaVersion":1,"CheckUpdatesAtStartup":"true"})",
+                LR"({"schemaVersion":1,"CheckUpdatesAtStartup":1})",
                 LR"({"schemaVersion":1,"AllowSelectingImages":"false"})",
                 L"not json",
                 L"[]",

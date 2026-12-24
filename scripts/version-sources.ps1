@@ -14,14 +14,4 @@ $script:VersionSources = @(
         Pattern      = '(?<prefix>"version-string"\s*:\s*")(?<version>[^"]+)(?<suffix>")'
         Suffix       = ''
     }
-    [pscustomobject]@{
-        RelativePath = 'urPDF/AboutPage.xaml'
-        Pattern      = '(?<prefix><TextBlock\b[^>]*?\bText="Version )(?<version>[0-9]+(?:\.[0-9]+){1,3})(?<suffix>")'
-        Suffix       = ''
-    }
-    [pscustomobject]@{
-        RelativePath = 'urPDF/UpdatesSettingsPage.xaml'
-        Pattern      = '(?s)(?<prefix><local:SettingsCard\b[^>]*?\bDescription="urPDF - Version )(?<version>[0-9]+(?:\.[0-9]+){1,3})(?<suffix>")'
-        Suffix       = ''
-    }
 )
