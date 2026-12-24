@@ -31,6 +31,22 @@ namespace urPDFTests
             Assert::IsTrue(releases.Consider(L"v1.0.1", false, false));
         }
 
+        TEST_METHOD(BetaSkipsDraftsAndAcceptsUnprefixedTags)
+        {
+            urpdf::ReleaseSelection releases{ { 0, 4, 2 }, {} };
+            Assert::IsFalse(releases.Consider(L"v0.9.0", true, true));
+            Assert::IsFalse(releases.Consider(L"invalid", false, true));
+            Assert::IsFalse(releases.latest.has_value());
+            Assert::IsTrue(releases.Consider(L"0.4.3", false, true));
+            Assert::IsTrue(releases.latest == urpdf::ParseVersion(L"v0.4.3"));
+        }
+
+        TEST_METHOD(AcceptsVersionComponentBoundaries)
+        {
+            Assert::IsTrue(urpdf::ParseVersion(L"0.0.0") == urpdf::ReleaseVersion{ 0, 0, 0 });
+            Assert::IsTrue(urpdf::ParseVersion(L"v65535.65535.65535") == urpdf::ReleaseVersion{ 65535, 65535, 65535 });
+        }
+
         TEST_METHOD(RejectsMalformedAndOutOfRangeTags)
         {
             for (auto tag : { L"", L"v", L"1.2", L"1..3", L"1.2.3.4", L"1.2.3/path", L"v65536.0.0", L"v0.03.1" })

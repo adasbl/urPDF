@@ -1784,7 +1784,7 @@ namespace winrt::urPDF::implementation
 
     void MainWindow::ShowAvailableUpdate(winrt::hstring const& tag)
     {
-        UpdateBanner().Title(L"urPDF " + tag + L" is available");
+        UpdateBanner().Title(::urpdf::ReleaseTitle(tag));
         UpdateLink().NavigateUri(::urpdf::ReleaseUri(tag));
         UpdateBanner().IsOpen(true);
     }

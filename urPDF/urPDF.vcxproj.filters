@@ -197,6 +197,9 @@
     <ClCompile Include="Settings\DefaultPdfViewer.cpp">
       <Filter>Settings</Filter>
     </ClCompile>
+    <ClCompile Include="Settings\GitHubUpdates.cpp">
+      <Filter>Settings</Filter>
+    </ClCompile>
     <ClCompile Include="Settings\SettingsNavigation.cpp">
       <Filter>Settings</Filter>
     </ClCompile>
@@ -419,6 +422,12 @@
       <Filter>Settings</Filter>
     </ClInclude>
     <ClInclude Include="Settings\SettingsBackdropGesture.h">
+      <Filter>Settings</Filter>
+    </ClInclude>
+    <ClInclude Include="Settings\GitHubUpdates.h">
+      <Filter>Settings</Filter>
+    </ClInclude>
+    <ClInclude Include="Settings\ReleaseVersion.h">
       <Filter>Settings</Filter>
     </ClInclude>
     <ClInclude Include="Settings\SettingsNavigation.h">
