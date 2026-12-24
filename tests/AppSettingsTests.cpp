@@ -539,6 +539,8 @@ namespace urPDFTests
             source.SetOpenFilesInExistingWindow(true);
             source.SetUseWindowsAccentColorForSelection(false);
             source.SetAskToSetAsDefaultPdfViewer(false);
+            Assert::IsFalse(source.Get().checkUpdatesAtStartup);
+            source.SetCheckUpdatesAtStartup(true);
             source.SetAllowSelectingImages(false);
 
             auto values = std::make_shared<Values>();
@@ -550,6 +552,7 @@ namespace urPDFTests
             auto reloaded = MakeSettings(values);
             AssertSettings(reloaded, urpdf::AppTheme::Dark, urpdf::Backdrop::MicaAlt, true, false, false);
             Assert::IsFalse(reloaded.Get().allowSelectingImages);
+            Assert::IsTrue(reloaded.Get().checkUpdatesAtStartup);
             AssertWindowSettings(reloaded, state, urpdf::WindowStartupMode::Normal);
         }
 

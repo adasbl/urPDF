@@ -59,6 +59,7 @@ namespace winrt::urPDF::implementation
         std::uint64_t AllocateDocumentId() noexcept;
 
     private:
+        winrt::fire_and_forget CheckUpdatesAtStartup();
         void StartObservingSystemTransparency(Microsoft::UI::Dispatching::DispatcherQueue const& dispatcher);
         void StopObservingSystemTransparency() noexcept;
         void SchedulePendingWindowCloses();

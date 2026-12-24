@@ -104,6 +104,7 @@ namespace urpdf
         constexpr std::wstring_view UseWindowsAccentColorForSelectionKey = L"UseWindowsAccentColorForSelection";
         constexpr std::wstring_view AllowSelectingImagesKey = L"AllowSelectingImages";
         constexpr std::wstring_view AskToSetAsDefaultPdfViewerKey = L"AskToSetAsDefaultPdfViewer";
+        constexpr std::wstring_view CheckUpdatesAtStartupKey = L"CheckUpdatesAtStartup";
 
         std::wstring_view ToString(bool value) noexcept
         {
@@ -255,6 +256,10 @@ namespace urpdf
         {
             m_cache.askToSetAsDefaultPdfViewer = ParseBool(*text).value_or(m_cache.askToSetAsDefaultPdfViewer);
         }
+        if (auto text = m_store->Read(CheckUpdatesAtStartupKey))
+        {
+            m_cache.checkUpdatesAtStartup = ParseBool(*text).value_or(m_cache.checkUpdatesAtStartup);
+        }
     }
 
     SettingsData AppSettings::Get() const
@@ -304,6 +309,13 @@ namespace urpdf
         catch (...) {}
     }
 
+    void AppSettings::SetCheckUpdatesAtStartup(bool enabled)
+    {
+        m_cache.checkUpdatesAtStartup = enabled;
+        try { m_store->Write(CheckUpdatesAtStartupKey, ToString(enabled)); }
+        catch (...) {}
+    }
+
     std::wstring AppSettings::ExportJson() const
     {
         json::JsonObject root;
@@ -317,6 +329,7 @@ namespace urpdf
         root.SetNamedValue(UseWindowsAccentColorForSelectionKey, json::JsonValue::CreateBooleanValue(m_cache.useWindowsAccentColorForSelection));
         root.SetNamedValue(AllowSelectingImagesKey, json::JsonValue::CreateBooleanValue(m_cache.allowSelectingImages));
         root.SetNamedValue(AskToSetAsDefaultPdfViewerKey, json::JsonValue::CreateBooleanValue(m_cache.askToSetAsDefaultPdfViewer));
+        root.SetNamedValue(CheckUpdatesAtStartupKey, json::JsonValue::CreateBooleanValue(m_cache.checkUpdatesAtStartup));
         return std::wstring{ root.Stringify() };
     }
 
@@ -342,7 +355,8 @@ namespace urpdf
             || !TryReadImportedBool(root, OpenFilesInExistingWindowKey, imported.openFilesInExistingWindow)
             || !TryReadImportedBool(root, UseWindowsAccentColorForSelectionKey, imported.useWindowsAccentColorForSelection)
             || !TryReadImportedBool(root, AllowSelectingImagesKey, imported.allowSelectingImages)
-            || !TryReadImportedBool(root, AskToSetAsDefaultPdfViewerKey, imported.askToSetAsDefaultPdfViewer))
+            || !TryReadImportedBool(root, AskToSetAsDefaultPdfViewerKey, imported.askToSetAsDefaultPdfViewer)
+            || !TryReadImportedBool(root, CheckUpdatesAtStartupKey, imported.checkUpdatesAtStartup))
         {
             return false;
         }
@@ -376,6 +390,7 @@ namespace urpdf
         m_store->Write(UseWindowsAccentColorForSelectionKey, ToString(settings.useWindowsAccentColorForSelection));
         m_store->Write(AllowSelectingImagesKey, ToString(settings.allowSelectingImages));
         m_store->Write(AskToSetAsDefaultPdfViewerKey, ToString(settings.askToSetAsDefaultPdfViewer));
+        m_store->Write(CheckUpdatesAtStartupKey, ToString(settings.checkUpdatesAtStartup));
         m_store->Write(WindowStateKey, WindowStateJson(settings.windowState).Stringify());
         m_store->Write(DefaultPrintDialogKey, ToString(settings.defaultPrintDialog));
         m_store->Write(WindowStartupModeKey, ToString(settings.windowStartupMode));

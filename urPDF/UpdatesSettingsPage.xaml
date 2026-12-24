@@ -19,13 +19,25 @@
             XYFocusKeyboardNavigation="Enabled">
 
             <local:SettingsCard
-                Header="Check for updates"
-                Description="urPDF - Version 0.4.2"
+                x:Name="UpdateCard"
+                Header="urPDF"
                 IconGlyph="&#xE895;">
                 <Button
+                    x:Name="CheckButton"
+                    Click="Check_Click"
                     Content="Check for updates"
                     Style="{StaticResource AccentButtonStyle}"/>
             </local:SettingsCard>
+            <local:SettingsCard x:Name="StartupCard" Header="Automatically check for updates"
+                                Description="Check GitHub Releases when urPDF starts."
+                                IconGlyph="&#xE72C;" Visibility="Collapsed">
+                <ToggleSwitch x:Name="StartupToggle" Toggled="Startup_Toggled"
+                              AutomationProperties.Name="Automatically check for updates"/>
+            </local:SettingsCard>
+            <StackPanel Spacing="8" Margin="12,8">
+                <TextBlock x:Name="StatusText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                <Button x:Name="ActionButton" Visibility="Collapsed" Click="Action_Click"/>
+            </StackPanel>
 
         </StackPanel>
     </ScrollViewer>

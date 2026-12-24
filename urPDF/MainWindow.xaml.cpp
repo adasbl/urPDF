@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "Settings/GitHubUpdates.h"
 
 // Corresponding
 #include "MainWindow.xaml.h"
@@ -1779,6 +1780,13 @@ namespace winrt::urPDF::implementation
             return;
         }
         CompletePrintJob(nullptr);
+    }
+
+    void MainWindow::ShowAvailableUpdate(winrt::hstring const& tag)
+    {
+        UpdateBanner().Title(L"urPDF " + tag + L" is available");
+        UpdateLink().NavigateUri(::urpdf::ReleaseUri(tag));
+        UpdateBanner().IsOpen(true);
     }
 
     void MainWindow::CancelPrintButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)

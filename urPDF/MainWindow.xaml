@@ -1111,6 +1111,13 @@
             </UserControl>
         </Grid>
 
+        <InfoBar x:Name="UpdateBanner" Grid.Row="1" HorizontalAlignment="Center"
+                 VerticalAlignment="Bottom" Margin="12" IsOpen="False">
+            <InfoBar.ActionButton>
+                <HyperlinkButton x:Name="UpdateLink" Content="View release"/>
+            </InfoBar.ActionButton>
+        </InfoBar>
+
         <Border x:Name="PrintStatus"
                 Grid.Row="1"
                 Canvas.ZIndex="201"
