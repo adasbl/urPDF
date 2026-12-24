@@ -1,6 +1,9 @@
 #include "pch.h"
 #include "UpdatesSettingsPage.xaml.h"
 #include "Settings/AppSettings.h"
+#include "App.xaml.h"
+#include <winrt/Microsoft.UI.Content.h>
+#include <winrt/Microsoft.UI.Interop.h>
 #include "Settings/GitHubUpdates.h"
 #include <shobjidl_core.h>
 #include <winrt/Windows.System.h>
@@ -48,7 +51,7 @@ namespace winrt::urPDF::implementation
         {
             VersionCard().Description(std::wstring_view(URPDF_APP_VERSION).starts_with(L"0.")
                 ? L"GitHub Releases \u00B7 Beta channel" : L"GitHub Releases \u00B7 Stable channel");
-            StartupToggle().IsOn(::urpdf::AppSettings::Instance().Get().checkUpdatesAtStartup);
+            LoadSavedSettings();
             StartupCard().Visibility(Visibility::Visible);
         }
         Show(Status::Idle, L"urPDF updates", LastChecked(), L"Check for updates");
@@ -65,11 +68,20 @@ namespace winrt::urPDF::implementation
         Headline().FontSize(compact ? 19 : 23);
     }
 
+    void UpdatesSettingsPage::LoadSavedSettings()
+    {
+        if (!m_packaged) { StartupToggle().IsOn(::urpdf::AppSettings::Instance().Get().checkUpdatesAtStartup); }
+    }
+
     void UpdatesSettingsPage::Startup_Toggled(IInspectable const&, RoutedEventArgs const&)
     {
         if (!m_packaged && IsLoaded())
         {
-            ::urpdf::AppSettings::Instance().SetCheckUpdatesAtStartup(StartupToggle().IsOn());
+            auto& settings = ::urpdf::AppSettings::Instance();
+            bool enabled = StartupToggle().IsOn();
+            if (settings.Get().checkUpdatesAtStartup == enabled) { return; }
+            settings.SetCheckUpdatesAtStartup(enabled);
+            Application::Current().as<App>()->ApplySettingsToWindows();
         }
     }
 
@@ -111,9 +123,7 @@ namespace winrt::urPDF::implementation
         }
         else
         {
-            std::wstring_view version{ m_tag };
-            if (version.starts_with(L'v')) { version.remove_prefix(1); }
-            Show(Status::Available, L"urPDF " + hstring(version) + L" is available",
+            Show(Status::Available, ::urpdf::ReleaseTitle(m_tag),
                  L"Get the new version from GitHub Releases.", L"Download", Action::Download);
         }
     }
@@ -130,11 +140,11 @@ namespace winrt::urPDF::implementation
         if (opened)
         {
             Show(Status::Store, L"Continue in Microsoft Store", L"Check for updates on the Downloads page.",
-                 L"Open Microsoft Store", Action::OpenStore);
+                 L"Check again");
         }
         else
         {
-            Show(Status::Warning, L"Couldn't open Microsoft Store", L"Please try again later.", L"Try again");
+            Show(Status::Warning, L"Couldn\u2019t open Microsoft Store", L"Please try again later.", L"Try again");
         }
     }
 
@@ -145,7 +155,7 @@ namespace winrt::urPDF::implementation
              L"", L"Check for updates");
         if (m_packaged)
         {
-            auto hwnd = ::GetActiveWindow();
+            auto hwnd = Microsoft::UI::GetWindowFromWindowId(XamlRoot().ContentIslandEnvironment().AppWindowId());
             if (!hwnd) { throw hresult_error(E_FAIL); }
             m_store = StoreContext::GetDefault();
             check_hresult(m_store.as<::IInitializeWithWindow>()->Initialize(hwnd));
@@ -153,6 +163,7 @@ namespace winrt::urPDF::implementation
             if (!IsLoaded()) { co_return; }
             if (!product.Product()) { throw hresult_error(E_FAIL); }
             m_updates = co_await m_store.GetAppAndOptionalStorePackageUpdatesAsync();
+            if (!m_updates) { throw hresult_error(E_FAIL); }
         }
         else { m_tag = co_await ::urpdf::CheckGitHubUpdates(); }
 
@@ -182,6 +193,16 @@ namespace winrt::urPDF::implementation
     fire_and_forget UpdatesSettingsPage::Action_Click(IInspectable const&, RoutedEventArgs const&)
     {
         auto lifetime = get_strong();
+        try { co_await RunAction(); }
+        catch (...)
+        {
+            // The UI apartment may already be gone. Never touch XAML here.
+        }
+    }
+
+    IAsyncAction UpdatesSettingsPage::RunAction()
+    {
+        auto dispatcher = DispatcherQueue();
         auto action = m_action;
         ActionButton().IsEnabled(false);
         try
@@ -190,7 +211,6 @@ namespace winrt::urPDF::implementation
             {
             case Action::Check: co_await Check(); break;
             case Action::Install: co_await Install(); break;
-            case Action::OpenStore: co_await OpenStore(); break;
             case Action::Download:
                 if (!co_await Windows::System::Launcher::LaunchUriAsync(::urpdf::ReleaseUri(m_tag)))
                 {
@@ -203,12 +223,12 @@ namespace winrt::urPDF::implementation
         }
         catch (...)
         {
-            if (!IsLoaded()) { co_return; }
+            if (!dispatcher.HasThreadAccess() || !IsLoaded()) { co_return; }
             if (!m_packaged)
             {
                 if (action == Action::Download)
                 {
-                    Show(Status::Warning, L"Couldn't open the release page", L"Please try again.",
+                    Show(Status::Warning, L"Couldn\u2019t open the release page", L"Please try again.",
                          L"Try again", Action::Download);
                 }
                 else
@@ -220,7 +240,6 @@ namespace winrt::urPDF::implementation
                 co_return;
             }
         }
-        try { co_await OpenStore(); }
-        catch (...) { if (IsLoaded()) { ActionButton().IsEnabled(true); } }
+        co_await OpenStore();
     }
 }

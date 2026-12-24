@@ -178,7 +178,7 @@ namespace winrt::urPDF::implementation
         if (auto element = m_actionContent.try_as<xaml::DependencyObject>())
         {
             const bool isButton = m_actionContent.try_as<controls::Primitives::ButtonBase>() != nullptr;
-            if (!isButton && !m_header.empty() && automation::AutomationProperties::GetName(element).empty())
+            if (!isButton && !m_actionContent.try_as<controls::TextBlock>() && !m_header.empty() && automation::AutomationProperties::GetName(element).empty())
             {
                 automation::AutomationProperties::SetName(element, m_header);
             }

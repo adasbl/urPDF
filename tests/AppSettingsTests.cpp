@@ -528,6 +528,16 @@ namespace urPDFTests
             Assert::IsTrue(copy.Get().defaultPrintDialog == urpdf::PrintDialogMode::System);
         }
 
+        TEST_METHOD(IgnoresInvalidUpdateHistory)
+        {
+            for (auto text : { L"", L"invalid", L"-1", L"0", L"123abc", L"9223372036854775807", L"9223372036854775808" })
+            {
+                auto values = std::make_shared<Values>();
+                (*values)[L"LastUpdateCheckTicks"] = text;
+                Assert::IsFalse(MakeSettings(values).LastUpdateCheckTicks().has_value(), text);
+            }
+        }
+
         TEST_METHOD(UpdateHistoryIsLocalAndSurvivesRestart)
         {
             auto values = std::make_shared<Values>();
@@ -722,6 +732,8 @@ namespace urPDFTests
         TEST_METHOD(RejectsInvalidImportsWithoutChanges)
         {
             const wchar_t* invalidImports[] = {
+                LR"({"schemaVersion":1,"CheckUpdatesAtStartup":"true"})",
+                LR"({"schemaVersion":1,"CheckUpdatesAtStartup":1})",
                 LR"({"schemaVersion":1,"AllowSelectingImages":"false"})",
                 L"not json",
                 L"[]",
