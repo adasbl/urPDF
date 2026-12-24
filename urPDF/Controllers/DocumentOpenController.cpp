@@ -130,7 +130,8 @@ namespace winrt::urPDF::implementation
         filePicker.FileTypeFilter().Append(L".pdf");
 
         HWND hwnd = m_host.getWindowHandle ? m_host.getWindowHandle() : nullptr;
-        filePicker.as<::IInitializeWithWindow>()->Initialize(hwnd);
+        if (!hwnd) { throw winrt::hresult_no_interface(); }
+        winrt::check_hresult(filePicker.as<::IInitializeWithWindow>()->Initialize(hwnd));
 
         return filePicker.PickSingleFileAsync();
     }
@@ -144,10 +145,12 @@ namespace winrt::urPDF::implementation
 
     controls::ContentDialog DocumentOpenController::PrepareNextDocumentErrorDialog()
     {
-        if (IsClosed() || m_documentErrors.empty()) { return nullptr; }
+        if (IsClosed() || m_documentErrors.empty() || !m_host.mainWindowUI) { return nullptr; }
+        auto xamlRoot = m_host.mainWindowUI.XamlRoot();
+        if (!xamlRoot) { return nullptr; }
         auto const& error = m_documentErrors.front();
         m_documentErrorDialog = controls::ContentDialog();
-        m_documentErrorDialog.XamlRoot(m_host.mainWindowUI.XamlRoot());
+        m_documentErrorDialog.XamlRoot(xamlRoot);
         m_documentErrorDialog.Title(winrt::box_value(error.title));
         m_documentErrorDialog.Content(winrt::box_value(error.message));
         m_documentErrorDialog.CloseButtonText(L"OK");

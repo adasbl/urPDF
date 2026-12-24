@@ -1042,20 +1042,42 @@ namespace winrt::urPDF::implementation
     winrt::fire_and_forget MainWindow::EmptyTab_Drop(foundation::IInspectable const&, xaml::DragEventArgs const& args)
     {
         auto strongThis = get_strong();
-        auto deferral = args.GetDeferral();
-        winrt::weak_ref<controls::TabViewItem> targetTab;
-        if (auto selectedTab = MainTabView().SelectedItem().try_as<controls::TabViewItem>())
+        try
         {
-            targetTab = winrt::make_weak(selectedTab);
+            auto deferral = args.GetDeferral();
+            auto completeDeferral = wil::scope_exit([deferral]() noexcept
+            {
+                try { deferral.Complete(); }
+                catch (...) {}
+            });
+
+            if (m_isClosed) { co_return; }
+            winrt::weak_ref<controls::TabViewItem> targetTab;
+            if (auto selectedTab = MainTabView().SelectedItem().try_as<controls::TabViewItem>())
+            {
+                targetTab = winrt::make_weak(selectedTab);
+            }
+            auto storageItems = co_await args.DataView().GetStorageItemsAsync();
+            if (m_isClosed) { co_return; }
+
+            EmptyTabDropHint().Visibility(xaml::Visibility::Collapsed);
+            completeDeferral.release();
+            try { deferral.Complete(); }
+            catch (...) {}
+
+            if (m_tabController && storageItems)
+            {
+                m_tabController->OpenDroppedStorageItems(storageItems, std::move(targetTab));
+            }
         }
-        auto storageItems = co_await args.DataView().GetStorageItemsAsync();
-
-        EmptyTabDropHint().Visibility(xaml::Visibility::Collapsed);
-        deferral.Complete();
-
-        if (!m_isClosed && m_tabController)
+        catch (...)
         {
-            m_tabController->OpenDroppedStorageItems(storageItems, std::move(targetTab));
+            if (!m_isClosed)
+            {
+                try { EmptyTabDropHint().Visibility(xaml::Visibility::Collapsed); }
+                catch (...) {}
+            }
+            OutputDebugStringW(L"urPDF: failed to handle dropped files.\n");
         }
     }
 
@@ -1064,19 +1086,32 @@ namespace winrt::urPDF::implementation
     winrt::fire_and_forget MainWindow::OpenPdfFileAsync(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         auto strongThis = get_strong();
-        if (!m_documentOpenController) { co_return; }
-        auto selectedTab = MainTabView().SelectedItem().try_as<controls::TabViewItem>();
-        winrt::weak_ref<controls::TabViewItem> targetTab;
-        if (selectedTab && m_tabController && !m_tabController->HasOpenedTab(selectedTab))
+        if (m_isClosed || !m_documentOpenController) { co_return; }
+        winrt::hstring errorMessage;
+        try
         {
-            targetTab = winrt::make_weak(selectedTab);
-        }
-        auto file = co_await m_documentOpenController->PickPdfFileAsync();
-        if (!file || m_isClosed) { co_return; }
+            auto selectedTab = MainTabView().SelectedItem().try_as<controls::TabViewItem>();
+            winrt::weak_ref<controls::TabViewItem> targetTab;
+            if (selectedTab && m_tabController && !m_tabController->HasOpenedTab(selectedTab))
+            {
+                targetTab = winrt::make_weak(selectedTab);
+            }
+            auto file = co_await m_documentOpenController->PickPdfFileAsync();
+            if (!file || m_isClosed) { co_return; }
 
-        urpdf::WindowCreationOptions document;
-        document.file = file;
-        OpenDocument(document, targetTab);
+            urpdf::WindowCreationOptions document;
+            document.file = file;
+            OpenDocument(document, targetTab);
+        }
+        catch (...)
+        {
+            errorMessage = CurrentDocumentErrorMessage();
+        }
+
+        if (!errorMessage.empty() && !m_isClosed)
+        {
+            ShowDocumentErrorAsync(errorMessage);
+        }
     }
 
     winrt::fire_and_forget MainWindow::OpenPdfInNewWindowAsync(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
@@ -1108,27 +1143,46 @@ namespace winrt::urPDF::implementation
     winrt::fire_and_forget MainWindow::ShowDocumentErrorAsync(winrt::hstring message, winrt::hstring title)
     {
         auto strongThis = get_strong();
-        if (m_isClosed || !m_documentOpenController
-            || !m_documentOpenController->QueueDocumentError(std::move(title), std::move(message)))
+        try
         {
-            co_return;
-        }
+            if (m_isClosed || !m_documentOpenController
+                || !m_documentOpenController->QueueDocumentError(std::move(title), std::move(message)))
+            {
+                co_return;
+            }
 
-        while (!m_isClosed && m_documentOpenController)
-        {
-            auto dialog = m_documentOpenController->PrepareNextDocumentErrorDialog();
-            if (!dialog) { break; }
-            try
+            auto clearQueue = wil::scope_exit([this]() noexcept
             {
-                co_await dialog.ShowAsync();
-            }
-            catch (winrt::hresult_error const& error)
+                try
+                {
+                    if (m_documentOpenController) { m_documentOpenController->ClearDocumentErrorQueue(); }
+                }
+                catch (...) {}
+            });
+
+            while (!m_isClosed && m_documentOpenController)
             {
-                if (!m_isClosed) { OutputDebugStringW(error.message().c_str()); }
+                try
+                {
+                    auto dialog = m_documentOpenController->PrepareNextDocumentErrorDialog();
+                    if (!dialog) { break; }
+                    co_await dialog.ShowAsync();
+                }
+                catch (winrt::hresult_error const& error)
+                {
+                    if (!m_isClosed) { OutputDebugStringW(error.message().c_str()); }
+                }
+                catch (...)
+                {
+                    if (!m_isClosed) { OutputDebugStringW(L"urPDF: failed to show document error dialog.\n"); }
+                }
+                if (m_documentOpenController) { m_documentOpenController->FinishDocumentErrorDialog(); }
             }
-            if (m_documentOpenController) { m_documentOpenController->FinishDocumentErrorDialog(); }
         }
-        if (m_documentOpenController) { m_documentOpenController->ClearDocumentErrorQueue(); }
+        catch (...)
+        {
+            if (!m_isClosed) { OutputDebugStringW(L"urPDF: failed to queue document error dialog.\n"); }
+        }
     }
 
     void MainWindow::DefaultPdfViewerPromptDismiss_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
@@ -1139,9 +1193,16 @@ namespace winrt::urPDF::implementation
     winrt::fire_and_forget MainWindow::DefaultPdfViewerPromptOpenSettings_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         auto strongThis = get_strong();
-        if (m_defaultViewerPromptController)
+        try
         {
-            co_await m_defaultViewerPromptController->OpenDefaultAppsSettingsAsync();
+            if (!m_isClosed && m_defaultViewerPromptController)
+            {
+                co_await m_defaultViewerPromptController->OpenDefaultAppsSettingsAsync();
+            }
+        }
+        catch (...)
+        {
+            OutputDebugStringW(L"urPDF: failed to open Windows Default Apps settings.\n");
         }
     }
 
@@ -1164,18 +1225,25 @@ namespace winrt::urPDF::implementation
     winrt::fire_and_forget MainWindow::CompleteDeferredPresentation()
     {
         auto lifetime = get_strong();
-        if (m_isClosed || !m_windowFullscreenController || !m_windowFullscreenController->IsPresentationPending()) { co_return; }
         try
         {
-            co_await media::CompositionTarget::GetCompositorForCurrentThread().RequestCommitAsync();
+            if (m_isClosed || !m_windowFullscreenController || !m_windowFullscreenController->IsPresentationPending()) { co_return; }
+            try
+            {
+                co_await media::CompositionTarget::GetCompositorForCurrentThread().RequestCommitAsync();
+            }
+            catch (...)
+            {
+                // Closing the window can dispose its compositor during the await.
+                if (m_isClosed) { co_return; }
+            }
+            if (m_isClosed || !m_windowFullscreenController) { co_return; }
+            m_windowFullscreenController->FinishDeferredPresentation();
         }
-        catch (winrt::hresult_error const&)
+        catch (...)
         {
-            // Closing the window can dispose its compositor during the await.
-            if (m_isClosed) { co_return; }
+            if (!m_isClosed) { OutputDebugStringW(L"urPDF: failed to complete deferred window presentation.\n"); }
         }
-        if (m_isClosed || !m_windowFullscreenController) { co_return; }
-        m_windowFullscreenController->FinishDeferredPresentation();
     }
 
     void MainWindow::BringToFront()
@@ -1631,32 +1699,28 @@ namespace winrt::urPDF::implementation
         if (m_documentViewportController) { m_documentViewportController->HandlePreviousPageButtonClick(); }
     }
 
-    winrt::fire_and_forget MainWindow::PdfScrollViewer_ViewChanged(foundation::IInspectable const& sender, controls::ScrollViewerViewChangedEventArgs const& args)
+    void MainWindow::PdfScrollViewer_ViewChanged(foundation::IInspectable const& sender, controls::ScrollViewerViewChangedEventArgs const& args)
     {
         if (m_documentViewportController)
         {
             m_documentViewportController->HandleScrollViewerViewChanged(sender.as<controls::ScrollViewer>(), args);
         }
-        co_return;
     }
 
     // VIEW
-    winrt::fire_and_forget MainWindow::RotateButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    void MainWindow::RotateButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         if (m_documentViewportController) { m_documentViewportController->HandleRotateButtonClick(); }
-        co_return;
     }
 
-    winrt::fire_and_forget MainWindow::ZoomInButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    void MainWindow::ZoomInButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         if (m_documentViewportController) { m_documentViewportController->HandleZoomInButtonClick(); }
-        co_return;
     }
 
-    winrt::fire_and_forget MainWindow::ZoomOutButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
+    void MainWindow::ZoomOutButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         if (m_documentViewportController) { m_documentViewportController->HandleZoomOutButtonClick(); }
-        co_return;
     }
 
     void MainWindow::FitPageSplitButton_Click(controls::SplitButton const&, controls::SplitButtonClickEventArgs const&)

@@ -76,18 +76,25 @@ namespace winrt::urPDF::implementation
     winrt::fire_and_forget DefaultPdfViewerSettingsPage::OpenDefaultAppsButton_Click(foundation::IInspectable const&, xaml::RoutedEventArgs const&)
     {
         auto strongThis = get_strong();
-        auto button = OpenDefaultAppsButton();
-        button.IsEnabled(false);
-        auto restoreButton = wil::scope_exit([button]
+        try
         {
-            try { button.IsEnabled(true); }
-            catch (...) {}
-        });
+            auto button = OpenDefaultAppsButton();
+            button.IsEnabled(false);
+            auto restoreButton = wil::scope_exit([button]() noexcept
+            {
+                try { button.IsEnabled(true); }
+                catch (...) {}
+            });
 
-        const bool opened = co_await urpdf::OpenDefaultAppsSettingsAsync();
-        if (!opened)
+            const bool opened = co_await urpdf::OpenDefaultAppsSettingsAsync();
+            if (!opened && IsLoaded())
+            {
+                DefaultPdfViewerCard().Description(L"Couldn't open Windows Settings. Open Settings > Apps > Default apps to set urPDF as your default PDF viewer.");
+            }
+        }
+        catch (...)
         {
-            DefaultPdfViewerCard().Description(L"Couldn't open Windows Settings. Open Settings > Apps > Default apps to set urPDF as your default PDF viewer.");
+            OutputDebugStringW(L"urPDF: failed to open Windows Default Apps settings.\n");
         }
     }
 }
