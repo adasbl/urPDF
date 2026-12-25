@@ -68,12 +68,12 @@ namespace urPDFTests
         {
             urpdf::AppRegistrationInfo app;
             app.isPackaged = true;
-            app.appUserModelId = L"6eebccc8-e91a-4a2f-bfb0-a9fc89efee93_abc123!App";
+            app.appUserModelId = L"adasbl.urPDF_abc123!App";
 
             urpdf::DefaultPdfAssociationSnapshot matching;
             matching.querySucceeded = true;
             matching.progId = L"AppX1234567890abcdef";
-            matching.appUserModelId = L"6EEBCCC8-E91A-4A2F-BFB0-A9FC89EFEE93_ABC123!app";
+            matching.appUserModelId = L"ADASBL.URPDF_ABC123!app";
 
             Assert::IsTrue(urpdf::EvaluateDefaultPdfViewerStatus(matching, app) == urpdf::DefaultPdfViewerStatus::Default);
 
@@ -119,10 +119,10 @@ namespace urPDFTests
         {
             urpdf::AppRegistrationInfo app;
             app.isPackaged = true;
-            app.appUserModelId = L"6eebccc8-e91a-4a2f-bfb0-a9fc89efee93_abc123!App";
+            app.appUserModelId = L"adasbl.urPDF_abc123!App";
 
             Assert::AreEqual(
-                std::wstring{ L"ms-settings:defaultapps?registeredAUMID=6eebccc8-e91a-4a2f-bfb0-a9fc89efee93_abc123!App" },
+                std::wstring{ L"ms-settings:defaultapps?registeredAUMID=adasbl.urPDF_abc123!App" },
                 urpdf::BuildDefaultAppsSettingsUri(app));
         }
 

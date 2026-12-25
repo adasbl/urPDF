@@ -6,7 +6,7 @@
     The ProductCode is generated for each build (Id="*"), which is what MajorUpgrade expects.
   -->
   <Package Name="urPDF"
-           Manufacturer="adamj"
+           Manufacturer="adasbl"
            Version="$(ProductVersion)"
            UpgradeCode="D144FE5F-8F20-4953-B5B4-C1029EF3AFB8"
            Scope="perUser"
