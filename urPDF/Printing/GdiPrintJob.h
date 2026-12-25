@@ -89,6 +89,9 @@ namespace urpdf
         std::function<PrintDeviceMetrics(HDC)> metrics;
     };
 
+    using DeviceCapabilitiesFn = std::function<int(WORD capability, void* output)>;
+    std::vector<PrintPaperSize> ReadPrinterPapersFromCapabilities(DeviceCapabilitiesFn const& query);
+
     void SpoolGdiPrintJob(MuPdfRuntime& runtime, PrintJobInput const& input, GdiPrintSettings const& settings,
         std::atomic<bool> const& cancelled, PrintProgress const& progress, GdiSpoolApi const& api = {});
 }

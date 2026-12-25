@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "App.xaml.h"
 #include "MainWindow.xaml.h"
+#include "Startup/ActivationArguments.h"
 #include "Startup/ActivationChannel.h"
 #include "Settings/AppSettings.h"
 #include "Settings/GitHubUpdates.h"
@@ -153,15 +154,8 @@ namespace
         return executable;
     }
 
-    void StartUrPdfProcess(std::wstring const& executable, std::wstring_view document)
+    void StartUrPdfProcess(std::wstring const& executable, std::wstring commandLine)
     {
-        std::wstring commandLine = L"\"" + executable + L"\"";
-        if (!document.empty())
-        {
-            commandLine += L" \"";
-            commandLine += document;
-            commandLine += L"\"";
-        }
         STARTUPINFOW startupInfo{};
         startupInfo.cb = sizeof(startupInfo);
         PROCESS_INFORMATION processInfo{};
@@ -201,9 +195,9 @@ namespace
             OutputDebugStringW(L"urPDF: failed to read Windows App Lifecycle activation arguments; falling back to command line.\n");
         }
 
-        if (auto path = urpdf::DocumentPathArgument(argc, argv))
+        for (auto& path : urpdf::DocumentPathArguments(argc, argv))
         {
-            payload.filePaths.push_back(std::move(*path));
+            payload.filePaths.push_back(std::move(path));
         }
         return payload;
     }
@@ -274,19 +268,29 @@ namespace
             auto executable = CurrentExecutablePath();
             if (!executable) { return; }
 
+            std::vector<std::wstring> filePaths;
+            bool hasEmptyLaunch = false;
             for (auto const& payload : pending)
+            {
+                if (payload.filePaths.empty())
+                {
+                    hasEmptyLaunch = true;
+                    continue;
+                }
+                for (auto const& path : payload.filePaths)
+                {
+                    if (!path.empty() && path.find(L'\0') == std::wstring::npos)
+                    {
+                        filePaths.push_back(path);
+                    }
+                }
+            }
+
+            for (auto& commandLine : urpdf::BuildRelaunchCommandLines(*executable, filePaths, hasEmptyLaunch))
             {
                 try
                 {
-                    if (payload.filePaths.empty())
-                    {
-                        StartUrPdfProcess(*executable, {});
-                        continue;
-                    }
-                    for (auto const& path : payload.filePaths)
-                    {
-                        StartUrPdfProcess(*executable, path);
-                    }
+                    StartUrPdfProcess(*executable, std::move(commandLine));
                 }
                 catch (...)
                 {

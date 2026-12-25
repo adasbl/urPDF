@@ -95,24 +95,10 @@ namespace
     {
         const auto name = settings.printerName.c_str();
         const auto port = settings.printerPort.c_str();
-        const int count = DeviceCapabilitiesW(name, port, DC_PAPERS, nullptr, mode);
-        if (count <= 0) { return {}; }
-        std::vector<WORD> ids(static_cast<std::size_t>(count));
-        std::vector<POINT> sizes(static_cast<std::size_t>(count));
-        if (DeviceCapabilitiesW(name, port, DC_PAPERS, reinterpret_cast<LPWSTR>(ids.data()), mode) != count
-            || DeviceCapabilitiesW(name, port, DC_PAPERSIZE, reinterpret_cast<LPWSTR>(sizes.data()), mode) != count)
+        return urpdf::ReadPrinterPapersFromCapabilities([&](WORD capability, void* output)
         {
-            return {};
-        }
-        std::vector<urpdf::PrintPaperSize> papers;
-        papers.reserve(ids.size());
-        for (std::size_t i = 0; i < ids.size(); ++i)
-        {
-            // Custom paper needs explicit dimensions, which drivers such as Microsoft Print to PDF reject.
-            if (ids[i] == DMPAPER_USER) { continue; }
-            papers.push_back({ static_cast<short>(ids[i]), sizes[i].x, sizes[i].y });
-        }
-        return papers;
+            return DeviceCapabilitiesW(name, port, capability, static_cast<LPWSTR>(output), mode);
+        });
     }
 
     struct DefaultPaperSetup
@@ -182,6 +168,30 @@ namespace
 
 namespace urpdf
 {
+    std::vector<PrintPaperSize> ReadPrinterPapersFromCapabilities(DeviceCapabilitiesFn const& query)
+    {
+        if (!query) { return {}; }
+        const int count = query(DC_PAPERS, nullptr);
+        if (count <= 0 || query(DC_PAPERSIZE, nullptr) != count) { return {}; }
+
+        std::vector<WORD> ids(static_cast<std::size_t>(count));
+        std::vector<POINT> sizes(static_cast<std::size_t>(count));
+        if (query(DC_PAPERS, ids.data()) != count || query(DC_PAPERSIZE, sizes.data()) != count)
+        {
+            return {};
+        }
+
+        std::vector<PrintPaperSize> papers;
+        papers.reserve(ids.size());
+        for (std::size_t i = 0; i < ids.size(); ++i)
+        {
+            // Custom paper needs explicit dimensions, which drivers such as Microsoft Print to PDF reject.
+            if (ids[i] >= DMPAPER_USER) { continue; }
+            papers.push_back({ static_cast<short>(ids[i]), sizes[i].x, sizes[i].y });
+        }
+        return papers;
+    }
+
     std::optional<GdiPrintSettings> ShowGdiPrintDialog(PrintJobInput const& input)
     {
         PrintOptionsPage options;

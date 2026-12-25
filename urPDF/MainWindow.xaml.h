@@ -93,7 +93,7 @@ namespace winrt::urPDF::implementation
         void EmptyTab_DragLeave(foundation::IInspectable const& sender, xaml::DragEventArgs const& args);
         winrt::fire_and_forget EmptyTab_Drop(foundation::IInspectable const& sender, xaml::DragEventArgs const& args);
         void RenderVisiblePagesAsync();
-        winrt::fire_and_forget PdfScrollViewer_ViewChanged(foundation::IInspectable const& sender, controls::ScrollViewerViewChangedEventArgs const& args);
+        void PdfScrollViewer_ViewChanged(foundation::IInspectable const& sender, controls::ScrollViewerViewChangedEventArgs const& args);
         void CopyPdfText_Invoked(xaml::Input::KeyboardAccelerator const& sender, xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args);
         void ClearPdfSelection_Invoked(xaml::Input::KeyboardAccelerator const& sender, xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args);
         void ToggleFullscreen_Invoked(xaml::Input::KeyboardAccelerator const& sender, xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args);
@@ -147,7 +147,7 @@ namespace winrt::urPDF::implementation
         void SettingsOverlay_PointerPressed(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args);
         void SettingsOverlay_PointerReleased(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args);
         void SettingsOverlay_PointerCanceled(foundation::IInspectable const& sender, xaml::Input::PointerRoutedEventArgs const& args);
-        winrt::fire_and_forget RotateButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
+        void RotateButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
         void PageNumberBox_ValueChanged(controls::NumberBox const& sender, controls::NumberBoxValueChangedEventArgs const& args);
         void NextPageButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
         void PreviousPageButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
@@ -159,8 +159,8 @@ namespace winrt::urPDF::implementation
         void CancelPrintButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
         void DefaultPdfViewerPromptDismiss_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
         winrt::fire_and_forget DefaultPdfViewerPromptOpenSettings_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
-        winrt::fire_and_forget ZoomInButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
-        winrt::fire_and_forget ZoomOutButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
+        void ZoomInButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
+        void ZoomOutButton_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& e);
         void FitPageSplitButton_Click(controls::SplitButton const& sender, controls::SplitButtonClickEventArgs const& args);
         void FitVerticallyMenuItem_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);
         void FitHorizontallyMenuItem_Click(foundation::IInspectable const& sender, xaml::RoutedEventArgs const& args);

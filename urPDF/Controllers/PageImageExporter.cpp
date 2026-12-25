@@ -210,7 +210,8 @@ namespace winrt::urPDF::implementation
         picker.FileTypeChoices().Insert(L"PNG image", winrt::single_threaded_vector<winrt::hstring>({ L".png" }));
 
         HWND hwnd = m_host.getWindowHandle ? m_host.getWindowHandle() : nullptr;
-        picker.as<::IInitializeWithWindow>()->Initialize(hwnd);
+        if (!hwnd) { throw winrt::hresult_no_interface(); }
+        winrt::check_hresult(picker.as<::IInitializeWithWindow>()->Initialize(hwnd));
 
         return picker.PickSaveFileAsync();
     }

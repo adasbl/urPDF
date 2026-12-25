@@ -29,7 +29,7 @@ namespace urpdf
 
         std::optional<std::filesystem::path> SinglePathArgument(Arguments arguments)
         {
-            if (arguments.size() != 1 || arguments[0][0] == L'\0') { return std::nullopt; }
+            if (arguments.size() != 1 || arguments[0] == nullptr || arguments[0][0] == L'\0') { return std::nullopt; }
             return std::filesystem::path{ arguments[0] };
         }
 
@@ -60,12 +60,11 @@ namespace urpdf
 
     std::optional<int> RunCommandLine(int argc, wchar_t const* const* argv)
     {
-        if (argc < 2 || argv == nullptr) { return std::nullopt; }
-
-        const std::wstring_view name = argv[1];
+        const auto name = CommandLineCommandName(argc, argv);
+        if (!name) { return std::nullopt; }
         for (auto const& command : Commands)
         {
-            if (command.name != name) { continue; }
+            if (command.name != *name) { continue; }
 
             try
             {
@@ -81,11 +80,8 @@ namespace urpdf
 
     std::optional<std::wstring> DocumentPathArgument(int argc, wchar_t const* const* argv)
     {
-        if (argc < 2 || argv == nullptr || argv[1][0] == L'\0') { return std::nullopt; }
-
-        std::error_code error;
-        auto path = std::filesystem::absolute(argv[1], error);
-        if (error) { return std::nullopt; }
-        return path.wstring();
+        auto paths = DocumentPathArguments(argc, argv);
+        if (paths.empty()) { return std::nullopt; }
+        return std::move(paths.front());
     }
 }

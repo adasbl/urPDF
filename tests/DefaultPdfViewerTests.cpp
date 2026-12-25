@@ -160,5 +160,46 @@ namespace urPDFTests
                 std::wstring{ urpdf::FallbackDefaultAppsSettingsUri },
                 urpdf::BuildDefaultAppsSettingsUri(unregistered));
         }
+
+        TEST_METHOD(QueryRegistryStringValueHandlesOddByteLengthValuesSafely)
+        {
+            const std::wstring subKey = L"Software\\urPDF\\UnitTests\\RegistryString_" + std::to_wstring(::GetCurrentProcessId());
+            HKEY key = nullptr;
+            Assert::AreEqual(static_cast<LONG>(ERROR_SUCCESS),
+                ::RegCreateKeyExW(HKEY_CURRENT_USER, subKey.c_str(), 0, nullptr, REG_OPTION_VOLATILE, KEY_SET_VALUE | KEY_QUERY_VALUE, nullptr, &key, nullptr));
+
+            struct KeyCleanup
+            {
+                HKEY handle;
+                std::wstring path;
+                ~KeyCleanup()
+                {
+                    if (handle) { ::RegCloseKey(handle); }
+                    ::RegDeleteTreeW(HKEY_CURRENT_USER, path.c_str());
+                }
+            } cleanup{ key, subKey };
+
+            // 5 bytes: two UTF-16 code units ("AB") plus 1 trailing odd byte.
+            const BYTE oddFiveBytes[] = { 'A', 0x00, 'B', 0x00, 0x7F };
+            Assert::AreEqual(static_cast<LONG>(ERROR_SUCCESS),
+                ::RegSetValueExW(key, L"OddFive", 0, REG_SZ, oddFiveBytes, sizeof(oddFiveBytes)));
+            const auto oddFive = urpdf::QueryRegistryStringValue(HKEY_CURRENT_USER, subKey.c_str(), L"OddFive");
+            Assert::IsTrue(oddFive.has_value());
+            Assert::AreEqual(std::wstring{ L"AB" }, *oddFive);
+
+            // 3 bytes: one UTF-16 code unit ("X") plus 1 trailing odd byte.
+            const BYTE oddThreeBytes[] = { 'X', 0x00, 0x55 };
+            Assert::AreEqual(static_cast<LONG>(ERROR_SUCCESS),
+                ::RegSetValueExW(key, L"OddThree", 0, REG_EXPAND_SZ, oddThreeBytes, sizeof(oddThreeBytes)));
+            const auto oddThree = urpdf::QueryRegistryStringValue(HKEY_CURRENT_USER, subKey.c_str(), L"OddThree");
+            Assert::IsTrue(oddThree.has_value());
+            Assert::AreEqual(std::wstring{ L"X" }, *oddThree);
+
+            // 1 byte: smaller than a single wchar_t, must return nullopt.
+            const BYTE oneByte[] = { 'Z' };
+            Assert::AreEqual(static_cast<LONG>(ERROR_SUCCESS),
+                ::RegSetValueExW(key, L"OneByte", 0, REG_SZ, oneByte, sizeof(oneByte)));
+            Assert::IsFalse(urpdf::QueryRegistryStringValue(HKEY_CURRENT_USER, subKey.c_str(), L"OneByte").has_value());
+        }
     };
 }

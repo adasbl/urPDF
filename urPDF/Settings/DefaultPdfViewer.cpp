@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -152,37 +153,6 @@ namespace urpdf
             return encoded;
         }
 
-        std::optional<std::wstring> QueryRegistryStringValue(HKEY root, wchar_t const* subKey, wchar_t const* valueName)
-        {
-            UniqueRegKey key;
-            if (::RegOpenKeyExW(root, subKey, 0, KEY_QUERY_VALUE, &key.handle) != ERROR_SUCCESS)
-            {
-                return std::nullopt;
-            }
-
-            DWORD type = 0;
-            DWORD bytes = 0;
-            if (::RegQueryValueExW(key.handle, valueName, nullptr, &type, nullptr, &bytes) != ERROR_SUCCESS
-                || (type != REG_SZ && type != REG_EXPAND_SZ)
-                || bytes < sizeof(wchar_t))
-            {
-                return std::nullopt;
-            }
-
-            std::wstring buffer(bytes / sizeof(wchar_t), L'\0');
-            if (::RegQueryValueExW(key.handle, valueName, nullptr, &type, reinterpret_cast<LPBYTE>(buffer.data()), &bytes) != ERROR_SUCCESS)
-            {
-                return std::nullopt;
-            }
-
-            while (!buffer.empty() && buffer.back() == L'\0')
-            {
-                buffer.pop_back();
-            }
-            if (buffer.empty()) { return std::nullopt; }
-            return buffer;
-        }
-
         bool HasRegisteredApplicationValue(HKEY root, std::wstring const& appName)
         {
             return QueryRegistryStringValue(root, RegisteredApplicationsKeyPath, appName.c_str()).has_value();
@@ -282,6 +252,43 @@ namespace urpdf
 
             return std::wstring{ rawProgId };
         }
+    }
+
+    std::optional<std::wstring> QueryRegistryStringValue(HKEY root, wchar_t const* subKey, wchar_t const* valueName)
+    {
+        UniqueRegKey key;
+        if (::RegOpenKeyExW(root, subKey, 0, KEY_QUERY_VALUE, &key.handle) != ERROR_SUCCESS)
+        {
+            return std::nullopt;
+        }
+
+        DWORD type = 0;
+        DWORD bytes = 0;
+        if (::RegQueryValueExW(key.handle, valueName, nullptr, &type, nullptr, &bytes) != ERROR_SUCCESS
+            || (type != REG_SZ && type != REG_EXPAND_SZ)
+            || bytes < sizeof(wchar_t)
+            || bytes > (std::numeric_limits<DWORD>::max)() - sizeof(wchar_t))
+        {
+            return std::nullopt;
+        }
+
+        const std::size_t charCount = (static_cast<std::size_t>(bytes) + sizeof(wchar_t) - 1) / sizeof(wchar_t);
+        std::wstring buffer(charCount, L'\0');
+        DWORD bufferBytes = static_cast<DWORD>(buffer.size() * sizeof(wchar_t));
+        if (::RegQueryValueExW(key.handle, valueName, nullptr, &type, reinterpret_cast<LPBYTE>(buffer.data()), &bufferBytes) != ERROR_SUCCESS
+            || (type != REG_SZ && type != REG_EXPAND_SZ)
+            || bufferBytes < sizeof(wchar_t))
+        {
+            return std::nullopt;
+        }
+
+        buffer.resize(bufferBytes / sizeof(wchar_t));
+        while (!buffer.empty() && buffer.back() == L'\0')
+        {
+            buffer.pop_back();
+        }
+        if (buffer.empty()) { return std::nullopt; }
+        return buffer;
     }
 
     DefaultPdfViewerStatus EvaluateDefaultPdfViewerStatus(

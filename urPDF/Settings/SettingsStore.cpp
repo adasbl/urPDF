@@ -85,23 +85,27 @@ namespace urpdf
 
     void FileSettingsStore::Load()
     {
-        auto content = ReadTextFile(m_path);
-        if (!content) { return; }
-
-        json::JsonObject root{ nullptr };
-        if (!json::JsonObject::TryParse(winrt::to_hstring(*content), root))
+        try
         {
-            MoveFileExW(m_path.c_str(), WithSuffix(m_path, L".bak").c_str(), MOVEFILE_REPLACE_EXISTING);
-            return;
-        }
+            auto content = ReadTextFile(m_path);
+            if (!content) { return; }
 
-        for (auto const& entry : root)
-        {
-            if (entry.Value().ValueType() == json::JsonValueType::String)
+            json::JsonObject root{ nullptr };
+            if (!json::JsonObject::TryParse(winrt::to_hstring(*content), root))
             {
-                m_values.insert_or_assign(std::wstring{ entry.Key() }, std::wstring{ entry.Value().GetString() });
+                MoveFileExW(m_path.c_str(), WithSuffix(m_path, L".bak").c_str(), MOVEFILE_REPLACE_EXISTING);
+                return;
+            }
+
+            for (auto const& entry : root)
+            {
+                if (entry.Value().ValueType() == json::JsonValueType::String)
+                {
+                    m_values.insert_or_assign(std::wstring{ entry.Key() }, std::wstring{ entry.Value().GetString() });
+                }
             }
         }
+        catch (...) {}
     }
 
     void FileSettingsStore::Save() const
@@ -162,13 +166,20 @@ namespace urpdf
 
     namespace
     {
-        std::unique_ptr<ISettingsStore> CreateSettingsStore()
+        std::unique_ptr<ISettingsStore> CreateSettingsStore() noexcept
         {
-            if (HasPackageIdentity())
+            try
             {
-                return std::make_unique<PackagedSettingsStore>();
+                if (HasPackageIdentity())
+                {
+                    return std::make_unique<PackagedSettingsStore>();
+                }
+                return std::make_unique<FileSettingsStore>(DefaultSettingsFilePath());
             }
-            return std::make_unique<FileSettingsStore>(DefaultSettingsFilePath());
+            catch (...)
+            {
+                return nullptr;
+            }
         }
     }
 

@@ -43,6 +43,31 @@ namespace urPDFTests
         void Write(std::wstring_view, std::wstring_view) override { throw std::runtime_error{ "write failed" }; }
     };
 
+    class ThrowingReadSettingsStore final : public urpdf::ISettingsStore
+    {
+    public:
+        ThrowingReadSettingsStore(std::shared_ptr<Values> values, std::wstring failingKey = {})
+            : m_values(std::move(values)), m_failingKey(std::move(failingKey))
+        {
+        }
+
+        std::optional<std::wstring> Read(std::wstring_view key) const override
+        {
+            if (m_failingKey.empty() || key == m_failingKey) { throw std::runtime_error{ "read failed" }; }
+            if (auto it = m_values->find(key); it != m_values->end()) { return it->second; }
+            return std::nullopt;
+        }
+
+        void Write(std::wstring_view key, std::wstring_view value) override
+        {
+            m_values->insert_or_assign(std::wstring{ key }, std::wstring{ value });
+        }
+
+    private:
+        std::shared_ptr<Values> m_values;
+        std::wstring m_failingKey;
+    };
+
     urpdf::AppSettings MakeSettings(std::shared_ptr<Values> values = std::make_shared<Values>())
     {
         return urpdf::AppSettings{ std::make_unique<InMemorySettingsStore>(std::move(values)) };
@@ -770,6 +795,42 @@ namespace urPDFTests
             urpdf::AppSettings settings{ std::make_unique<FailingSettingsStore>() };
             Assert::IsFalse(settings.ImportJson(LR"({"schemaVersion":1,"AppTheme":"Dark"})"));
             AssertSettings(settings, urpdf::AppTheme::Default, urpdf::Backdrop::Mica);
+        }
+
+        TEST_METHOD(ReadFailureDuringInitializationFallsBackToDefaults)
+        {
+            auto values = std::make_shared<Values>();
+            urpdf::AppSettings settings{ std::make_unique<ThrowingReadSettingsStore>(values) };
+            AssertSettings(settings, urpdf::AppTheme::Default, urpdf::Backdrop::Mica);
+            AssertWindowSettings(settings, {}, urpdf::WindowStartupMode::RememberLastState);
+            Assert::IsFalse(settings.Get().checkUpdatesAtStartup);
+
+            settings.SetTheme(urpdf::AppTheme::Dark);
+            AssertSettings(settings, urpdf::AppTheme::Dark, urpdf::Backdrop::Mica);
+        }
+
+        TEST_METHOD(PartialReadFailureOnlyFallsBackForFailingKey)
+        {
+            auto values = std::make_shared<Values>(Values{
+                { L"AppTheme", L"Dark" },
+                { L"Transparency", L"MicaAlt" },
+                { L"CheckUpdatesAtStartup", L"true" },
+            });
+            urpdf::AppSettings settings{ std::make_unique<ThrowingReadSettingsStore>(values, L"AppTheme") };
+            AssertSettings(settings, urpdf::AppTheme::Default, urpdf::Backdrop::MicaAlt);
+            Assert::IsTrue(settings.Get().checkUpdatesAtStartup);
+        }
+
+        TEST_METHOD(NullSettingsStoreFallsBackToDefaultsSafely)
+        {
+            urpdf::AppSettings settings{ nullptr };
+            AssertSettings(settings, urpdf::AppTheme::Default, urpdf::Backdrop::Mica);
+            settings.SetTheme(urpdf::AppTheme::Light);
+            settings.RecordUpdateCheck();
+            Assert::IsFalse(settings.LastUpdateCheckTicks().has_value());
+            AssertSettings(settings, urpdf::AppTheme::Light, urpdf::Backdrop::Mica);
+            Assert::IsFalse(settings.ImportJson(LR"({"schemaVersion":1,"AppTheme":"Dark"})"));
+            AssertSettings(settings, urpdf::AppTheme::Light, urpdf::Backdrop::Mica);
         }
 
         TEST_METHOD(ExportIncludesSchemaVersion)

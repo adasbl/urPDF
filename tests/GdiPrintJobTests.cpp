@@ -5,6 +5,8 @@
 #include "PrintTestPdf.h"
 #include "TemporaryPdf.h"
 
+#include <cstring>
+
 extern "C" IMAGE_DOS_HEADER __ImageBase;
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -166,6 +168,53 @@ namespace urPDFTests
             TestJob test;
             test.Run();
             Assert::AreEqual("start page page end", test.calls.c_str());
+        }
+
+        TEST_METHOD(ReadPrinterPapersRejectsMismatchedPaperSizeCountBeforeWriting)
+        {
+            bool wroteSizes = false;
+            const auto papers = urpdf::ReadPrinterPapersFromCapabilities([&](WORD capability, void* output) -> int
+            {
+                if (capability == DC_PAPERS) { return 2; }
+                if (capability == DC_PAPERSIZE)
+                {
+                    if (output != nullptr) { wroteSizes = true; }
+                    return 5;
+                }
+                return -1;
+            });
+
+            Assert::IsFalse(wroteSizes);
+            Assert::IsTrue(papers.empty());
+        }
+
+        TEST_METHOD(ReadPrinterPapersSkipsAllUserDefinedPaperIds)
+        {
+            const std::array<WORD, 4> ids{ DMPAPER_LETTER, DMPAPER_USER, static_cast<WORD>(DMPAPER_USER + 1), DMPAPER_A4 };
+            const std::array<POINT, 4> sizes{ POINT{ 2159, 2794 }, POINT{ 1000, 1000 }, POINT{ 1200, 1200 }, POINT{ 2100, 2970 } };
+
+            const auto papers = urpdf::ReadPrinterPapersFromCapabilities([&](WORD capability, void* output) -> int
+            {
+                if (capability == DC_PAPERS)
+                {
+                    if (output != nullptr) { std::memcpy(output, ids.data(), ids.size() * sizeof(WORD)); }
+                    return static_cast<int>(ids.size());
+                }
+                if (capability == DC_PAPERSIZE)
+                {
+                    if (output != nullptr) { std::memcpy(output, sizes.data(), sizes.size() * sizeof(POINT)); }
+                    return static_cast<int>(sizes.size());
+                }
+                return -1;
+            });
+
+            Assert::AreEqual(std::size_t{ 2 }, papers.size());
+            Assert::AreEqual(static_cast<short>(DMPAPER_LETTER), papers[0].id);
+            Assert::AreEqual(2159, papers[0].width);
+            Assert::AreEqual(2794, papers[0].height);
+            Assert::AreEqual(static_cast<short>(DMPAPER_A4), papers[1].id);
+            Assert::AreEqual(2100, papers[1].width);
+            Assert::AreEqual(2970, papers[1].height);
         }
     };
 }
