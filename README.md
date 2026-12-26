@@ -3,7 +3,7 @@
 
   <h1>urPDF</h1>
 
-  <p>Minimalist, high-performance native PDF reader for Windows 11 built on the MuPDF engine.</p>
+  <h3>Minimalist, high-performance native PDF reader for Windows 11 built on the MuPDF engine.</h3>
 
   <p>
     <a href="https://apps.microsoft.com/detail/9P181WBHDLN3">
@@ -16,7 +16,7 @@
   </p>
 
   <p>
-    Or download the standalone MSI installer on <a href="https://github.com/adasbl/urPDF/releases">GitHub Releases</a>
+    <small>Or download the standalone MSI installer on <a href="https://github.com/adasbl/urPDF/releases">GitHub Releases</a></small>
   </p>
 </div>
 
