@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
   "name": "urpdf",
-  "version-string": "0.4.2",
+  "version-string": "1.0.0",
   "builtin-baseline": "c3be54d72ec5fbddd98a516d54e6ccf1d9605251",
   "dependencies": [
     "libmupdf"
