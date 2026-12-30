@@ -7,7 +7,7 @@ labels: ''
 
 ## Description
 
-<!-- 1–2 sentences: what the feature does, why it's useful, and (if relevant) how it fits alongside existing features. -->
+<!-- One or two sentences: what the feature does, why it's useful, and (if relevant) how it fits alongside existing features. -->
 
 ## Scope
 
@@ -19,7 +19,11 @@ labels: ''
 
 ## Notes
 
-<!-- (Optional — always keep the heading as `## Notes`, not `## Technical notes`)
-- Dependencies & coordination (`Depends on #...`, `Coordinates with #...`, `Follow-up to #...`; also link native GitHub `blocked-by` when applicable).
-- Relevant files/symbols in the codebase (`urPDF/...`) and key technical hints.
-- Out-of-scope ideas / possible follow-ups left for later. -->
+<!-- (Optional — use concise, standalone bullet points. Include only what's relevant.)
+- Functional or visual references from other applications.
+- Implementation suggestions, existing logic to reuse, or technical considerations.
+- Relevant files, components, or symbols when helpful.
+- Dependencies and related issues (`Depends on #...`, `Coordinates with #...`, `Follow-up to #...`). Also link native GitHub `blocked-by` when applicable.
+- Ideas outside the current scope or potential future enhancements.
+
+Keep the wording natural and concise. Avoid category prefixes, unnecessary technical details, and repeating requirements already covered in Scope. -->

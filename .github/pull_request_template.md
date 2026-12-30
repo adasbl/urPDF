@@ -3,8 +3,8 @@
 
 ## Changes
 
-<!-- Summarize the behavior or outcome in 2–5 short imperative bullets (e.g., "Add...", "Fix...").
-Lead with a brief context sentence if there is no linked issue.
+<!-- Summarize the behavior or outcome in short imperative bullets (e.g., "Add...", "Fix...").
+Lead with a brief context sentence.
 Use a neutral, impersonal tone and describe the resulting behavior or state.
 Make the affected feature, component, or document the subject of the sentence.
 Avoid meta-references such as "This PR", "This update", or "This change".

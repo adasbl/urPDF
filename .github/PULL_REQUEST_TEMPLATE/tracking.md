@@ -2,7 +2,7 @@
 
 ## Summary
 
-<!-- 1–2 sentences describing what the combined feature delivers at a high level.
+<!-- One or two sentences describing what the combined feature delivers at a high level.
 For UI changes, include before/after screenshots or a short recording if helpful. -->
 
 ## Included PRs
