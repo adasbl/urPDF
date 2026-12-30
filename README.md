@@ -16,7 +16,7 @@
   </p>
 
   <p>
-    <small>Or download the standalone MSI installer on <a href="https://github.com/adasbl/urPDF/releases">GitHub Releases</a></small>
+    <small>or download the standalone MSI installer on <a href="https://github.com/adasbl/urPDF/releases">GitHub Releases</a></small>
   </p>
 </div>
 
