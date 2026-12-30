@@ -20,4 +20,5 @@ labels: ''
 ## Version
 
 - urPDF version:
+- Installation method (Microsoft Store / MSI):
 - Windows version (optional):

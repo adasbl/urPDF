@@ -3,10 +3,20 @@
 
   <h1>urPDF</h1>
 
-  <p>Minimalist, high-performance native PDF reader for Windows 11 built on the MuPDF engine.</p>
+  <h3>Minimalist, high-performance native PDF reader for Windows 11 built on the MuPDF engine.</h3>
 
   <p>
-    <a href="https://github.com/adasbl/urPDF/releases"><strong>Download</strong></a>
+    <a href="https://apps.microsoft.com/detail/9P181WBHDLN3">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/microsoft-store-en-light.svg" />
+        <source media="(prefers-color-scheme: light)" srcset="docs/assets/microsoft-store-en-dark.svg" />
+        <img src="docs/assets/microsoft-store-en-dark.svg" alt="Download urPDF from the Microsoft Store" width="200" />
+      </picture>
+    </a>
+  </p>
+
+  <p>
+    <small>Or download the standalone MSI installer on <a href="https://github.com/adasbl/urPDF/releases">GitHub Releases</a></small>
   </p>
 </div>
 
@@ -20,7 +30,8 @@
 ## Running urPDF
 
 - **OS:** Windows 10 version 1809 (build 17763) or later (Windows 11 recommended).
-- **Installer:** Prebuilt per-user MSI installers on [GitHub Releases](https://github.com/adasbl/urPDF/releases) target `x64` (no administrator rights required).
+- **Microsoft Store (recommended):** Install urPDF from the [Microsoft Store](https://apps.microsoft.com/detail/9P181WBHDLN3) for automatic updates.
+- **MSI installer:** Prebuilt per-user MSI installers on [GitHub Releases](https://github.com/adasbl/urPDF/releases) target `x64` (no administrator rights required).
 
 ## Building from Source
 
