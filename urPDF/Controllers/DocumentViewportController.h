@@ -88,6 +88,7 @@ namespace winrt::urPDF::implementation
         bool HasViewGeometry(std::shared_ptr<PdfDocumentSession> const& session);
         void RestoreViewState(std::shared_ptr<PdfDocumentSession> const& session);
         void CancelPendingViewStateSave();
+        void PrepareSidebarResize();
         void ScrollToPage(int32_t page, double x = -1, double y = 0);
         void SyncFitPageSplitButtonVisuals();
         void RotateClockwise();

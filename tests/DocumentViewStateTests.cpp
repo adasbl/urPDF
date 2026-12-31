@@ -223,6 +223,32 @@ namespace urPDFTests
             Assert::IsFalse(CurrentPageNumber(SingleColumn(3), Viewport(0.0, 0.0, 0.0)).has_value(), L"zero zoom");
         }
 
+        TEST_METHOD(SidebarResizeKeepsReadingPositionInSingleAndBookView)
+        {
+            for (bool book : { false, true })
+            {
+                const auto pages = book ? TwoColumns(10) : SingleColumn(5);
+                const auto state = Capture(pages, Viewport(0, 1800, 1.0, 1200));
+                for (double width : { 896.0, 1200.0 })
+                {
+                    for (auto mode : { PageFitMode::Horizontal, PageFitMode::Vertical })
+                    {
+                        const auto fit = CalculatePageFitView(pages, state.anchorPage, book, mode,
+                            width, 700.0, 0.1, 5.0).value();
+                        for (double zoom : { 1.0, fit.zoom })
+                        {
+                            auto view = Viewport(0, 0, zoom, width);
+                            view.scrollableHeight = 4050 * zoom - view.height;
+                            view.offsetY = RestoreViewAnchor(state, pages, view).value().y;
+                            const auto restored = Capture(pages, view);
+                            Assert::AreEqual(state.anchorPage, restored.anchorPage);
+                            AssertNear(state.anchorY, restored.anchorY, L"Same passage after toggling the sidebar");
+                        }
+                    }
+                }
+            }
+        }
+
         TEST_METHOD(RestoresCapturedAnchorInBothAxesAtAppliedZoom)
         {
             const auto pages = SingleColumn(5);

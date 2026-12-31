@@ -142,7 +142,12 @@ namespace winrt::urPDF::implementation
         const bool open = m_open && m_toggle.IsEnabled();
         const auto mode = m_split.ActualWidth() < 800 ? controls::SplitViewDisplayMode::Overlay
                                                      : controls::SplitViewDisplayMode::Inline;
+        const bool wasInline = m_split.IsPaneOpen() && m_split.DisplayMode() == controls::SplitViewDisplayMode::Inline;
         const bool changed = open != m_split.IsPaneOpen();
+        if (wasInline != (open && mode == controls::SplitViewDisplayMode::Inline) && m_toggle.IsEnabled())
+        {
+            m_viewport.PrepareSidebarResize();
+        }
         m_split.DisplayMode(mode);
         m_toggle.IsChecked(open);
         m_split.IsPaneOpen(open);

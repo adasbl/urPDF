@@ -530,7 +530,18 @@ namespace winrt::urPDF::implementation
             const double minZoom = scrollViewer.MinZoomFactor();
             const double maxZoom = scrollViewer.MaxZoomFactor();
             double zoom = std::isfinite(target.zoom) && target.zoom > 0.0 ? target.zoom : 1.0;
-            if (!m_pendingRestoreHasAnchor && session->m_pagecount > 0)
+            if (m_pendingRestoreHasAnchor && session->m_activeFit)
+            {
+                std::vector<urpdf::PageRect> pages;
+                urpdf::ViewportGeometry viewport;
+                ReadViewGeometry(session, pages, viewport);
+                if (auto fit = urpdf::CalculatePageFitView(pages, target.anchorPage, target.bookView,
+                    *session->m_activeFit, viewport.width, viewport.height, minZoom, maxZoom))
+                {
+                    zoom = fit->zoom;
+                }
+            }
+            else if (!m_pendingRestoreHasAnchor && session->m_pagecount > 0)
             {
                 std::vector<urpdf::PageRect> pages;
                 urpdf::ViewportGeometry viewport;
@@ -663,6 +674,21 @@ namespace winrt::urPDF::implementation
         if (m_host.renderController) { m_host.renderController->RequestDpiRefreshIfPending(); }
     }
 
+    void DocumentViewportController::PrepareSidebarResize()
+    {
+        auto session = m_presentedSession.lock();
+        if (!session || !HasViewGeometry(session) || m_viewStateGuard.IsPending()) { return; }
+        SaveViewState(session);
+        if (!session->m_hasViewAnchor) { return; }
+
+        // Reuse the measured pages. The next layout pass supplies the new viewport.
+        auto operation = DeferViewStateSave(session, true);
+        m_pendingRestoreState = session->m_viewState;
+        m_pendingRestoreHasAnchor = true;
+        m_viewRestorePhase = ViewRestorePhase::Geometry;
+        FinishViewStateChange(session, operation);
+    }
+
     void DocumentViewportController::ScrollToPage(int32_t page, double x, double y)
     {
         auto const& pageRects = winrt::get_self<winrt::urPDF::implementation::PdfPageLayout>(m_host.pagesLayout)->PageRects();
@@ -755,6 +781,7 @@ namespace winrt::urPDF::implementation
         {
             if (m_presentedSession.lock() != session || !m_viewStateGuard.CanSave(session->m_documentId)) { return; }
 
+            if (std::abs(currentZoom - session->m_viewState.zoom) > 0.00001) { session->m_activeFit.reset(); }
             if (m_host.renderController) { m_host.renderController->TryRecordFirstVisiblePage(session); }
 
             const bool isOpening = m_host.isOpeningDocument && m_host.isOpeningDocument();
@@ -926,6 +953,7 @@ namespace winrt::urPDF::implementation
         if (m_host.renderController) { m_host.renderController->CancelPendingZoomRender(); }
         // Fit keeps the same document and rotation. Leave the old tiles for the normal zoom swap.
         const auto operation = DeferViewStateSave(session, true);
+        session->m_activeFit = mode;
         m_pendingPageFit = PendingPageFit{ currentPage, session->m_viewState.bookView };
         m_pendingLayoutViewZoom = static_cast<float>(fit->zoom);
         m_viewRestorePhase = ViewRestorePhase::Zoom;

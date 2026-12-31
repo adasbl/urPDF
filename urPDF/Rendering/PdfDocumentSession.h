@@ -60,6 +60,7 @@ namespace winrt::urPDF::implementation
         std::wstring m_searchDraftQuery;
         int32_t m_currentPageIndex = { 1 };
         urpdf::DocumentViewState m_viewState{};
+        std::optional<urpdf::PageFitMode> m_activeFit;
         bool m_hasViewAnchor{ false };
         double m_renderZoom{ 1.0 };
         // Layout DIPs per unscaled DIP; see urpdf::CalculateBaseLayoutScale.
