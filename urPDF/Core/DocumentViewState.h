@@ -121,6 +121,7 @@ namespace urpdf
         PageRect targetRow;
     };
 
+    double SidebarCenteringShift(double viewportWidth, double contentWidth, double offset, double widthChange) noexcept;
     std::optional<DocumentViewState> CaptureViewAnchor(std::vector<PageRect> const& pages, ViewportGeometry const& viewport);
     // Uses the measured (already rotated/book-view) layout and the applied viewport zoom.
     // Missing/invalid anchors return nullopt; callers restore the document start instead.

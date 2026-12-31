@@ -83,6 +83,16 @@ namespace urpdf
         return view;
     }
 
+    double SidebarCenteringShift(double viewportWidth, double contentWidth, double offset, double widthChange) noexcept
+    {
+        auto left = [=](double width)
+        {
+            if (width >= contentWidth) { return (width - contentWidth) / 2; }
+            return -(std::min)(offset, contentWidth - width);
+        };
+        return left(viewportWidth) - left(viewportWidth + widthChange);
+    }
+
     std::optional<DocumentViewState> CaptureViewAnchor(std::vector<PageRect> const& pages, ViewportGeometry const& viewport)
     {
         const auto view = ToLayoutViewport(viewport);

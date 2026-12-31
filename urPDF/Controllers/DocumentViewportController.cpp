@@ -22,12 +22,50 @@
 // Windows SDK / WinRT
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Microsoft.UI.Xaml.Automation.h>
+#include <winrt/Microsoft.UI.Xaml.Media.Animation.h>
 
 namespace controls = winrt::Microsoft::UI::Xaml::Controls;
 namespace media    = winrt::Microsoft::UI::Xaml::Media;
 
 namespace
 {
+    void AnimateSidebarCentering(controls::ScrollViewer const& viewer, double contentWidth, double widthChange)
+    {
+        if (widthChange == 0) { return; }
+        BOOL enabled = TRUE;
+        if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0) && !enabled) { return; }
+
+        const double shift = urpdf::SidebarCenteringShift(viewer.ViewportWidth(), contentWidth,
+            viewer.HorizontalOffset(), widthChange);
+        if (std::abs(shift) < 0.5) { return; }
+
+        // SplitView changes the grid width immediately, then translates ContentRoot
+        // by a full pane width. Undo the immediate centering change and ease it
+        // back to zero with WinUI's OpenInlineLeft / Closed transition.
+        namespace animation = winrt::Microsoft::UI::Xaml::Media::Animation;
+        media::TranslateTransform transform;
+        viewer.RenderTransform(transform);
+        animation::LinearDoubleKeyFrame start;
+        start.KeyTime(animation::KeyTimeHelper::FromTimeSpan(std::chrono::milliseconds(0)));
+        start.Value(shift);
+        animation::KeySpline spline;
+        spline.ControlPoint1({ 0.0f, 0.35f });
+        spline.ControlPoint2({ 0.15f, 1.0f });
+        animation::SplineDoubleKeyFrame end;
+        end.KeySpline(spline);
+        end.KeyTime(animation::KeyTimeHelper::FromTimeSpan(std::chrono::milliseconds(widthChange < 0 ? 200 : 100)));
+        end.Value(0);
+        animation::DoubleAnimationUsingKeyFrames motion;
+        motion.KeyFrames().Append(start);
+        motion.KeyFrames().Append(end);
+        motion.FillBehavior(animation::FillBehavior::Stop);
+        animation::Storyboard::SetTarget(motion, transform);
+        animation::Storyboard::SetTargetProperty(motion, L"X");
+        animation::Storyboard storyboard;
+        storyboard.Children().Append(motion);
+        storyboard.Begin();
+    }
+
     void ZoomAroundViewportCenter(controls::ScrollViewer const& scrollViewer, float targetZoom)
     {
         const double currentZoom = scrollViewer.ZoomFactor();
@@ -674,12 +712,15 @@ namespace winrt::urPDF::implementation
         if (m_host.renderController) { m_host.renderController->RequestDpiRefreshIfPending(); }
     }
 
-    void DocumentViewportController::PrepareSidebarResize()
+    void DocumentViewportController::PrepareSidebarResize(double widthChange)
     {
         auto session = m_presentedSession.lock();
         if (!session || !HasViewGeometry(session) || m_viewStateGuard.IsPending()) { return; }
         SaveViewState(session);
         if (!session->m_hasViewAnchor) { return; }
+
+        AnimateSidebarCentering(m_host.pdfScrollViewer,
+            m_host.pagesRepeater.ActualWidth() * m_host.pdfScrollViewer.ZoomFactor(), widthChange);
 
         // Reuse the measured pages. The next layout pass supplies the new viewport.
         auto operation = DeferViewStateSave(session, true);

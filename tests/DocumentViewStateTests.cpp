@@ -223,6 +223,17 @@ namespace urPDFTests
             Assert::IsFalse(CurrentPageNumber(SingleColumn(3), Viewport(0.0, 0.0, 0.0)).has_value(), L"zero zoom");
         }
 
+        TEST_METHOD(SidebarMotionCompensatesOnlyTheImmediateLayoutShift)
+        {
+            using urpdf::SidebarCenteringShift;
+            AssertNear(152, SidebarCenteringShift(1200, 600, 0, -304), L"Opening with centered page");
+            AssertNear(-152, SidebarCenteringShift(896, 600, 0, 304), L"Closing with centered page");
+            AssertNear(50, SidebarCenteringShift(1200, 1100, 0, -304), L"Only the existing margin disappears");
+            AssertNear(0, SidebarCenteringShift(1200, 1800, 200, -304), L"Zoomed page keeps its offset");
+            AssertNear(-104, SidebarCenteringShift(896, 1800, 704, 304), L"Right edge clamps on close");
+            AssertNear(0, SidebarCenteringShift(720, 600, 0, 0), L"Overlay keeps the same width");
+        }
+
         TEST_METHOD(SidebarResizeKeepsReadingPositionInSingleAndBookView)
         {
             for (bool book : { false, true })
