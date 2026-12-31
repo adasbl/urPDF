@@ -20,7 +20,7 @@ namespace winrt::urPDF::implementation
     {
     public:
         DocumentSidebarController(DocumentViewportController& viewport, controls::SplitView split,
-            controls::Primitives::ToggleButton toggle, controls::SelectorBar tabs,
+            controls::Primitives::ToggleButton toggle, controls::ListBox tabs,
             controls::ListView pages, controls::TreeView tree, controls::TextBlock status);
         ~DocumentSidebarController();
 
@@ -41,7 +41,7 @@ namespace winrt::urPDF::implementation
         DocumentViewportController& m_viewport;
         controls::SplitView m_split;
         controls::Primitives::ToggleButton m_toggle;
-        controls::SelectorBar m_tabs;
+        controls::ListBox m_tabs;
         controls::ListView m_pages;
         controls::TreeView m_tree;
         controls::TextBlock m_status;

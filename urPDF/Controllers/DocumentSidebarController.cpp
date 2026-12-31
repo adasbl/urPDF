@@ -13,13 +13,12 @@ namespace winrt::urPDF::implementation
     namespace automation = winrt::Microsoft::UI::Xaml::Automation;
 
     DocumentSidebarController::DocumentSidebarController(DocumentViewportController& viewport,
-        controls::SplitView split, controls::Primitives::ToggleButton toggle, controls::SelectorBar tabs,
+        controls::SplitView split, controls::Primitives::ToggleButton toggle, controls::ListBox tabs,
         controls::ListView pages, controls::TreeView tree, controls::TextBlock status)
         : m_viewport(viewport), m_split(split), m_toggle(toggle), m_tabs(tabs),
           m_pages(pages), m_tree(tree), m_status(status)
     {
         std::weak_ptr<bool> alive = m_alive;
-        m_tabs.SelectedItem(m_tabs.Items().GetAt(0));
         auto updateToggle = [](foundation::IInspectable const& sender, xaml::RoutedEventArgs const&)
         {
             auto button = sender.as<controls::Primitives::ToggleButton>();
@@ -39,12 +38,6 @@ namespace winrt::urPDF::implementation
         split.SizeChanged([this, alive](auto const&, auto const&)
         {
             if (!alive.expired()) { UpdatePane(); }
-        });
-        // A closed SplitView can give the SelectorBar a zero realization viewport.
-        // Measure its items once the pane is on screen.
-        split.PaneOpened([this, alive](auto const&, auto const&)
-        {
-            if (!alive.expired()) { m_tabs.Visibility(xaml::Visibility::Visible); }
         });
         split.PaneClosed([this, alive](auto const&, auto const&)
         {
@@ -212,7 +205,7 @@ namespace winrt::urPDF::implementation
         if (!m_split.IsPaneOpen() || !session) { return; }
 
         m_cancel = std::make_shared<std::atomic<bool>>(false);
-        const bool pages = m_tabs.SelectedItem() == m_tabs.Items().GetAt(0);
+        const bool pages = m_tabs.SelectedIndex() == 0;
         m_pages.Visibility(pages ? xaml::Visibility::Visible : xaml::Visibility::Collapsed);
         m_tree.Visibility(pages ? xaml::Visibility::Collapsed : xaml::Visibility::Visible);
         m_status.Visibility(xaml::Visibility::Collapsed);
