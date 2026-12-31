@@ -282,6 +282,7 @@
     <ClInclude Include="Controllers\DefaultViewerPromptController.h" />
     <ClInclude Include="Controllers\DocumentOpenController.h" />
     <ClInclude Include="Controllers\DocumentSearchController.h" />
+    <ClInclude Include="Controllers\DocumentSidebarController.h" />
     <ClInclude Include="Controllers\DocumentViewportController.h" />
     <ClInclude Include="Controllers\PageImageExporter.h" />
     <ClInclude Include="Controllers\PageSelectionController.h" />
@@ -468,6 +469,7 @@
     <ClCompile Include="Controllers\DefaultViewerPromptController.cpp" />
     <ClCompile Include="Controllers\DocumentOpenController.cpp" />
     <ClCompile Include="Controllers\DocumentSearchController.cpp" />
+    <ClCompile Include="Controllers\DocumentSidebarController.cpp" />
     <ClCompile Include="Controllers\DocumentViewportController.cpp" />
     <ClCompile Include="Controllers\PageImageExporter.cpp" />
     <ClCompile Include="Controllers\PageSelectionController.cpp" />

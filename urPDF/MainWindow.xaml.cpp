@@ -11,6 +11,7 @@
 #include "Controllers/DefaultViewerPromptController.h"
 #include "Controllers/DocumentOpenController.h"
 #include "Controllers/DocumentSearchController.h"
+#include "Controllers/DocumentSidebarController.h"
 #include "Controllers/DocumentViewportController.h"
 #include "Controllers/PageImageExporter.h"
 #include "Controllers/PageSelectionController.h"
@@ -91,6 +92,7 @@ namespace winrt::urPDF::implementation
     {
         if (m_isClosed) { return; }
         m_isClosed = true;
+        m_sidebar.reset();
         if (m_documentViewportController) { m_documentViewportController->Shutdown(); }
         if (m_pageSelectionController) { m_pageSelectionController->Shutdown(); }
         if (m_pageImageExporter) { m_pageImageExporter->Shutdown(); }
@@ -372,6 +374,9 @@ namespace winrt::urPDF::implementation
                 .updateTitleBarPassthroughRegions = [this] { UpdateTitleBarPassthroughRegions(); }
             });
 
+        m_sidebar = std::make_unique<DocumentSidebarController>(*m_documentViewportController,
+            DocumentSplit(), SidebarToggle(), SidebarTabs(), ThumbnailList(), OutlineTree(), OutlineStatus());
+
         m_documentOpenController = std::make_unique<DocumentOpenController>(
             DocumentOpenController::Host{
                 .dispatcher = DispatcherQueue(),
@@ -621,6 +626,7 @@ namespace winrt::urPDF::implementation
 
     void MainWindow::DisplayPageNumber(int32_t value)
     {
+        if (m_sidebar) { m_sidebar->SetPage(value); }
         if (m_pageNumber != value)
         {
             m_pageNumber = value;
@@ -1292,6 +1298,7 @@ namespace winrt::urPDF::implementation
     {
         if (m_isClosed) { return; }
         const bool hasDocument = session && session->m_layoutLoaded;
+        if (m_sidebar) { m_sidebar->SetDocument(hasDocument ? session : nullptr); }
         const bool canZoomOrRotate = hasDocument && !m_documentOpenController->IsOpeningDocument();
         PreviousPageButton().IsEnabled(hasDocument);
         NextPageButton().IsEnabled(hasDocument);

@@ -663,7 +663,7 @@ namespace winrt::urPDF::implementation
         if (m_host.renderController) { m_host.renderController->RequestDpiRefreshIfPending(); }
     }
 
-    void DocumentViewportController::ScrollToPage(int32_t page)
+    void DocumentViewportController::ScrollToPage(int32_t page, double x, double y)
     {
         auto const& pageRects = winrt::get_self<winrt::urPDF::implementation::PdfPageLayout>(m_host.pagesLayout)->PageRects();
         if (page < 1 || static_cast<std::size_t>(page) > pageRects.size()) { return; }
@@ -672,10 +672,16 @@ namespace winrt::urPDF::implementation
         const double zoom = scrollViewer.ZoomFactor();
         if (!std::isfinite(zoom) || zoom <= 0.0) { return; }
 
-        const double pageTop = (pageRects[page - 1].Y + m_host.pagesRepeater.ActualOffset().y) * zoom;
+        const auto& rect = pageRects[page - 1];
+        const auto offset = m_host.pagesRepeater.ActualOffset();
+        const double pageTop = (rect.Y + offset.y + rect.Height * y) * zoom;
         const double targetOffset = std::clamp(pageTop, 0.0, (std::max)(0.0, scrollViewer.ScrollableHeight()));
         if (m_host.renderController) { m_host.renderController->NotifyNavigation(); }
-        scrollViewer.ChangeView(nullptr, targetOffset, nullptr);
+        const double left = (rect.X + offset.x + rect.Width * x) * zoom;
+        const bool outside = x >= 0 && (left < scrollViewer.HorizontalOffset() ||
+            left > scrollViewer.HorizontalOffset() + scrollViewer.ViewportWidth());
+        scrollViewer.ChangeView(outside ? winrt::box_value(std::clamp(left, 0.0, scrollViewer.ScrollableWidth()))
+            .as<foundation::IReference<double>>() : nullptr, targetOffset, nullptr);
     }
 
     void DocumentViewportController::HandlePageNumberBoxValueChanged(controls::NumberBoxValueChangedEventArgs const& args)

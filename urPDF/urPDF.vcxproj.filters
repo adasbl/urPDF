@@ -173,6 +173,9 @@
     <ClCompile Include="Controllers\DocumentSearchController.cpp">
       <Filter>Controllers</Filter>
     </ClCompile>
+    <ClCompile Include="Controllers\DocumentSidebarController.cpp">
+      <Filter>Controllers</Filter>
+    </ClCompile>
     <ClCompile Include="Controllers\DocumentViewportController.cpp">
       <Filter>Controllers</Filter>
     </ClCompile>
@@ -392,6 +395,9 @@
       <Filter>Controllers</Filter>
     </ClInclude>
     <ClInclude Include="Controllers\DocumentSearchController.h">
+      <Filter>Controllers</Filter>
+    </ClInclude>
+    <ClInclude Include="Controllers\DocumentSidebarController.h">
       <Filter>Controllers</Filter>
     </ClInclude>
     <ClInclude Include="Controllers\DocumentViewportController.h">
