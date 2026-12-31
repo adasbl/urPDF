@@ -184,6 +184,9 @@
                                             <AdaptiveTrigger MinWindowWidth="0"/>
                                         </VisualState.StateTriggers>
                                         <VisualState.Setters>
+                                            <Setter Target="ToolbarLeftColumn.Width" Value="Auto"/>
+                                            <Setter Target="ToolbarCenterColumn.Width" Value="*"/>
+                                            <Setter Target="ToolbarRightColumn.Width" Value="Auto"/>
                                             <Setter Target="OpenFileButtonLabel.Visibility" Value="Collapsed"/>
                                             <Setter Target="PrintButtonLabel.Visibility" Value="Collapsed"/>
                                             <Setter Target="SettingsButtonLabel.Visibility" Value="Collapsed"/>
@@ -201,7 +204,7 @@
                                     </VisualState>
                                     <VisualState x:Name="ToolbarMinimal">
                                         <VisualState.StateTriggers>
-                                            <AdaptiveTrigger MinWindowWidth="529"/>
+                                            <AdaptiveTrigger MinWindowWidth="637"/>
                                         </VisualState.StateTriggers>
                                         <VisualState.Setters>
                                             <Setter Target="OpenFileButtonLabel.Visibility" Value="Collapsed"/>
@@ -219,7 +222,7 @@
                                     </VisualState>
                                     <VisualState x:Name="ToolbarRotateInOverflow">
                                         <VisualState.StateTriggers>
-                                            <AdaptiveTrigger MinWindowWidth="627"/>
+                                            <AdaptiveTrigger MinWindowWidth="735"/>
                                         </VisualState.StateTriggers>
                                         <VisualState.Setters>
                                             <Setter Target="OpenFileButtonLabel.Visibility" Value="Collapsed"/>
@@ -235,7 +238,7 @@
                                     </VisualState>
                                     <VisualState x:Name="ToolbarCompact">
                                         <VisualState.StateTriggers>
-                                            <AdaptiveTrigger MinWindowWidth="725"/>
+                                            <AdaptiveTrigger MinWindowWidth="833"/>
                                         </VisualState.StateTriggers>
                                         <VisualState.Setters>
                                             <Setter Target="OpenFileButtonLabel.Visibility" Value="Collapsed"/>
@@ -250,7 +253,7 @@
                                     </VisualState>
                                     <VisualState x:Name="ToolbarFitInOverflow">
                                         <VisualState.StateTriggers>
-                                            <AdaptiveTrigger MinWindowWidth="888"/>
+                                            <AdaptiveTrigger MinWindowWidth="996"/>
                                         </VisualState.StateTriggers>
                                         <VisualState.Setters>
                                             <Setter Target="FitPageSplitButton.Visibility" Value="Collapsed"/>
@@ -261,7 +264,7 @@
                                     </VisualState>
                                     <VisualState x:Name="ToolbarFullscreenInOverflow">
                                         <VisualState.StateTriggers>
-                                            <AdaptiveTrigger MinWindowWidth="932"/>
+                                            <AdaptiveTrigger MinWindowWidth="1040"/>
                                         </VisualState.StateTriggers>
                                         <VisualState.Setters>
                                             <Setter Target="FullscreenButton.Visibility" Value="Collapsed"/>
@@ -271,19 +274,27 @@
                                     </VisualState>
                                     <VisualState x:Name="ToolbarWide">
                                         <VisualState.StateTriggers>
-                                            <AdaptiveTrigger MinWindowWidth="1030"/>
+                                            <AdaptiveTrigger MinWindowWidth="1138"/>
                                         </VisualState.StateTriggers>
                                     </VisualState>
                                 </VisualStateGroup>
                             </VisualStateManager.VisualStateGroups>
 
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition x:Name="ToolbarLeftColumn" Width="*"/>
+                                <ColumnDefinition x:Name="ToolbarCenterColumn" Width="Auto"/>
+                                <ColumnDefinition x:Name="ToolbarRightColumn" Width="*"/>
                             </Grid.ColumnDefinitions>
 
                             <StackPanel x:Name="ToolbarFileGroup" Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Spacing="4">
+
+                                <ToggleButton x:Name="SidebarToggle" IsEnabled="False"
+                                              AutomationProperties.Name="Document sidebar"
+                                              ToolTipService.ToolTip="Toggle document sidebar">
+                                    <FontIcon Glyph="&#xEA5B;"/>
+                                </ToggleButton>
+                                <Rectangle Width="1" Height="20" Margin="4,0"
+                                           Fill="{ThemeResource DividerStrokeColorDefaultBrush}"/>
 
                                 <Button Click="OpenPdfFileAsync"
                                         AutomationProperties.Name="Open file"
@@ -547,7 +558,55 @@
                         </Grid>
                     </UserControl>
 
-                    <Grid x:Name="DocumentViewHost" Grid.Row="1">
+                    <SplitView x:Name="DocumentSplit" Grid.Row="1" DisplayMode="Inline"
+                               OpenPaneLength="304" PaneBackground="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+                        <SplitView.Pane>
+                            <Grid BorderThickness="0,0,1,0"
+                                  BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <Border BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                                    <SelectorBar x:Name="SidebarTabs" Width="280" HorizontalAlignment="Left" Margin="8,4" Visibility="Collapsed" AutomationProperties.Name="Document navigation">
+                                        <SelectorBarItem Text="Pages" IsSelected="True">
+                                            <SelectorBarItem.Icon><FontIcon Glyph="&#xE8A9;" FontSize="16"/></SelectorBarItem.Icon>
+                                        </SelectorBarItem>
+                                        <SelectorBarItem Text="Outline">
+                                            <SelectorBarItem.Icon><FontIcon Glyph="&#xE8FD;" FontSize="16"/></SelectorBarItem.Icon>
+                                        </SelectorBarItem>
+                                    </SelectorBar>
+                                </Border>
+                                <ListView x:Name="ThumbnailList" Grid.Row="1" IsItemClickEnabled="True"
+                                          AutomationProperties.Name="Page thumbnails" SelectionMode="Single">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Width="256" Spacing="6" Padding="0,10">
+                                                <Grid HorizontalAlignment="Center">
+                                                    <Image MaxWidth="196" Height="220" Stretch="Uniform"/>
+                                                    <Border BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
+                                                            BorderThickness="2" CornerRadius="2" Opacity="0"/>
+                                                </Grid>
+                                                <TextBlock Text="{Binding}" HorizontalAlignment="Center"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                                <TreeView x:Name="OutlineTree" Grid.Row="1" Margin="4,8"
+                                          AutomationProperties.Name="Document outline" Visibility="Collapsed">
+                                    <TreeView.ItemTemplate>
+                                        <DataTemplate>
+                                            <TreeViewItem Content="{Binding Content}" HorizontalContentAlignment="Stretch"
+                                                          MinHeight="36" Padding="0,0,10,0"/>
+                                        </DataTemplate>
+                                    </TreeView.ItemTemplate>
+                                </TreeView>
+                                <TextBlock x:Name="OutlineStatus" Grid.Row="1" Margin="16,24" TextWrapping="Wrap"
+                                           HorizontalAlignment="Center" Visibility="Collapsed"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            </Grid>
+                        </SplitView.Pane>
+                    <Grid x:Name="DocumentViewHost">
                         <ScrollViewer
                             x:Name="PdfScrollViewer"
                             IsTabStop="True"
@@ -1043,7 +1102,7 @@
                         </Border>
 
                     </Grid>
-
+                    </SplitView>
                 </Grid>
             </Border>
         </Grid>
