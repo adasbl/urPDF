@@ -26,6 +26,7 @@ namespace winrt::urPDF::implementation
 
         void SetDocument(std::shared_ptr<PdfDocumentSession> const& session);
         void SetPage(int page);
+        void FinishThumbnailNavigation();
 
     private:
         void UpdatePane();
@@ -48,6 +49,7 @@ namespace winrt::urPDF::implementation
         std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
         std::shared_ptr<std::atomic<bool>> m_cancel;
         bool m_open{};
+        bool m_navigatingFromThumbnail{};
         int m_page{}, m_rotation{};
         bool m_busy{};
         std::map<int, winrt::Microsoft::UI::Xaml::UIElement> m_frames;

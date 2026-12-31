@@ -117,6 +117,7 @@ namespace winrt::urPDF::implementation
         m_cancel.reset();
         m_waiting.clear();
         m_frames.clear();
+        m_navigatingFromThumbnail = false;
         m_busy = false;
     }
 
@@ -167,13 +168,22 @@ namespace winrt::urPDF::implementation
         else if (m_page != page)
         {
             m_page = page;
-            SelectCurrent();
+            if (!m_navigatingFromThumbnail) { SelectCurrent(); }
         }
+    }
+
+    void DocumentSidebarController::FinishThumbnailNavigation()
+    {
+        if (!m_navigatingFromThumbnail) { return; }
+        SelectCurrent();
+        m_navigatingFromThumbnail = false;
     }
 
     void DocumentSidebarController::Navigate(int page, double x, double y)
     {
         if (m_viewport.IsViewStatePending() || m_viewport.PresentedSession() != m_session.lock()) { return; }
+        // Keep the clicked row in place while the document animates through intermediate pages.
+        m_navigatingFromThumbnail = m_pages.Visibility() == xaml::Visibility::Visible && page != m_page;
         m_viewport.ScrollToPage(page, x, y);
         if (m_split.DisplayMode() == controls::SplitViewDisplayMode::Overlay)
         {
@@ -217,7 +227,7 @@ namespace winrt::urPDF::implementation
                 frame.Opacity(index == m_page - 1 ? 1 : 0);
             }
             m_pages.SelectedIndex(m_page - 1);
-            m_pages.ScrollIntoView(m_pages.SelectedItem());
+            if (!m_navigatingFromThumbnail) { m_pages.ScrollIntoView(m_pages.SelectedItem()); }
         }
         else if (m_outline)
         {

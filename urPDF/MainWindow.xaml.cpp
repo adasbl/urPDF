@@ -1725,6 +1725,7 @@ namespace winrt::urPDF::implementation
         if (m_documentViewportController)
         {
             m_documentViewportController->HandleScrollViewerViewChanged(sender.as<controls::ScrollViewer>(), args);
+            if (m_sidebar && !args.IsIntermediate()) { m_sidebar->FinishThumbnailNavigation(); }
         }
     }
 
