@@ -51,6 +51,33 @@ namespace winrt::urPDF::implementation
         {
             if (!alive.expired()) { Navigate(unbox_value<int>(args.ClickedItem())); }
         });
+        pages.ContainerContentChanging([this, alive](auto const&, controls::ContainerContentChangingEventArgs const& args)
+        {
+            if (alive.expired()) { return; }
+            auto panel = args.ItemContainer().ContentTemplateRoot().try_as<controls::StackPanel>();
+            if (!panel) { return; }
+            auto preview = panel.Children().GetAt(0).as<controls::Grid>();
+            auto image = preview.Children().GetAt(0).as<controls::Image>();
+            auto frame = preview.Children().GetAt(1);
+            frame.Opacity(0);
+            std::erase_if(m_frames, [&](auto const& entry) { return entry.second == frame; });
+            image.Source(nullptr);
+            std::erase_if(m_waiting, [&](auto const& entry) { return entry.second == image; });
+            auto session = m_session.lock();
+            if (args.InRecycleQueue() || !session || !m_cancel) { return; }
+            const int index = args.ItemIndex();
+            if (index < 0 || index >= session->m_pagecount) { return; }
+            m_frames.insert_or_assign(index, frame);
+            frame.Opacity(index == m_page - 1 ? 1 : 0);
+            automation::AutomationProperties::SetName(args.ItemContainer(), L"Page " + to_hstring(index + 1));
+            if (auto cached = m_cache.Get({ session->m_documentId, index, m_rotation }))
+            {
+                image.Source(*cached);
+                return;
+            }
+            m_waiting.insert_or_assign(index, image);
+            PumpThumbnails();
+        });
         tree.ItemInvoked([this, alive](auto const&, controls::TreeViewItemInvokedEventArgs const& args)
         {
             if (alive.expired() || !m_outline) { return; }
@@ -89,6 +116,7 @@ namespace winrt::urPDF::implementation
         if (m_cancel) { m_cancel->store(true); }
         m_cancel.reset();
         m_waiting.clear();
+        m_frames.clear();
         m_busy = false;
     }
 
@@ -179,6 +207,10 @@ namespace winrt::urPDF::implementation
         if (m_pages.Visibility() == xaml::Visibility::Visible)
         {
             if (static_cast<uint32_t>(m_page) > m_pages.Items().Size()) { return; }
+            for (auto const& [index, frame] : m_frames)
+            {
+                frame.Opacity(index == m_page - 1 ? 1 : 0);
+            }
             m_pages.SelectedIndex(m_page - 1);
             m_pages.ScrollIntoView(m_pages.SelectedItem());
         }

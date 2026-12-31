@@ -50,6 +50,7 @@ namespace winrt::urPDF::implementation
         bool m_open{};
         int m_page{}, m_rotation{};
         bool m_busy{};
+        std::map<int, winrt::Microsoft::UI::Xaml::UIElement> m_frames;
         std::map<int, controls::Image> m_waiting;
         urpdf::BitmapLru<imaging::WriteableBitmap> m_cache{ 12 * 1024 * 1024 };
         std::optional<std::vector<urpdf::OutlineEntry>> m_outline;
