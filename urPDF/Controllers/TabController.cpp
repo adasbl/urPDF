@@ -202,7 +202,6 @@ namespace winrt::urPDF::implementation
             targetTab = CreateTabItem();
             tabView.TabItems().Append(targetTab);
         }
-        if (tabView.SelectedItem() != targetTab) { tabView.SelectedItem(targetTab); }
         outLoadingTabItem = targetTab;
         if (m_host.viewportController) { m_host.viewportController->SavePresentedViewState(); }
         targetTab.Header(winrt::box_value(session->m_fileName));
@@ -210,6 +209,12 @@ namespace winrt::urPDF::implementation
         tabIcon.Symbol(controls::Symbol::Document);
         targetTab.IconSource(tabIcon);
         m_openedTabs[targetTab] = session;
+        // SelectionChanged must see the document, never a transient empty tab.
+        if (tabView.SelectedItem() != targetTab)
+        {
+            tabView.SelectedItem(targetTab);
+            return;
+        }
         if (m_host.viewportController) { m_host.viewportController->RestoreViewState(session); }
         if (m_host.syncSearchBarToDocument) { m_host.syncSearchBarToDocument(session); }
     }

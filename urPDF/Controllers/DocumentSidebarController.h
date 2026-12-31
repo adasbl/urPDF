@@ -25,6 +25,7 @@ namespace winrt::urPDF::implementation
         ~DocumentSidebarController();
 
         void SetDocument(std::shared_ptr<PdfDocumentSession> const& session);
+        void SetFullscreen(bool active);
         void SetPage(int page);
         void FinishThumbnailNavigation();
 
@@ -34,7 +35,7 @@ namespace winrt::urPDF::implementation
         void LoadOutline();
         void ShowOutline();
         void SelectCurrent();
-        void Navigate(int page, double x = 0, double y = 0);
+        void Navigate(int page, double x = -1, double y = 0);
         void PumpThumbnails();
         void Cancel();
 
@@ -45,17 +46,29 @@ namespace winrt::urPDF::implementation
         controls::ListView m_pages;
         controls::TreeView m_tree;
         controls::TextBlock m_status;
+        controls::Primitives::ToggleButton::Checked_revoker m_toggleChecked;
+        controls::Primitives::ToggleButton::Unchecked_revoker m_toggleUnchecked;
+        controls::Primitives::ToggleButton::Click_revoker m_toggleClick;
+        controls::SplitView::SizeChanged_revoker m_splitSizeChanged;
+        controls::SplitView::PaneClosed_revoker m_splitPaneClosed;
+        controls::ListBox::SelectionChanged_revoker m_tabsSelectionChanged;
+        controls::ListView::ItemClick_revoker m_pagesItemClick;
+        controls::ListView::ContainerContentChanging_revoker m_pagesContainerContentChanging;
+        controls::TreeView::ItemInvoked_revoker m_treeItemInvoked;
         std::weak_ptr<PdfDocumentSession> m_session;
         std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
         std::shared_ptr<std::atomic<bool>> m_cancel;
         bool m_open{};
+        bool m_fullscreen{};
+        int m_selectedTab{};
+        std::optional<size_t> m_selectedEntry;
         bool m_navigatingFromThumbnail{};
         int m_page{}, m_rotation{};
         bool m_busy{};
         std::map<int, winrt::Microsoft::UI::Xaml::UIElement> m_frames;
         std::map<int, controls::Image> m_waiting;
         urpdf::BitmapLru<imaging::WriteableBitmap> m_cache{ 12 * 1024 * 1024 };
-        std::optional<std::vector<urpdf::OutlineEntry>> m_outline;
+        std::shared_ptr<std::vector<urpdf::OutlineEntry> const> m_outline;
         std::vector<controls::TreeViewNode> m_nodes;
     };
 }

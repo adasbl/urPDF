@@ -37,6 +37,9 @@ namespace winrt::urPDF::implementation
         PageBitmapCache& cache, urpdf::PixmapBounds bounds, bool measure,
         std::function<void(std::optional<SoftwareTileBitmap>, std::exception_ptr)> complete);
 
+    winrt::Windows::Graphics::Imaging::SoftwareBitmap RenderThumbnail(PdfDocumentSession& session,
+        int index, fz_rect bounds, int rotation, std::atomic<bool> const& cancel);
+
     std::optional<SoftwarePageBitmap> RenderPageToSoftwareBitmap(
         fz_context* ctx,
         fz_document* doc,

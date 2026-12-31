@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <limits>
 
 namespace winrt::urPDF::implementation
 {
@@ -29,28 +30,32 @@ namespace winrt::urPDF::implementation
             const hstring tooltip = open ? L"Hide sidebar" : L"Show sidebar";
             controls::ToolTipService::SetToolTip(button, box_value(tooltip));
         };
-        toggle.Checked(updateToggle);
-        toggle.Unchecked(updateToggle);
-        toggle.Click([this, alive](auto const&, auto const&)
+        m_toggleChecked = toggle.Checked(auto_revoke, updateToggle);
+        m_toggleUnchecked = toggle.Unchecked(auto_revoke, updateToggle);
+        m_toggleClick = toggle.Click(auto_revoke, [this, alive](auto const&, auto const&)
         {
             if (alive.expired()) { return; }
             m_open = m_toggle.IsChecked().Value();
             UpdatePane();
         });
-        split.SizeChanged([this, alive](auto const&, auto const&)
+        m_splitSizeChanged = split.SizeChanged(auto_revoke, [this, alive](auto const&, auto const&)
         {
             if (!alive.expired()) { UpdatePane(); }
         });
-        split.PaneClosed([this, alive](auto const&, auto const&)
+        m_splitPaneClosed = split.PaneClosed(auto_revoke, [this, alive](auto const&, auto const&)
         {
-            if (alive.expired() || m_split.IsPaneOpen() || !m_toggle.IsEnabled()) { return; }
+            if (alive.expired() || m_split.IsPaneOpen() || m_fullscreen || !m_toggle.IsEnabled()) { return; }
             m_open = false;
             m_toggle.IsChecked(false);
             Refresh();
         });
-        tabs.SelectionChanged([this, alive](auto const&, auto const&)
+        m_tabsSelectionChanged = tabs.SelectionChanged(auto_revoke, [this, alive](auto const&, auto const&)
         {
             if (alive.expired()) { return; }
+            const int index = m_tabs.SelectedIndex();
+            if (index < 0) { m_tabs.SelectedIndex(m_selectedTab); return; }
+            if (index == m_selectedTab) { return; }
+            m_selectedTab = index;
             Refresh();
             if (!m_split.IsPaneOpen()) { return; }
 
@@ -75,11 +80,11 @@ namespace winrt::urPDF::implementation
             else { fade(m_tree); fade(m_status); }
             transition.Begin();
         });
-        pages.ItemClick([this, alive](auto const&, controls::ItemClickEventArgs const& args)
+        m_pagesItemClick = pages.ItemClick(auto_revoke, [this, alive](auto const&, controls::ItemClickEventArgs const& args)
         {
             if (!alive.expired()) { Navigate(unbox_value<int>(args.ClickedItem())); }
         });
-        pages.ContainerContentChanging([this, alive](auto const&, controls::ContainerContentChangingEventArgs const& args)
+        m_pagesContainerContentChanging = pages.ContainerContentChanging(auto_revoke, [this, alive](auto const&, controls::ContainerContentChangingEventArgs const& args)
         {
             if (alive.expired()) { return; }
             auto panel = args.ItemContainer().ContentTemplateRoot().try_as<controls::StackPanel>();
@@ -95,6 +100,14 @@ namespace winrt::urPDF::implementation
             if (args.InRecycleQueue() || !session || !m_cancel) { return; }
             const int index = args.ItemIndex();
             if (index < 0 || index >= session->m_pagecount) { return; }
+            auto bounds = session->m_pageBounds[index];
+            double width = bounds.x1 - bounds.x0;
+            double height = bounds.y1 - bounds.y0;
+            if (m_rotation == 90 || m_rotation == 270) { std::swap(width, height); }
+            if (!(width > 0 && height > 0) || !std::isfinite(width) || !std::isfinite(height)) { return; }
+            const double scale = (std::min)(196.0 / width, 220.0 / height);
+            preview.Width(width * scale);
+            preview.Height(height * scale);
             m_frames.insert_or_assign(index, frame);
             frame.Opacity(index == m_page - 1 ? 1 : 0);
             automation::AutomationProperties::SetName(args.ItemContainer(), L"Page " + to_hstring(index + 1));
@@ -104,32 +117,31 @@ namespace winrt::urPDF::implementation
                 return;
             }
             m_waiting.insert_or_assign(index, image);
-            PumpThumbnails();
+            if (m_waiting.size() == 1 && !m_busy)
+            {
+                m_split.DispatcherQueue().TryEnqueue(dispatching::DispatcherQueuePriority::Low, [this, alive]
+                {
+                    if (!alive.expired()) { PumpThumbnails(); }
+                });
+            }
         });
-        tree.ItemInvoked([this, alive](auto const&, controls::TreeViewItemInvokedEventArgs const& args)
+        m_treeItemInvoked = tree.ItemInvoked(auto_revoke, [this, alive](auto const&, controls::TreeViewItemInvokedEventArgs const& args)
         {
             if (alive.expired() || !m_outline) { return; }
             auto node = args.InvokedItem().try_as<controls::TreeViewNode>();
             if (!node) { return; }
-            const auto index = unbox_value<uint32_t>(node.Content().as<controls::Grid>().Tag());
+            auto row = node.Content().as<foundation::Collections::IVector<foundation::IInspectable>>();
+            const auto index = unbox_value<uint32_t>(row.GetAt(2));
+            if (index >= m_nodes.size() || m_nodes[index] != node) { return; }
             const auto& entry = m_outline->at(index);
             if (!entry.pageNumber) { node.IsExpanded(!node.IsExpanded()); return; }
             auto session = m_session.lock();
             if (!session) { return; }
             const auto b = session->m_pageBounds[entry.pageNumber - 1];
-            auto fraction = [](float value, float start, float end)
-            {
-                return std::isfinite(value) && end > start ? std::clamp((value - start) / (end - start), 0.f, 1.f) : 0.f;
-            };
-            const auto x = fraction(entry.x, b.x0, b.x1);
-            const auto y = fraction(entry.y, b.y0, b.y1);
-            switch (m_rotation)
-            {
-            case 90: Navigate(entry.pageNumber, 1 - y, x); break;
-            case 180: Navigate(entry.pageNumber, 1 - x, 1 - y); break;
-            case 270: Navigate(entry.pageNumber, y, 1 - x); break;
-            default: Navigate(entry.pageNumber, x, y); break;
-            }
+            m_selectedEntry = index;
+            const auto target = urpdf::OutlinePosition((entry.x - b.x0) / (b.x1 - b.x0),
+                (entry.y - b.y0) / (b.y1 - b.y0), m_rotation);
+            Navigate(entry.pageNumber, target.x, target.y);
         });
     }
 
@@ -156,19 +168,28 @@ namespace winrt::urPDF::implementation
         m_session = session;
         m_page = session ? session->m_currentPageIndex : 0;
         m_rotation = session ? session->m_viewState.rotation : 0;
-        m_outline.reset();
+        m_outline = session ? session->m_outline : nullptr;
+        m_selectedEntry.reset();
         m_nodes.clear();
         m_tree.RootNodes().Clear();
-        m_cache.Clear();
+        m_pages.ItemsSource(nullptr);
         m_toggle.IsEnabled(session && session->m_pagecount > 0);
         const bool wasOpen = m_split.IsPaneOpen();
         UpdatePane();
         if (wasOpen == m_split.IsPaneOpen()) { Refresh(); }
     }
 
+    void DocumentSidebarController::SetFullscreen(bool active)
+    {
+        if (m_fullscreen == active) { return; }
+        m_fullscreen = active;
+        // Keep the same list and tree instances, including their scroll offsets.
+        UpdatePane();
+    }
+
     void DocumentSidebarController::UpdatePane()
     {
-        const bool open = m_open && m_toggle.IsEnabled();
+        const bool open = m_open && !m_fullscreen && m_toggle.IsEnabled();
         const auto mode = m_split.ActualWidth() < 800 ? controls::SplitViewDisplayMode::Overlay
                                                      : controls::SplitViewDisplayMode::Inline;
         const bool wasInline = m_split.IsPaneOpen() && m_split.DisplayMode() == controls::SplitViewDisplayMode::Inline;
@@ -182,7 +203,9 @@ namespace winrt::urPDF::implementation
         m_split.DisplayMode(mode);
         m_toggle.IsChecked(open);
         m_split.IsPaneOpen(open);
-        if (changed) { Refresh(); }
+        if (changed && open && !m_cancel) { Refresh(); }
+        // Keep the rows visible during the closing slide. PaneClosed releases them.
+        if (changed && !open && !m_fullscreen) { Cancel(); }
     }
 
     void DocumentSidebarController::SetPage(int page)
@@ -214,7 +237,19 @@ namespace winrt::urPDF::implementation
         if (m_viewport.IsViewStatePending() || m_viewport.PresentedSession() != m_session.lock()) { return; }
         // Keep the clicked row in place while the document animates through intermediate pages.
         m_navigatingFromThumbnail = m_pages.Visibility() == xaml::Visibility::Visible && page != m_page;
-        m_viewport.ScrollToPage(page, x, y);
+        if (!m_viewport.ScrollToPage(page, x, y) && m_navigatingFromThumbnail)
+        {
+            // ListView commits its own selection after ItemClick returns. A same-row
+            // jump has no final ViewChanged event to reconcile it with the page counter.
+            m_navigatingFromThumbnail = false;
+            m_pages.DispatcherQueue().TryEnqueue([this, cancel = m_cancel]
+            {
+                if (cancel && !cancel->load() && !m_navigatingFromThumbnail)
+                {
+                    m_pages.SelectedIndex(m_page - 1);
+                }
+            });
+        }
         if (m_split.DisplayMode() == controls::SplitViewDisplayMode::Overlay)
         {
             m_open = false;
@@ -242,7 +277,7 @@ namespace winrt::urPDF::implementation
             m_pages.ItemsSource(single_threaded_observable_vector<foundation::IInspectable>(std::move(items)));
         }
         else if (!m_outline) { LoadOutline(); }
-        else if (m_outline->empty()) { m_status.Visibility(xaml::Visibility::Visible); }
+        else if (m_nodes.empty()) { ShowOutline(); return; }
         SelectCurrent();
     }
 
@@ -266,7 +301,12 @@ namespace winrt::urPDF::implementation
             for (size_t i = 0; i < m_nodes.size(); ++i)
             {
                 const auto page = (*m_outline)[i].pageNumber;
-                if (page > best && page <= m_page) { current = m_nodes[i]; best = page; }
+                if (page <= 0 || page > m_page || page < best) { continue; }
+                if (page > best || m_selectedEntry == i)
+                {
+                    current = m_nodes[i];
+                    best = page;
+                }
             }
             m_tree.SelectedNode(current);
         }
@@ -278,7 +318,9 @@ namespace winrt::urPDF::implementation
         if (!session) { return; }
         m_status.Text(L"Loading outline...");
         m_status.Visibility(xaml::Visibility::Visible);
-        QueueMuPdfWork(session->m_runtime->Work().TryRegister(),
+        auto registration = session->m_runtime->Work().TryRegister();
+        if (!registration) { return; }
+        QueueMuPdfWork(std::move(registration),
             [session, cancel = m_cancel]
             {
                 auto context = session->m_runtime->CloneContext();
@@ -292,7 +334,9 @@ namespace winrt::urPDF::implementation
                 {
                     if (cancel->load()) { return; }
                     if (!entries) { m_status.Text(L"Could not load the outline."); return; }
-                    m_outline = std::move(entries);
+                    auto session = m_session.lock();
+                    if (!session) { return; }
+                    m_outline = session->m_outline = std::make_shared<std::vector<urpdf::OutlineEntry>>(std::move(*entries));
                     ShowOutline();
                 });
             });
@@ -302,6 +346,7 @@ namespace winrt::urPDF::implementation
     {
         if (m_outline->empty())
         {
+            m_status.Visibility(xaml::Visibility::Visible);
             m_status.Text(L"This document has no outline.");
             return;
         }
@@ -310,27 +355,11 @@ namespace winrt::urPDF::implementation
         for (auto const& entry : *m_outline)
         {
             controls::TreeViewNode node;
-            controls::Grid row;
-            row.Tag(box_value(static_cast<uint32_t>(m_nodes.size())));
-            controls::ColumnDefinition titleColumn, numberColumn;
-            numberColumn.Width({ 40, xaml::GridUnitType::Pixel });
-            row.ColumnDefinitions().Append(titleColumn);
-            row.ColumnDefinitions().Append(numberColumn);
-            controls::TextBlock title;
-            title.Text(to_hstring(entry.title));
-            title.TextTrimming(xaml::TextTrimming::CharacterEllipsis);
-            controls::ToolTipService::SetToolTip(title, box_value(title.Text()));
-            row.Children().Append(title);
-            if (entry.pageNumber)
-            {
-                controls::TextBlock number;
-                number.Text(to_hstring(entry.pageNumber));
-                number.Opacity(0.65);
-                number.HorizontalAlignment(xaml::HorizontalAlignment::Right);
-                controls::Grid::SetColumn(number, 1);
-                row.Children().Append(number);
-            }
-            node.Content(row);
+            // Store only data. TreeView creates visuals for realized nodes in its template.
+            node.Content(single_threaded_vector<foundation::IInspectable>({
+                box_value(to_hstring(entry.title)),
+                box_value(entry.pageNumber ? to_hstring(entry.pageNumber) : hstring{}),
+                box_value(static_cast<uint32_t>(m_nodes.size())) }));
             parents.resize(entry.depth, nullptr);
             if (parents.empty()) { m_tree.RootNodes().Append(node); }
             else { parents.back().Children().Append(node); }
@@ -349,23 +378,27 @@ namespace winrt::urPDF::implementation
         // Only one small raster at a time competes for the document lock.
         auto session = m_session.lock();
         if (m_busy || !session || m_waiting.empty() || !m_cancel) { return; }
-        auto next = m_waiting.find(m_page - 1);
-        if (next == m_waiting.end()) { next = m_waiting.begin(); }
+        // Prefer visible rows over the ListView virtualization buffer.
+        auto next = m_waiting.begin();
+        double nearest = (std::numeric_limits<double>::max)();
+        for (auto it = m_waiting.begin(); it != m_waiting.end(); ++it)
+        {
+            auto image = it->second;
+            if (!image.IsLoaded()) { continue; }
+            const auto y = image.TransformToVisual(m_pages).TransformPoint({ 0, 0 }).Y;
+            const double distance = std::abs(y + image.ActualHeight() / 2 - m_pages.ActualHeight() / 2);
+            if (distance < nearest) { next = it; nearest = distance; }
+        }
         const int index = next->first;
         const auto bounds = session->m_pageBounds.at(index);
         const urpdf::PageBitmapCacheKey key{ session->m_documentId, index, m_rotation };
+        auto registration = session->m_runtime->Work().TryRegister();
+        if (!registration) { return; }
         m_busy = true;
-        QueueMuPdfWork(session->m_runtime->Work().TryRegister(),
-            [session, key, bounds, cancel = m_cancel]() -> std::optional<SoftwarePageBitmap>
+        QueueMuPdfWork(std::move(registration),
+            [session, key, bounds, cancel = m_cancel]
             {
-                const double size = (std::max)(bounds.x1 - bounds.x0, bounds.y1 - bounds.y0);
-                if (!(size > 0) || cancel->load()) { return {}; }
-                const int scale = LimitedPageRenderScaleBucket(bounds, key.rotation, 440.0 / size);
-                auto context = session->m_runtime->CloneContext();
-                std::lock_guard lock(session->m_documentMutex);
-                if (cancel->load()) { return {}; }
-                return RenderPageToSoftwareBitmap(context.get(), session->m_doc,
-                    key.pageIndex, bounds, scale, key.rotation);
+                return RenderThumbnail(*session, key.pageIndex, bounds, key.rotation, *cancel);
             },
             [this, key, cancel = m_cancel, dispatcher = m_split.DispatcherQueue()](auto result, std::exception_ptr)
             {
@@ -376,7 +409,7 @@ namespace winrt::urPDF::implementation
                     auto waiting = m_waiting.extract(key.pageIndex);
                     if (!waiting.empty() && result && *result)
                     {
-                        auto const& bitmap = (**result).source;
+                        auto const& bitmap = *result;
                         imaging::WriteableBitmap source(bitmap.PixelWidth(), bitmap.PixelHeight());
                         bitmap.CopyToBuffer(source.PixelBuffer());
                         waiting.mapped().Source(source);

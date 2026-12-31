@@ -158,6 +158,7 @@ namespace winrt::urPDF::implementation
                     auto session = SelectedPdfDocument();
                     return session && session->m_layoutLoaded;
                 },
+                .setSidebarFullscreen = [this](bool active) { if (m_sidebar) { m_sidebar->SetFullscreen(active); } },
                 .isTabDragging = [] { return TabController::IsTabDragging(); },
                 .isPageTextDragging = [this] { return m_pageSelectionController && m_pageSelectionController->IsDragging(); },
                 .beginCompleteDeferredPresentation = [this] { CompleteDeferredPresentation(); },

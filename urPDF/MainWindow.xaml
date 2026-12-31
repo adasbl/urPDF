@@ -652,7 +652,7 @@
                                         <DataTemplate>
                                             <StackPanel Width="256" Spacing="6" Padding="0,10">
                                                 <Grid HorizontalAlignment="Center">
-                                                    <Image MaxWidth="196" Height="220" Stretch="Uniform"/>
+                                                    <Image Stretch="Uniform"/>
                                                     <Border BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
                                                             BorderThickness="2" CornerRadius="2" Opacity="0"/>
                                                 </Grid>
@@ -668,8 +668,18 @@
                                     </TreeView.ItemContainerTransitions>
                                     <TreeView.ItemTemplate>
                                         <DataTemplate>
-                                            <TreeViewItem Content="{Binding Content}" HorizontalContentAlignment="Stretch"
-                                                          MinHeight="36" Padding="0,0,10,0"/>
+                                            <TreeViewItem HorizontalContentAlignment="Stretch" MinHeight="36" Padding="0,0,10,0"
+                                                          AutomationProperties.Name="{Binding Content[0]}">
+                                                <Grid ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Content[0]}" TextTrimming="CharacterEllipsis"
+                                                               ToolTipService.ToolTip="{Binding Content[0]}"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Content[1]}" Opacity="0.65"/>
+                                                </Grid>
+                                            </TreeViewItem>
                                         </DataTemplate>
                                     </TreeView.ItemTemplate>
                                 </TreeView>
