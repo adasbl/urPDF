@@ -89,7 +89,7 @@ namespace winrt::urPDF::implementation
         void RestoreViewState(std::shared_ptr<PdfDocumentSession> const& session);
         void CancelPendingViewStateSave();
         void PrepareSidebarResize(double widthChange);
-        void ScrollToPage(int32_t page, double x = -1, double y = 0);
+        bool ScrollToPage(int32_t page, double x = -1, double y = 0);
         void SyncFitPageSplitButtonVisuals();
         void RotateClockwise();
         void RotateCounterclockwise();
@@ -137,6 +137,8 @@ namespace winrt::urPDF::implementation
         std::weak_ptr<PdfDocumentSession> m_presentedSession;
         urpdf::ViewStateGuard m_viewStateGuard;
         bool m_isViewChanging{ false };
+        bool m_pageNavigationPending{};
+        bool m_fitAfterNavigation{};
         std::weak_ptr<PdfDocumentSession> m_pendingLayoutViewSaveSession;
         std::optional<double> m_pendingLayoutViewOffsetX;
         std::optional<double> m_pendingLayoutViewOffsetY;

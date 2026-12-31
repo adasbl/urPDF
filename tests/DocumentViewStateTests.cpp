@@ -223,6 +223,29 @@ namespace urPDFTests
             Assert::IsFalse(CurrentPageNumber(SingleColumn(3), Viewport(0.0, 0.0, 0.0)).has_value(), L"zero zoom");
         }
 
+        TEST_METHOD(RotatedBookmarksStayOnTheDestinationPage)
+        {
+            const auto pages = SingleColumn(10);
+            const double missing = std::numeric_limits<double>::quiet_NaN();
+            for (int angle : { 0, 90, 180, 270 })
+            {
+                const auto fit = urpdf::OutlinePosition(missing, missing, angle);
+                AssertNear(0, fit.x, L"Fit starts at left");
+                AssertNear(0, fit.y, L"Fit starts at top");
+                for (double x : { missing, 0.0, 0.12 })
+                {
+                    const auto point = urpdf::OutlinePosition(x, 0.125, angle);
+                    auto view = Viewport(0, pages[4].y + urpdf::PageTargetOffset(point.y, 800, 700));
+                    Assert::AreEqual(5, CurrentPageNumber(pages, view).value());
+                    Assert::IsTrue(urpdf::PageTargetOffset(point.x, 1200, 700) <= 500);
+                }
+            }
+            AssertNear(100, urpdf::PageTargetOffset(0.125, 800, 500), L"Interior destination");
+            AssertNear(0, urpdf::PageTargetOffset(1, 600, 700), L"Fully visible page");
+            AssertNear(0.75, urpdf::OutlinePosition(0.25, 0.5, 270).y, L"Quarter turn");
+            AssertNear(0.5, urpdf::OutlinePosition(0.25, 0.5, 90).x, L"Quarter turn");
+        }
+
         TEST_METHOD(SidebarMotionCompensatesOnlyTheImmediateLayoutShift)
         {
             using urpdf::SidebarCenteringShift;
