@@ -7,6 +7,7 @@
 #include <winrt/Microsoft.UI.Xaml.Media.Imaging.h>
 #include <atomic>
 #include <map>
+#include <optional>
 #include <memory>
 
 namespace winrt::urPDF::implementation
@@ -27,15 +28,17 @@ namespace winrt::urPDF::implementation
         void SetDocument(std::shared_ptr<PdfDocumentSession> const& session);
         void SetFullscreen(bool active);
         void SetPage(int page);
-        void FinishThumbnailNavigation();
+        void FinishNavigation();
+        void ResumeNavigation();
+        void ClearDocumentCache(std::uint64_t id);
 
     private:
-        void UpdatePane();
+        void UpdatePane(bool allowAnimation = true);
         void Refresh();
         void LoadOutline();
         void ShowOutline();
-        void SelectCurrent();
-        void Navigate(int page, double x = -1, double y = 0);
+        void SelectCurrent(bool scroll = true);
+        void Navigate(int page, std::optional<size_t> entry = {});
         void PumpThumbnails();
         void Cancel();
 
@@ -62,13 +65,18 @@ namespace winrt::urPDF::implementation
         bool m_fullscreen{};
         int m_selectedTab{};
         std::optional<size_t> m_selectedEntry;
-        bool m_navigatingFromThumbnail{};
+        bool m_hasDocument{};
+        bool m_navigating{};
+        struct Destination { int page; std::optional<size_t> entry; };
+        std::optional<Destination> m_pendingNavigation;
         int m_page{}, m_rotation{};
         bool m_busy{};
         std::map<int, winrt::Microsoft::UI::Xaml::UIElement> m_frames;
         std::map<int, controls::Image> m_waiting;
         urpdf::BitmapLru<imaging::WriteableBitmap> m_cache{ 12 * 1024 * 1024 };
         std::shared_ptr<std::vector<urpdf::OutlineEntry> const> m_outline;
-        std::vector<controls::TreeViewNode> m_nodes;
+        using OutlineNodes = std::vector<controls::TreeViewNode>;
+        OutlineNodes m_nodes;
+        std::map<std::uint64_t, OutlineNodes> m_savedNodes;
     };
 }

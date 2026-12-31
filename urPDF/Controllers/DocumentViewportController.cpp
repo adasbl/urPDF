@@ -710,6 +710,7 @@ namespace winrt::urPDF::implementation
             }
             SaveViewState(session);
             if (!isOpening && m_host.renderController) { m_host.renderController->RenderVisiblePagesAsync(); }
+            if (m_host.viewSettled) { m_host.viewSettled(); }
         }
         if (m_host.updateTitleBarPassthroughRegions) { m_host.updateTitleBarPassthroughRegions(); }
         if (m_host.renderController) { m_host.renderController->RequestDpiRefreshIfPending(); }
@@ -758,6 +759,20 @@ namespace winrt::urPDF::implementation
         m_pendingRestoreHasAnchor = true;
         m_viewRestorePhase = ViewRestorePhase::Geometry;
         FinishViewStateChange(session, operation);
+    }
+
+    bool DocumentViewportController::IsPageVisible(int32_t page) const
+    {
+        auto const& rects = winrt::get_self<winrt::urPDF::implementation::PdfPageLayout>(m_host.pagesLayout)->PageRects();
+        if (page < 1 || static_cast<size_t>(page) > rects.size()) { return false; }
+        auto const& rect = rects[page - 1];
+        const auto offset = m_host.pagesRepeater.ActualOffset();
+        auto viewer = m_host.pdfScrollViewer;
+        const double zoom = viewer.ZoomFactor();
+        const double left = (rect.X + offset.x) * zoom - viewer.HorizontalOffset();
+        const double top = (rect.Y + offset.y) * zoom - viewer.VerticalOffset();
+        return left < viewer.ViewportWidth() && left + rect.Width * zoom > 0 &&
+            top < viewer.ViewportHeight() && top + rect.Height * zoom > 0;
     }
 
     bool DocumentViewportController::ScrollToPage(int32_t page, double x, double y)

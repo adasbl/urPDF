@@ -662,6 +662,7 @@
                                     </ListView.ItemTemplate>
                                 </ListView>
                                 <TreeView x:Name="OutlineTree" Grid.Row="1" Margin="4,8"
+                                          CanDragItems="False" CanReorderItems="False" AllowDrop="False"
                                           AutomationProperties.Name="Document outline" Visibility="Collapsed">
                                     <TreeView.ItemContainerTransitions>
                                         <TransitionCollection/>

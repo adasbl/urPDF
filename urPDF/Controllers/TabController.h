@@ -62,6 +62,7 @@ namespace winrt::urPDF::implementation
             std::function<void()> closeWindow;
             std::function<void()> bringToFront;
             std::function<void(std::shared_ptr<PdfDocumentSession> const&)> syncSearchBarToDocument;
+            std::function<void(std::uint64_t)> clearSidebarCache;
             std::function<void()> refreshTabDragRegions;
             std::function<TabController*(controls::TabViewItem const&)> findTabControllerForTab;
             std::function<bool()> isWindowRegistered;

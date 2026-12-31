@@ -56,6 +56,7 @@ namespace winrt::urPDF::implementation
             std::function<int32_t()> displayPageNumber;
             std::function<void(int32_t)> setDisplayPageNumber;
             std::function<void(int32_t)> setDisplayPageCount;
+            std::function<void()> viewSettled;
             std::function<void()> updateTitleBarPassthroughRegions;
         };
 
@@ -89,6 +90,7 @@ namespace winrt::urPDF::implementation
         void RestoreViewState(std::shared_ptr<PdfDocumentSession> const& session);
         void CancelPendingViewStateSave();
         void PrepareSidebarResize(double widthChange);
+        bool IsPageVisible(int32_t page) const;
         bool ScrollToPage(int32_t page, double x = -1, double y = 0);
         void SyncFitPageSplitButtonVisuals();
         void RotateClockwise();

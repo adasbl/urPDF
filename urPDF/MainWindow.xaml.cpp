@@ -372,6 +372,7 @@ namespace winrt::urPDF::implementation
                 .displayPageNumber = [this] { return m_pageNumber; },
                 .setDisplayPageNumber = [this](int32_t value) { DisplayPageNumber(value); },
                 .setDisplayPageCount = [this](int32_t value) { DisplayPageCount(value); },
+                .viewSettled = [this] { if (m_sidebar) { m_sidebar->ResumeNavigation(); } },
                 .updateTitleBarPassthroughRegions = [this] { UpdateTitleBarPassthroughRegions(); }
             });
 
@@ -419,6 +420,7 @@ namespace winrt::urPDF::implementation
                 {
                     SyncSearchBarToDocument(session);
                 },
+                .clearSidebarCache = [this](std::uint64_t id) { if (m_sidebar) { m_sidebar->ClearDocumentCache(id); } },
                 .refreshTabDragRegions = [] { xaml::Application::Current().as<App>()->RefreshTabDragRegions(); },
                 .findTabControllerForTab = [](controls::TabViewItem const& tab) -> TabController*
                 {
@@ -1726,7 +1728,7 @@ namespace winrt::urPDF::implementation
         if (m_documentViewportController)
         {
             m_documentViewportController->HandleScrollViewerViewChanged(sender.as<controls::ScrollViewer>(), args);
-            if (m_sidebar && !args.IsIntermediate()) { m_sidebar->FinishThumbnailNavigation(); }
+            if (m_sidebar && !args.IsIntermediate()) { m_sidebar->FinishNavigation(); }
         }
     }
 
