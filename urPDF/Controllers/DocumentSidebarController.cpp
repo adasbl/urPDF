@@ -20,6 +20,16 @@ namespace winrt::urPDF::implementation
     {
         std::weak_ptr<bool> alive = m_alive;
         m_tabs.SelectedItem(m_tabs.Items().GetAt(0));
+        auto updateToggle = [](foundation::IInspectable const& sender, xaml::RoutedEventArgs const&)
+        {
+            auto button = sender.as<controls::Primitives::ToggleButton>();
+            const bool open = button.IsChecked().Value();
+            button.Content().as<controls::FontIcon>().Glyph(open ? L"\uEA49" : L"\uEA5B");
+            const hstring tooltip = open ? L"Hide sidebar" : L"Show sidebar";
+            controls::ToolTipService::SetToolTip(button, box_value(tooltip));
+        };
+        toggle.Checked(updateToggle);
+        toggle.Unchecked(updateToggle);
         toggle.Click([this, alive](auto const&, auto const&)
         {
             if (alive.expired()) { return; }
