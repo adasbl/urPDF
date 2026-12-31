@@ -121,6 +121,10 @@ namespace urpdf
         PageRect targetRow;
     };
 
+    // Normalized PDF coordinates, with NaN representing an unspecified axis.
+    ScrollOffsets OutlinePosition(double x, double y, int rotation) noexcept;
+    double PageTargetOffset(double fraction, double extent, double viewport) noexcept;
+    double SidebarCenteringShift(double viewportWidth, double contentWidth, double offset, double widthChange) noexcept;
     std::optional<DocumentViewState> CaptureViewAnchor(std::vector<PageRect> const& pages, ViewportGeometry const& viewport);
     // Uses the measured (already rotated/book-view) layout and the applied viewport zoom.
     // Missing/invalid anchors return nullopt; callers restore the document start instead.

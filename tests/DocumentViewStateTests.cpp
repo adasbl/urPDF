@@ -223,6 +223,66 @@ namespace urPDFTests
             Assert::IsFalse(CurrentPageNumber(SingleColumn(3), Viewport(0.0, 0.0, 0.0)).has_value(), L"zero zoom");
         }
 
+        TEST_METHOD(RotatedBookmarksStayOnTheDestinationPage)
+        {
+            const auto pages = SingleColumn(10);
+            const double missing = std::numeric_limits<double>::quiet_NaN();
+            for (int angle : { 0, 90, 180, 270 })
+            {
+                const auto fit = urpdf::OutlinePosition(missing, missing, angle);
+                AssertNear(0, fit.x, L"Fit starts at left");
+                AssertNear(0, fit.y, L"Fit starts at top");
+                for (double x : { missing, 0.0, 0.12 })
+                {
+                    const auto point = urpdf::OutlinePosition(x, 0.125, angle);
+                    auto view = Viewport(0, pages[4].y + urpdf::PageTargetOffset(point.y, 800, 700));
+                    Assert::AreEqual(5, CurrentPageNumber(pages, view).value());
+                    Assert::IsTrue(urpdf::PageTargetOffset(point.x, 1200, 700) <= 500);
+                }
+            }
+            AssertNear(100, urpdf::PageTargetOffset(0.125, 800, 500), L"Interior destination");
+            AssertNear(0, urpdf::PageTargetOffset(1, 600, 700), L"Fully visible page");
+            AssertNear(0.75, urpdf::OutlinePosition(0.25, 0.5, 270).y, L"Quarter turn");
+            AssertNear(0.5, urpdf::OutlinePosition(0.25, 0.5, 90).x, L"Quarter turn");
+        }
+
+        TEST_METHOD(SidebarMotionCompensatesOnlyTheImmediateLayoutShift)
+        {
+            using urpdf::SidebarCenteringShift;
+            AssertNear(152, SidebarCenteringShift(1200, 600, 0, -304), L"Opening with centered page");
+            AssertNear(-152, SidebarCenteringShift(896, 600, 0, 304), L"Closing with centered page");
+            AssertNear(50, SidebarCenteringShift(1200, 1100, 0, -304), L"Only the existing margin disappears");
+            AssertNear(0, SidebarCenteringShift(1200, 1800, 200, -304), L"Zoomed page keeps its offset");
+            AssertNear(-104, SidebarCenteringShift(896, 1800, 704, 304), L"Right edge clamps on close");
+            AssertNear(0, SidebarCenteringShift(720, 600, 0, 0), L"Overlay keeps the same width");
+        }
+
+        TEST_METHOD(SidebarResizeKeepsReadingPositionInSingleAndBookView)
+        {
+            for (bool book : { false, true })
+            {
+                const auto pages = book ? TwoColumns(10) : SingleColumn(5);
+                const auto state = Capture(pages, Viewport(0, 1800, 1.0, 1200));
+                for (double width : { 896.0, 1200.0 })
+                {
+                    for (auto mode : { PageFitMode::Horizontal, PageFitMode::Vertical })
+                    {
+                        const auto fit = CalculatePageFitView(pages, state.anchorPage, book, mode,
+                            width, 700.0, 0.1, 5.0).value();
+                        for (double zoom : { 1.0, fit.zoom })
+                        {
+                            auto view = Viewport(0, 0, zoom, width);
+                            view.scrollableHeight = 4050 * zoom - view.height;
+                            view.offsetY = RestoreViewAnchor(state, pages, view).value().y;
+                            const auto restored = Capture(pages, view);
+                            Assert::AreEqual(state.anchorPage, restored.anchorPage);
+                            AssertNear(state.anchorY, restored.anchorY, L"Same passage after toggling the sidebar");
+                        }
+                    }
+                }
+            }
+        }
+
         TEST_METHOD(RestoresCapturedAnchorInBothAxesAtAppliedZoom)
         {
             const auto pages = SingleColumn(5);

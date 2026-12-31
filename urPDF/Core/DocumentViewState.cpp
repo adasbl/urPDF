@@ -83,6 +83,38 @@ namespace urpdf
         return view;
     }
 
+    ScrollOffsets OutlinePosition(double x, double y, int rotation) noexcept
+    {
+        auto position = [](double value)
+        {
+            return std::isfinite(value) ? std::clamp(value, 0.0, 1.0) : 0.0;
+        };
+        // Apply defaults after rotation so a missing axis always means page start.
+        switch (rotation)
+        {
+        case 90: return { position(1 - y), position(x) };
+        case 180: return { position(1 - x), position(1 - y) };
+        case 270: return { position(y), position(1 - x) };
+        default: return { position(x), position(y) };
+        }
+    }
+
+    double PageTargetOffset(double fraction, double extent, double viewport) noexcept
+    {
+        // Keep the destination page in view even for a bookmark at its far edge.
+        return std::clamp(fraction * extent, 0.0, (std::max)(0.0, extent - viewport));
+    }
+
+    double SidebarCenteringShift(double viewportWidth, double contentWidth, double offset, double widthChange) noexcept
+    {
+        auto left = [=](double width)
+        {
+            if (width >= contentWidth) { return (width - contentWidth) / 2; }
+            return -(std::min)(offset, contentWidth - width);
+        };
+        return left(viewportWidth) - left(viewportWidth + widthChange);
+    }
+
     std::optional<DocumentViewState> CaptureViewAnchor(std::vector<PageRect> const& pages, ViewportGeometry const& viewport)
     {
         const auto view = ToLayoutViewport(viewport);

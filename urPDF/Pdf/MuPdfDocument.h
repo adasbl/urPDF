@@ -9,10 +9,22 @@ extern "C" {
 }
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace urpdf
 {
+    struct OutlineEntry
+    {
+        std::string title;
+        int pageNumber{}; // One-based, zero for headings without a local destination.
+        float x{}, y{};
+        int depth{};
+        bool expanded{};
+    };
+
+    std::vector<OutlineEntry> CollectOutline(fz_context* ctx, fz_document* document, int pageCount);
+
     // Each helper keeps MuPDF's longjmp-based exceptions inside its own frame, away from
     // C++ owners, and reports errors as std::runtime_error.
     // The caller must hold exclusive access to the document.

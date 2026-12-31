@@ -22,12 +22,50 @@
 // Windows SDK / WinRT
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Microsoft.UI.Xaml.Automation.h>
+#include <winrt/Microsoft.UI.Xaml.Media.Animation.h>
 
 namespace controls = winrt::Microsoft::UI::Xaml::Controls;
 namespace media    = winrt::Microsoft::UI::Xaml::Media;
 
 namespace
 {
+    void AnimateSidebarCentering(controls::ScrollViewer const& viewer, double contentWidth, double widthChange)
+    {
+        if (widthChange == 0) { return; }
+        BOOL enabled = TRUE;
+        if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0) && !enabled) { return; }
+
+        const double shift = urpdf::SidebarCenteringShift(viewer.ViewportWidth(), contentWidth,
+            viewer.HorizontalOffset(), widthChange);
+        if (std::abs(shift) < 0.5) { return; }
+
+        // SplitView changes the grid width immediately, then translates ContentRoot
+        // by a full pane width. Undo the immediate centering change and ease it
+        // back to zero with WinUI's OpenInlineLeft / Closed transition.
+        namespace animation = winrt::Microsoft::UI::Xaml::Media::Animation;
+        media::TranslateTransform transform;
+        viewer.RenderTransform(transform);
+        animation::LinearDoubleKeyFrame start;
+        start.KeyTime(animation::KeyTimeHelper::FromTimeSpan(std::chrono::milliseconds(0)));
+        start.Value(shift);
+        animation::KeySpline spline;
+        spline.ControlPoint1({ 0.0f, 0.35f });
+        spline.ControlPoint2({ 0.15f, 1.0f });
+        animation::SplineDoubleKeyFrame end;
+        end.KeySpline(spline);
+        end.KeyTime(animation::KeyTimeHelper::FromTimeSpan(std::chrono::milliseconds(widthChange < 0 ? 200 : 100)));
+        end.Value(0);
+        animation::DoubleAnimationUsingKeyFrames motion;
+        motion.KeyFrames().Append(start);
+        motion.KeyFrames().Append(end);
+        motion.FillBehavior(animation::FillBehavior::Stop);
+        animation::Storyboard::SetTarget(motion, transform);
+        animation::Storyboard::SetTargetProperty(motion, L"X");
+        animation::Storyboard storyboard;
+        storyboard.Children().Append(motion);
+        storyboard.Begin();
+    }
+
     void ZoomAroundViewportCenter(controls::ScrollViewer const& scrollViewer, float targetZoom)
     {
         const double currentZoom = scrollViewer.ZoomFactor();
@@ -457,6 +495,8 @@ namespace winrt::urPDF::implementation
         m_viewOperationReady = false;
         m_layoutViewSaveQueued = false;
         m_isViewChanging = false;
+        m_pageNavigationPending = false;
+        m_fitAfterNavigation = false;
     }
 
     void DocumentViewportController::QueuePendingViewStateSave()
@@ -530,7 +570,19 @@ namespace winrt::urPDF::implementation
             const double minZoom = scrollViewer.MinZoomFactor();
             const double maxZoom = scrollViewer.MaxZoomFactor();
             double zoom = std::isfinite(target.zoom) && target.zoom > 0.0 ? target.zoom : 1.0;
-            if (!m_pendingRestoreHasAnchor && session->m_pagecount > 0)
+            if ((m_pendingRestoreHasAnchor || m_pendingPageFit) && session->m_activeFit)
+            {
+                std::vector<urpdf::PageRect> pages;
+                urpdf::ViewportGeometry viewport;
+                ReadViewGeometry(session, pages, viewport);
+                if (auto fit = urpdf::CalculatePageFitView(pages,
+                    m_pendingPageFit ? m_pendingPageFit->pageNumber : target.anchorPage, target.bookView,
+                    *session->m_activeFit, viewport.width, viewport.height, minZoom, maxZoom))
+                {
+                    zoom = fit->zoom;
+                }
+            }
+            else if (!m_pendingRestoreHasAnchor && session->m_pagecount > 0)
             {
                 std::vector<urpdf::PageRect> pages;
                 urpdf::ViewportGeometry viewport;
@@ -658,24 +710,103 @@ namespace winrt::urPDF::implementation
             }
             SaveViewState(session);
             if (!isOpening && m_host.renderController) { m_host.renderController->RenderVisiblePagesAsync(); }
+            if (m_host.viewSettled) { m_host.viewSettled(); }
         }
         if (m_host.updateTitleBarPassthroughRegions) { m_host.updateTitleBarPassthroughRegions(); }
         if (m_host.renderController) { m_host.renderController->RequestDpiRefreshIfPending(); }
     }
 
-    void DocumentViewportController::ScrollToPage(int32_t page)
+    void DocumentViewportController::PrepareSidebarResize(double widthChange)
+    {
+        auto session = m_presentedSession.lock();
+        if (!session || !HasViewGeometry(session)) { return; }
+        auto viewer = m_host.pdfScrollViewer;
+        viewer.RenderTransform(nullptr);
+        if (session->m_activeFit != urpdf::PageFitMode::Horizontal)
+        {
+            AnimateSidebarCentering(viewer, m_host.pagesRepeater.ActualWidth() * viewer.ZoomFactor(), widthChange);
+        }
+
+        if (m_viewStateGuard.IsPending())
+        {
+            // A second resize can arrive after the previous target zoom was computed.
+            if (m_pendingLayoutViewSaveSession.lock() == session &&
+                (m_pendingRestoreState || m_pendingPageFit) && m_viewRestorePhase != ViewRestorePhase::Layout)
+            {
+                if (!m_pendingRestoreState) { m_pendingRestoreState = session->m_viewState; }
+                m_pendingRestoreHasAnchor = session->m_hasViewAnchor;
+                m_pendingLayoutViewOffsetX.reset();
+                m_pendingLayoutViewOffsetY.reset();
+                m_pendingLayoutViewZoom.reset();
+                m_pendingViewSnapshot.reset();
+                m_viewRestorePhase = ViewRestorePhase::Geometry;
+                QueuePendingViewStateSave();
+            }
+            return;
+        }
+        // Never restore a transient position from an animated ChangeView.
+        if (m_pageNavigationPending || m_isViewChanging)
+        {
+            m_fitAfterNavigation = session->m_activeFit.has_value();
+            return;
+        }
+        SaveViewState(session);
+        if (!session->m_hasViewAnchor) { return; }
+
+        // Reuse the measured pages. The next layout pass supplies the new viewport.
+        auto operation = DeferViewStateSave(session, true);
+        m_pendingRestoreState = session->m_viewState;
+        m_pendingRestoreHasAnchor = true;
+        m_viewRestorePhase = ViewRestorePhase::Geometry;
+        FinishViewStateChange(session, operation);
+    }
+
+    bool DocumentViewportController::IsPageVisible(int32_t page) const
+    {
+        auto const& rects = winrt::get_self<winrt::urPDF::implementation::PdfPageLayout>(m_host.pagesLayout)->PageRects();
+        if (page < 1 || static_cast<size_t>(page) > rects.size()) { return false; }
+        auto const& rect = rects[page - 1];
+        const auto offset = m_host.pagesRepeater.ActualOffset();
+        auto viewer = m_host.pdfScrollViewer;
+        const double zoom = viewer.ZoomFactor();
+        const double left = (rect.X + offset.x) * zoom - viewer.HorizontalOffset();
+        const double top = (rect.Y + offset.y) * zoom - viewer.VerticalOffset();
+        return left < viewer.ViewportWidth() && left + rect.Width * zoom > 0 &&
+            top < viewer.ViewportHeight() && top + rect.Height * zoom > 0;
+    }
+
+    bool DocumentViewportController::ScrollToPage(int32_t page, double x, double y)
     {
         auto const& pageRects = winrt::get_self<winrt::urPDF::implementation::PdfPageLayout>(m_host.pagesLayout)->PageRects();
-        if (page < 1 || static_cast<std::size_t>(page) > pageRects.size()) { return; }
+        if (page < 1 || static_cast<std::size_t>(page) > pageRects.size()) { return false; }
 
         auto scrollViewer = m_host.pdfScrollViewer;
         const double zoom = scrollViewer.ZoomFactor();
-        if (!std::isfinite(zoom) || zoom <= 0.0) { return; }
+        if (!std::isfinite(zoom) || zoom <= 0.0) { return false; }
 
-        const double pageTop = (pageRects[page - 1].Y + m_host.pagesRepeater.ActualOffset().y) * zoom;
+        const auto& rect = pageRects[page - 1];
+        const auto offset = m_host.pagesRepeater.ActualOffset();
+        const double pageTop = (rect.Y + offset.y) * zoom +
+            urpdf::PageTargetOffset(y, rect.Height * zoom, scrollViewer.ViewportHeight());
         const double targetOffset = std::clamp(pageTop, 0.0, (std::max)(0.0, scrollViewer.ScrollableHeight()));
+        const double left = (rect.X + offset.x + rect.Width * x) * zoom;
+        const double currentX = scrollViewer.HorizontalOffset();
+        const bool outside = x >= 0 && (left < currentX || left > currentX + scrollViewer.ViewportWidth());
+        const double pageLeft = (rect.X + offset.x) * zoom +
+            urpdf::PageTargetOffset(x, rect.Width * zoom, scrollViewer.ViewportWidth());
+        const double targetX = outside ? std::clamp(pageLeft, 0.0, (std::max)(0.0, scrollViewer.ScrollableWidth())) : currentX;
+        if (std::abs(targetX - currentX) < 0.5 && std::abs(targetOffset - scrollViewer.VerticalOffset()) < 0.5)
+        {
+            return false;
+        }
         if (m_host.renderController) { m_host.renderController->NotifyNavigation(); }
-        scrollViewer.ChangeView(nullptr, targetOffset, nullptr);
+        m_pageNavigationPending = true;
+        if (!scrollViewer.ChangeView(outside ? winrt::box_value(targetX).as<foundation::IReference<double>>() : nullptr,
+            targetOffset, nullptr))
+        {
+            m_pageNavigationPending = false;
+        }
+        return m_pageNavigationPending;
     }
 
     void DocumentViewportController::HandlePageNumberBoxValueChanged(controls::NumberBoxValueChangedEventArgs const& args)
@@ -736,6 +867,7 @@ namespace winrt::urPDF::implementation
     {
         if (m_host.selectionController) { m_host.selectionController->ClearLastPageTextClick(); }
         m_isViewChanging = args.IsIntermediate();
+        if (!m_isViewChanging) { m_pageNavigationPending = false; }
         if (m_viewStateGuard.IsPending())
         {
             m_pendingViewSnapshot.reset();
@@ -749,6 +881,7 @@ namespace winrt::urPDF::implementation
         {
             if (m_presentedSession.lock() != session || !m_viewStateGuard.CanSave(session->m_documentId)) { return; }
 
+            if (std::abs(currentZoom - session->m_viewState.zoom) > 0.00001) { session->m_activeFit.reset(); }
             if (m_host.renderController) { m_host.renderController->TryRecordFirstVisiblePage(session); }
 
             const bool isOpening = m_host.isOpeningDocument && m_host.isOpeningDocument();
@@ -759,6 +892,10 @@ namespace winrt::urPDF::implementation
 
             SaveViewState(session);
             UpdatePageCounter(session);
+            if (!m_isViewChanging && std::exchange(m_fitAfterNavigation, false) && session->m_activeFit)
+            {
+                PrepareSidebarResize(0);
+            }
 
             if (!isOpening && m_host.renderController)
             {
@@ -799,6 +936,7 @@ namespace winrt::urPDF::implementation
             m_host.selectionController->ClearPageImageSelection(session);
         }
         const auto operation = DeferViewStateSave(session);
+        session->m_activeFit.reset();
         session->m_viewState.rotation = NormalizeRotation(session->m_viewState.rotation + degrees);
 
         const std::uint64_t generation = session->m_renderGeneration.fetch_add(1, std::memory_order_acq_rel) + 1;
@@ -920,6 +1058,7 @@ namespace winrt::urPDF::implementation
         if (m_host.renderController) { m_host.renderController->CancelPendingZoomRender(); }
         // Fit keeps the same document and rotation. Leave the old tiles for the normal zoom swap.
         const auto operation = DeferViewStateSave(session, true);
+        session->m_activeFit = mode;
         m_pendingPageFit = PendingPageFit{ currentPage, session->m_viewState.bookView };
         m_pendingLayoutViewZoom = static_cast<float>(fit->zoom);
         m_viewRestorePhase = ViewRestorePhase::Zoom;

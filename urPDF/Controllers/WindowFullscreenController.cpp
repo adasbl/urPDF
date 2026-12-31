@@ -757,6 +757,7 @@ namespace winrt::urPDF::implementation
         if (IsClosed()) { return; }
 
         HideFullscreenExitButton();
+        if (m_host.setSidebarFullscreen) { m_host.setSidebarFullscreen(fullscreen); }
         if (fullscreen)
         {
             m_host.titleBarRow.Height(xaml::GridLength{ 0.0, xaml::GridUnitType::Pixel });

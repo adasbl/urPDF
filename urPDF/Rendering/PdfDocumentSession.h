@@ -7,6 +7,7 @@
 #include "Core/PageSearch.h"
 #include "Core/PageText.h"
 #include "Pdf/MuPdfRuntime.h"
+#include "Pdf/MuPdfDocument.h"
 #include "Rendering/PageRenderTypes.h"
 #include "Rendering/PdfPixmap.h"
 
@@ -54,12 +55,14 @@ namespace winrt::urPDF::implementation
         std::optional<urpdf::WordSelectionPoints> m_wordSelectionPoints;
         std::optional<urpdf::PageImageSelection> m_selectedImage;
         std::optional<urpdf::PendingTextPosition> m_pendingImageClick;
+        std::shared_ptr<std::vector<urpdf::OutlineEntry> const> m_outline;
         urpdf::DocumentSearchState m_search;
         std::shared_ptr<std::atomic<bool>> m_searchCancelled;
         bool m_searchBarOpen{ false };
         std::wstring m_searchDraftQuery;
         int32_t m_currentPageIndex = { 1 };
         urpdf::DocumentViewState m_viewState{};
+        std::optional<urpdf::PageFitMode> m_activeFit;
         bool m_hasViewAnchor{ false };
         double m_renderZoom{ 1.0 };
         // Layout DIPs per unscaled DIP; see urpdf::CalculateBaseLayoutScale.

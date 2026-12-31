@@ -128,6 +128,30 @@ namespace winrt::urPDF::implementation
         return true;
     }
 
+    graphics::SoftwareBitmap RenderThumbnail(PdfDocumentSession& session,
+        int index, fz_rect bounds, int rotation, std::atomic<bool> const& cancel)
+    {
+        const double size = (std::max)(bounds.x1 - bounds.x0, bounds.y1 - bounds.y0);
+        if (!(size > 0) || cancel.load()) { return nullptr; }
+        const int bucket = LimitedPageRenderScaleBucket(bounds, rotation, 440.0 / size);
+        fz_matrix transform;
+        fz_irect box;
+        if (!TryPageRasterBounds(bounds, rotation, bucket, transform, box)) { return nullptr; }
+
+        // Record under the document lock, then rasterize and copy independently.
+        // Do not retain display lists for every page visited in the sidebar.
+        PdfTilePage page(session.m_runtime, index);
+        graphics::SoftwareBitmap bitmap{ nullptr };
+        page.WithDisplayList(session.m_documentMutex, session.m_doc, [&] { return cancel.load(); },
+            [&](fz_context* ctx, bool, auto)
+            {
+                auto pix = page.Render(ctx, bucket, rotation, { box.x0, box.y0, box.x1, box.y1 });
+                if (cancel.load()) { fz_drop_pixmap(ctx, pix); return; }
+                bitmap = CopyAndDropPixmap(ctx, pix);
+            });
+        return bitmap;
+    }
+
     std::optional<SoftwarePageBitmap> RenderPageToSoftwareBitmap(
         fz_context* ctx, fz_document* doc, int pageIndex, fz_rect pageBounds, int renderScaleBucket, int rotation, double* copyMs)
     {

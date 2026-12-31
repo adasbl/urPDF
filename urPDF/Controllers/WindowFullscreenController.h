@@ -55,6 +55,7 @@ namespace winrt::urPDF::implementation
             std::function<void()> activateWindow;
             std::function<bool()> isClosed;
             std::function<bool()> hasActiveDocument;
+            std::function<void(bool)> setSidebarFullscreen;
             std::function<bool()> isTabDragging;
             std::function<bool()> isPageTextDragging;
             std::function<void()> beginCompleteDeferredPresentation;

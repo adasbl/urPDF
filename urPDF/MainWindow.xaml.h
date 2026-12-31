@@ -35,6 +35,7 @@ namespace winrt::urPDF::implementation
     class DefaultViewerPromptController;
     class DocumentOpenController;
     class DocumentSearchController;
+    class DocumentSidebarController;
     class DocumentViewportController;
     class PageImageExporter;
     class PageOverlayController;
@@ -209,6 +210,7 @@ namespace winrt::urPDF::implementation
         std::unique_ptr<DocumentSearchController> m_documentSearchController;
         std::unique_ptr<PageImageExporter> m_pageImageExporter;
         std::unique_ptr<PageSelectionController> m_pageSelectionController;
+        std::unique_ptr<DocumentSidebarController> m_sidebar;
         std::unique_ptr<DocumentViewportController> m_documentViewportController;
         std::unique_ptr<DocumentOpenController> m_documentOpenController;
         std::unique_ptr<TabController> m_tabController;

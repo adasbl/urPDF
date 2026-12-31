@@ -193,6 +193,7 @@ namespace winrt::urPDF::implementation
         {
             targetTab = nullptr;
         }
+        const bool append = !targetTab;
         if (targetTab)
         {
             targetTab.Content(nullptr);
@@ -200,9 +201,7 @@ namespace winrt::urPDF::implementation
         else
         {
             targetTab = CreateTabItem();
-            tabView.TabItems().Append(targetTab);
         }
-        if (tabView.SelectedItem() != targetTab) { tabView.SelectedItem(targetTab); }
         outLoadingTabItem = targetTab;
         if (m_host.viewportController) { m_host.viewportController->SavePresentedViewState(); }
         targetTab.Header(winrt::box_value(session->m_fileName));
@@ -210,6 +209,22 @@ namespace winrt::urPDF::implementation
         tabIcon.Symbol(controls::Symbol::Document);
         targetTab.IconSource(tabIcon);
         m_openedTabs[targetTab] = session;
+        // Appending the first tab can synchronously select it.
+        if (append)
+        {
+            try { tabView.TabItems().Append(targetTab); }
+            catch (...)
+            {
+                m_openedTabs.erase(targetTab);
+                throw;
+            }
+            if (tabView.SelectedItem() == targetTab) { return; }
+        }
+        if (tabView.SelectedItem() != targetTab)
+        {
+            tabView.SelectedItem(targetTab);
+            return;
+        }
         if (m_host.viewportController) { m_host.viewportController->RestoreViewState(session); }
         if (m_host.syncSearchBarToDocument) { m_host.syncSearchBarToDocument(session); }
     }
@@ -361,6 +376,7 @@ namespace winrt::urPDF::implementation
         if (m_host.viewportController) { m_host.viewportController->DetachSessionPresentation(session); }
 
         if (m_host.renderController) { m_host.renderController->ClearDocumentCache(session->m_documentId); }
+        if (m_host.clearSidebarCache) { m_host.clearSidebarCache(session->m_documentId); }
         if (m_host.overlayController) { m_host.overlayController->ClearPageOverlays(session->m_documentId); }
         if (m_host.renderController) { m_host.renderController->ReleaseSlotsOutsideRange(session); }
         for (auto& slot : session->m_renderedPages)
@@ -735,6 +751,7 @@ namespace winrt::urPDF::implementation
             openedTab->second->CancelWork();
             if (m_host.overlayController) { m_host.overlayController->ClearPageOverlays(openedTab->second->m_documentId); }
             if (m_host.renderController) { m_host.renderController->ClearDocumentCache(openedTab->second->m_documentId); }
+            if (m_host.clearSidebarCache) { m_host.clearSidebarCache(openedTab->second->m_documentId); }
             m_openedTabs.erase(openedTab);
         }
 
