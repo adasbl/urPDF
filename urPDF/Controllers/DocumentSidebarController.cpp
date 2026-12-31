@@ -2,6 +2,7 @@
 #include "Controllers/DocumentSidebarController.h"
 #include "Controllers/DocumentViewportController.h"
 #include "Rendering/MuPdfWorkQueue.h"
+#include "Rendering/PdfPageRasterizer.h"
 #include <winrt/Microsoft.UI.Xaml.Automation.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include <algorithm>
@@ -87,6 +88,8 @@ namespace winrt::urPDF::implementation
     {
         if (m_cancel) { m_cancel->store(true); }
         m_cancel.reset();
+        m_waiting.clear();
+        m_busy = false;
     }
 
     void DocumentSidebarController::SetDocument(std::shared_ptr<PdfDocumentSession> const& session)
@@ -99,6 +102,7 @@ namespace winrt::urPDF::implementation
         m_outline.reset();
         m_nodes.clear();
         m_tree.RootNodes().Clear();
+        m_cache.Clear();
         m_toggle.IsEnabled(session && session->m_pagecount > 0);
         const bool wasOpen = m_split.IsPaneOpen();
         UpdatePane();
@@ -261,5 +265,48 @@ namespace winrt::urPDF::implementation
             m_nodes[i].IsExpanded((*m_outline)[i].expanded);
         }
         SelectCurrent();
+    }
+
+    void DocumentSidebarController::PumpThumbnails()
+    {
+        // Only one small raster at a time competes for the document lock.
+        auto session = m_session.lock();
+        if (m_busy || !session || m_waiting.empty() || !m_cancel) { return; }
+        auto next = m_waiting.find(m_page - 1);
+        if (next == m_waiting.end()) { next = m_waiting.begin(); }
+        const int index = next->first;
+        const auto bounds = session->m_pageBounds.at(index);
+        const urpdf::PageBitmapCacheKey key{ session->m_documentId, index, m_rotation };
+        m_busy = true;
+        QueueMuPdfWork(session->m_runtime->Work().TryRegister(),
+            [session, key, bounds, cancel = m_cancel]() -> std::optional<SoftwarePageBitmap>
+            {
+                const double size = (std::max)(bounds.x1 - bounds.x0, bounds.y1 - bounds.y0);
+                if (!(size > 0) || cancel->load()) { return {}; }
+                const int scale = LimitedPageRenderScaleBucket(bounds, key.rotation, 440.0 / size);
+                auto context = session->m_runtime->CloneContext();
+                std::lock_guard lock(session->m_documentMutex);
+                if (cancel->load()) { return {}; }
+                return RenderPageToSoftwareBitmap(context.get(), session->m_doc,
+                    key.pageIndex, bounds, scale, key.rotation);
+            },
+            [this, key, cancel = m_cancel, dispatcher = m_split.DispatcherQueue()](auto result, std::exception_ptr)
+            {
+                TryPublishResult(dispatcher, cancel, [this, key, cancel, result = std::move(result)]
+                {
+                    if (cancel->load()) { return; }
+                    m_busy = false;
+                    auto waiting = m_waiting.extract(key.pageIndex);
+                    if (!waiting.empty() && result && *result)
+                    {
+                        auto const& bitmap = (**result).source;
+                        imaging::WriteableBitmap source(bitmap.PixelWidth(), bitmap.PixelHeight());
+                        bitmap.CopyToBuffer(source.PixelBuffer());
+                        waiting.mapped().Source(source);
+                        m_cache.Store(key, source, source.PixelBuffer().Capacity());
+                    }
+                    PumpThumbnails();
+                });
+            });
     }
 }

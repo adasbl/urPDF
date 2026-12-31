@@ -34,6 +34,7 @@ namespace winrt::urPDF::implementation
         void ShowOutline();
         void SelectCurrent();
         void Navigate(int page, double x = 0, double y = 0);
+        void PumpThumbnails();
         void Cancel();
 
         DocumentViewportController& m_viewport;
@@ -48,6 +49,9 @@ namespace winrt::urPDF::implementation
         std::shared_ptr<std::atomic<bool>> m_cancel;
         bool m_open{};
         int m_page{}, m_rotation{};
+        bool m_busy{};
+        std::map<int, controls::Image> m_waiting;
+        urpdf::BitmapLru<imaging::WriteableBitmap> m_cache{ 12 * 1024 * 1024 };
         std::optional<std::vector<urpdf::OutlineEntry>> m_outline;
         std::vector<controls::TreeViewNode> m_nodes;
     };
