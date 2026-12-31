@@ -388,6 +388,38 @@ namespace urpdf
         return pageBounds;
     }
 
+    std::vector<OutlineEntry> CollectOutline(fz_context* ctx, fz_document* document, int pageCount)
+    {
+        fz_outline* root = nullptr;
+        fz_try(ctx) { root = fz_load_outline(ctx, document); }
+        fz_catch(ctx) { ThrowMuPdfError(ctx); }
+
+        auto drop = [ctx](fz_outline* tree) { fz_drop_outline(ctx, tree); };
+        std::unique_ptr<fz_outline, decltype(drop)> owner(root, drop);
+        std::vector<OutlineEntry> entries;
+        std::vector<fz_outline*> siblings;
+        for (auto node = root; node;)
+        {
+            const int index = node->page.page;
+            const bool local = node->page.chapter == 0 && index >= 0 && index < pageCount;
+            entries.push_back({ node->title ? node->title : "", local ? index + 1 : 0,
+                node->x, node->y, static_cast<int>(siblings.size()), node->is_open != 0 });
+            if (node->down)
+            {
+                siblings.push_back(node->next);
+                node = node->down;
+                continue;
+            }
+            node = node->next;
+            while (!node && !siblings.empty())
+            {
+                node = siblings.back();
+                siblings.pop_back();
+            }
+        }
+        return entries;
+    }
+
     std::vector<PageLink> CollectPageLinks(fz_context* ctx, fz_document* document, int pageIndex)
     {
         const int pageCount = CountDocumentPages(ctx, document);

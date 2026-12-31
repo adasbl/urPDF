@@ -1,5 +1,6 @@
 #include "CppUnitTest.h"
 #include "TemporaryPdf.h"
+#include "TileBoundaryPdf.h"
 #include "Core/BackgroundWork.h"
 #include "Pdf/MuPdfDocument.h"
 #include "Pdf/MuPdfRuntime.h"
@@ -108,6 +109,36 @@ namespace urPDFTests
     TEST_CLASS(MuPdfDocumentTests)
     {
     public:
+        TEST_METHOD(OutlineIsEmptyWithoutBookmarks)
+        {
+            const TemporaryPdf fixture(TestPdf);
+            TestTab tab(std::make_shared<urpdf::MuPdfRuntime>(), fixture.Utf8Path());
+            tab.Open();
+            Assert::IsTrue(urpdf::CollectOutline(tab.context.get(), tab.document, 1).empty());
+        }
+
+        TEST_METHOD(OutlinePreservesNestedHeadingsAndDestinations)
+        {
+            const TemporaryPdf fixture(BuildRasterTestPdf<6>({
+                "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>",
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+                "<< /Type /Outlines /First 5 0 R /Last 5 0 R /Count 2 >>",
+                "<< /Title (Part) /Parent 4 0 R /First 6 0 R /Last 6 0 R /Count 1 >>",
+                "<< /Title (Chapter) /Parent 5 0 R /Dest [3 0 R /XYZ 0 75 0] >>"
+            }));
+            TestTab tab(std::make_shared<urpdf::MuPdfRuntime>(), fixture.Utf8Path());
+            tab.Open();
+            auto entries = urpdf::CollectOutline(tab.context.get(), tab.document, 1);
+            Assert::AreEqual<size_t>(2, entries.size());
+            Assert::AreEqual(0, entries[0].pageNumber);
+            Assert::IsTrue(entries[0].expanded);
+            Assert::AreEqual(1, entries[1].depth);
+            Assert::AreEqual(1, entries[1].pageNumber);
+            Assert::IsTrue(entries[1].title == "Chapter");
+            Assert::AreEqual(25.f, entries[1].y, 0.01f);
+        }
+
         TEST_METHOD(TemporaryDocumentsHaveIndependentLifetimes)
         {
             const TemporaryPdf first(TestPdf);
