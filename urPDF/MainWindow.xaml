@@ -645,6 +645,9 @@
                                 </Border>
                                 <ListView x:Name="ThumbnailList" Grid.Row="1" IsItemClickEnabled="True"
                                           AutomationProperties.Name="Page thumbnails" SelectionMode="Single">
+                                    <ListView.ItemContainerTransitions>
+                                        <TransitionCollection/>
+                                    </ListView.ItemContainerTransitions>
                                     <ListView.ItemTemplate>
                                         <DataTemplate>
                                             <StackPanel Width="256" Spacing="6" Padding="0,10">
@@ -660,6 +663,9 @@
                                 </ListView>
                                 <TreeView x:Name="OutlineTree" Grid.Row="1" Margin="4,8"
                                           AutomationProperties.Name="Document outline" Visibility="Collapsed">
+                                    <TreeView.ItemContainerTransitions>
+                                        <TransitionCollection/>
+                                    </TreeView.ItemContainerTransitions>
                                     <TreeView.ItemTemplate>
                                         <DataTemplate>
                                             <TreeViewItem Content="{Binding Content}" HorizontalContentAlignment="Stretch"

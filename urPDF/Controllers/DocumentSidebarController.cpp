@@ -4,8 +4,10 @@
 #include "Rendering/MuPdfWorkQueue.h"
 #include "Rendering/PdfPageRasterizer.h"
 #include <winrt/Microsoft.UI.Xaml.Automation.h>
+#include <winrt/Microsoft.UI.Xaml.Media.Animation.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 namespace winrt::urPDF::implementation
@@ -48,7 +50,30 @@ namespace winrt::urPDF::implementation
         });
         tabs.SelectionChanged([this, alive](auto const&, auto const&)
         {
-            if (!alive.expired()) { Refresh(); }
+            if (alive.expired()) { return; }
+            Refresh();
+            if (!m_split.IsPaneOpen()) { return; }
+
+            BOOL enabled = TRUE;
+            if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0) && !enabled) { return; }
+
+            // Fade only on tab changes, independent of when individual rows arrive.
+            namespace animation = xaml::Media::Animation;
+            animation::Storyboard transition;
+            auto fade = [&](xaml::UIElement const& target)
+            {
+                animation::DoubleAnimation opacity;
+                opacity.From(0.0);
+                opacity.To(1.0);
+                opacity.Duration(xaml::DurationHelper::FromTimeSpan(std::chrono::milliseconds(120)));
+                opacity.FillBehavior(animation::FillBehavior::Stop);
+                animation::Storyboard::SetTarget(opacity, target);
+                animation::Storyboard::SetTargetProperty(opacity, L"Opacity");
+                transition.Children().Append(opacity);
+            };
+            if (m_tabs.SelectedIndex() == 0) { fade(m_pages); }
+            else { fade(m_tree); fade(m_status); }
+            transition.Begin();
         });
         pages.ItemClick([this, alive](auto const&, controls::ItemClickEventArgs const& args)
         {
