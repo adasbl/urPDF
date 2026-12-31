@@ -139,6 +139,32 @@ namespace urPDFTests
             Assert::AreEqual(25.f, entries[1].y, 0.01f);
         }
 
+        TEST_METHOD(OutlineRestoresDepthAndIgnoresExternalTargets)
+        {
+            const TemporaryPdf fixture(BuildRasterTestPdf<9>({
+                "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>",
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+                "<< /Type /Outlines /First 5 0 R /Last 9 0 R /Count 3 >>",
+                "<< /Title (Part) /Parent 4 0 R /First 6 0 R /Last 6 0 R /Count -2 /Next 8 0 R >>",
+                "<< /Title (Chapter) /Parent 5 0 R /First 7 0 R /Last 7 0 R /Count 1 /Dest [3 0 R /Fit] >>",
+                "<< /Title (Section) /Parent 6 0 R /Dest [3 0 R /FitH 70] >>",
+                "<< /Title <FEFF014100F30064017A> /Parent 4 0 R /Prev 5 0 R /Next 9 0 R /Dest [3 0 R /XYZ null null null] >>",
+                "<< /Title (Site) /Parent 4 0 R /Prev 8 0 R /A << /S /URI /URI (https://example.org) >> >>"
+            }));
+            TestTab tab(std::make_shared<urpdf::MuPdfRuntime>(), fixture.Utf8Path());
+            tab.Open();
+            auto entries = urpdf::CollectOutline(tab.context.get(), tab.document, 1);
+            Assert::AreEqual<size_t>(5, entries.size());
+            Assert::IsFalse(entries[0].expanded);
+            Assert::AreEqual(1, entries[1].pageNumber);
+            Assert::AreEqual(2, entries[2].depth);
+            Assert::AreEqual(0, entries[3].depth);
+            Assert::IsTrue(entries[3].title == "\xC5\x81\xC3\xB3" "d\xC5\xBA");
+            Assert::AreEqual(0, entries[4].pageNumber);
+            Assert::AreEqual(0, urpdf::CollectOutline(tab.context.get(), tab.document, 0)[1].pageNumber);
+        }
+
         TEST_METHOD(TemporaryDocumentsHaveIndependentLifetimes)
         {
             const TemporaryPdf first(TestPdf);
