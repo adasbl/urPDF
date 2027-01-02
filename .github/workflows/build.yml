@@ -11,8 +11,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.workflow }}-${{ github.ref }}
-  # Never cancel a push to main: it may be the release build.
+  # A release waiting for Store approval must not block later main builds.
+  group: build-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -365,8 +365,8 @@ jobs:
           $null = New-Item -ItemType Directory -Force -Path out/release
           Copy-Item -LiteralPath out/installer/bin/Release/urPDF.msi -Destination "out/release/urPDF-$version-x64.msi"
 
-          $store = Get-ChildItem -LiteralPath out/store/x64/Release/packages -Filter '*.msixupload' | Select-Object -First 1
-          if (-not $store) { throw 'The Store .msixupload package was not produced.' }
+          $store = @(Get-ChildItem -LiteralPath out/store/x64/Release/packages -File -Filter '*.msixupload')
+          if ($store.Count -ne 1) { throw 'Expected exactly one Store package.' }
           Copy-Item -LiteralPath $store.FullName -Destination out/release/
 
       - name: Upload MSI installer
@@ -378,8 +378,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      # Submit this file in Partner Center. Its manifest Identity must match the reserved
-      # Store name and publisher (Package.appxmanifest) before the first submission.
       - name: Upload Microsoft Store package
         if: steps.release.outputs.release == 'true' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7
@@ -409,6 +407,15 @@ jobs:
             out/ci/test-results
           if-no-files-found: warn
           retention-days: 5
+
+  publish-store:
+    needs: build
+    if: needs.build.outputs.release == 'true' && !startsWith(needs.build.outputs.version, '0.')
+    uses: ./.github/workflows/microsoft-store.yml
+    secrets:
+      MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+    with:
+      mode: publish
 
   release:
     name: Publish GitHub Release

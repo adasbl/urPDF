@@ -127,3 +127,17 @@ A push to `main` whose top commit subject matches **`bump: version X.Y.Z`** trig
 ### Manual artifact builds
 
 Running the workflow manually via **Actions > Build and test > Run workflow** (`workflow_dispatch`) produces full-release `msi-installer` and `msix-store-upload` workflow artifacts without creating a git tag or publishing a GitHub Release.
+
+## Microsoft Store updates
+
+The [Microsoft Store workflow](../.github/workflows/microsoft-store.yml) uses the GitHub environment `microsoft-store`. Restrict it to the `main` branch, require a reviewer, and disable administrator bypass. A solo maintainer needs self-review enabled. Keep the Partner Center application's secret in the environment secret `MSSTORE_CLIENT_SECRET`. Set environment variables `MSSTORE_TENANT_ID`, `MSSTORE_CLIENT_ID`, `MSSTORE_SELLER_ID` and `MSSTORE_PRODUCT_ID`. Follow [Microsoft's setup guide](https://learn.microsoft.com/en-us/windows/apps/publish/msstore-dev-cli/github-actions?tabs=msix) for the Entra application and publish the first version in Partner Center.
+
+### Verify access
+
+Select **Actions > Microsoft Store > Run workflow** on `main`, then **Review deployments** and approve the environment. This always runs `verify`. It reads the product, checks the package identity and checks for a published version and any pending submission. It cannot confirm write permission. It does not build, upload or create a draft. Repeat after rotating credentials.
+
+### Publish a stable release
+
+For a stable release commit, **Build and test** automatically calls `publish` after the build succeeds, independently of the GitHub Release job. PRs, 0.x releases and manual builds never submit updates. Check the commit and version before approving the Store deployment. The job repeats verification and submits the same `msix-store-upload` artifact for certification. Track certification and availability in Partner Center.
+
+Avoid concurrent edits in Partner Center. If verification finds a pending submission or publication fails, check Partner Center before retrying. Resolve any draft or wait for certification. Only rerun the Store job if the version was not already submitted and the original artifact is still available (14 days).
