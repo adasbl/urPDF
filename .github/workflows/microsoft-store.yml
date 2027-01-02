@@ -76,10 +76,12 @@ jobs:
             throw 'The configured product does not match urPDF.'
           }
           "Verified read access to urPDF ($env:PRODUCT_ID)." >> $env:GITHUB_STEP_SUMMARY
-          if (!$app.lastPublishedApplicationSubmission.id) { throw 'Publish the first version in Partner Center.' }
-          if ($app.pendingApplicationSubmission) {
-            throw 'A Store submission already exists. Check Partner Center before retrying.'
-          }
+          $published = [bool]$app.lastPublishedApplicationSubmission.id
+          $pending = [bool]$app.pendingApplicationSubmission
+          "Published version present: $published. Pending submission: $pending." >> $env:GITHUB_STEP_SUMMARY
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { return }
+          if (!$published) { throw 'Publish the first version in Partner Center.' }
+          if ($pending) { throw 'A Store submission already exists. Check Partner Center before retrying.' }
 
       - name: Submit update for certification
         if: github.event_name == 'push' && inputs.mode == 'publish'
@@ -89,6 +91,7 @@ jobs:
         run: |
           $packages = @(Get-ChildItem -LiteralPath release -File -Filter '*.msixupload')
           if ($packages.Count -ne 1) { throw 'Expected exactly one Store package.' }
-          msstore publish $packages[0].FullName --appId $env:PRODUCT_ID
+          # This single x64 upload is the complete package set for this submission.
+          msstore publish $packages[0].FullName --appId $env:PRODUCT_ID --replacePackages
           if ($LASTEXITCODE -ne 0) { throw 'Store submission failed. Check Partner Center before retrying.' }
           'Submitted to Microsoft Store. Follow certification in Partner Center.' >> $env:GITHUB_STEP_SUMMARY
