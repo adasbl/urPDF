@@ -77,7 +77,7 @@ namespace urPDFTests
         urpdf::AppSettings const& settings,
         urpdf::AppTheme theme,
         urpdf::Backdrop backdrop,
-        bool openFilesInExistingWindow = false,
+        bool openFilesInExistingWindow = true,
         bool useWindowsAccentColorForSelection = true,
         bool askToSetAsDefaultPdfViewer = true)
     {
@@ -672,46 +672,64 @@ namespace urPDFTests
         {
             auto values = std::make_shared<Values>();
             auto settings = MakeSettings(values);
-            AssertSettings(settings, urpdf::AppTheme::Default, urpdf::Backdrop::Mica, false);
+            Assert::IsTrue(settings.Get().openFilesInExistingWindow);
 
-            settings.SetOpenFilesInExistingWindow(true);
+            for (bool enabled : { false, true })
+            {
+                settings.SetOpenFilesInExistingWindow(enabled);
+                Assert::AreEqual(enabled ? L"true" : L"false", values->at(L"OpenFilesInExistingWindow").c_str());
+                Assert::AreEqual(enabled, MakeSettings(values).Get().openFilesInExistingWindow);
+            }
+        }
 
-            auto reloaded = MakeSettings(values);
-            AssertSettings(reloaded, urpdf::AppTheme::Default, urpdf::Backdrop::Mica, true);
+        TEST_METHOD(OpenFilesInExistingWindowSurvivesJsonRoundTrip)
+        {
+            for (bool enabled : { false, true })
+            {
+                auto source = MakeSettings();
+                source.SetOpenFilesInExistingWindow(enabled);
+                auto values = std::make_shared<Values>();
+                auto target = MakeSettings(values);
+                target.SetOpenFilesInExistingWindow(!enabled);
+
+                Assert::IsTrue(target.ImportJson(source.ExportJson()));
+                Assert::AreEqual(enabled, target.Get().openFilesInExistingWindow);
+                Assert::AreEqual(enabled, MakeSettings(values).Get().openFilesInExistingWindow);
+            }
         }
 
         TEST_METHOD(AskToSetAsDefaultPdfViewerPersistsAndImports)
         {
             auto values = std::make_shared<Values>();
             auto settings = MakeSettings(values);
-            AssertSettings(settings, urpdf::AppTheme::Default, urpdf::Backdrop::Mica, false, true, true);
+            AssertSettings(settings, urpdf::AppTheme::Default, urpdf::Backdrop::Mica, true, true, true);
 
             settings.SetAskToSetAsDefaultPdfViewer(false);
 
             auto reloaded = MakeSettings(values);
-            AssertSettings(reloaded, urpdf::AppTheme::Default, urpdf::Backdrop::Mica, false, true, false);
+            AssertSettings(reloaded, urpdf::AppTheme::Default, urpdf::Backdrop::Mica, true, true, false);
 
             Assert::IsTrue(reloaded.ImportJson(LR"({"schemaVersion":1,"AppTheme":"Dark"})"));
-            AssertSettings(reloaded, urpdf::AppTheme::Dark, urpdf::Backdrop::Mica, false, true, false);
+            AssertSettings(reloaded, urpdf::AppTheme::Dark, urpdf::Backdrop::Mica, true, true, false);
 
             Assert::IsTrue(reloaded.ImportJson(LR"({"schemaVersion":1,"AskToSetAsDefaultPdfViewer":true})"));
-            AssertSettings(reloaded, urpdf::AppTheme::Dark, urpdf::Backdrop::Mica, false, true, true);
+            AssertSettings(reloaded, urpdf::AppTheme::Dark, urpdf::Backdrop::Mica, true, true, true);
         }
 
         TEST_METHOD(UseWindowsAccentColorForSelectionDefaultsOnAndPersistsToStore)
         {
             auto values = std::make_shared<Values>();
             auto settings = MakeSettings(values);
-            AssertSettings(settings, urpdf::AppTheme::Default, urpdf::Backdrop::Mica, false, true);
+            AssertSettings(settings, urpdf::AppTheme::Default, urpdf::Backdrop::Mica, true, true);
 
             settings.SetUseWindowsAccentColorForSelection(false);
 
             auto reloaded = MakeSettings(values);
-            AssertSettings(reloaded, urpdf::AppTheme::Default, urpdf::Backdrop::Mica, false, false);
+            AssertSettings(reloaded, urpdf::AppTheme::Default, urpdf::Backdrop::Mica, true, false);
 
             reloaded.SetUseWindowsAccentColorForSelection(true);
             auto restored = MakeSettings(values);
-            AssertSettings(restored, urpdf::AppTheme::Default, urpdf::Backdrop::Mica, false, true);
+            AssertSettings(restored, urpdf::AppTheme::Default, urpdf::Backdrop::Mica, true, true);
         }
 
         TEST_METHOD(AllowSelectingImagesDefaultsOnAndPersistsToStore)
@@ -734,13 +752,14 @@ namespace urPDFTests
         {
             auto values = std::make_shared<Values>(Values{ { L"UseWindowsAccentColorForSelection", L"blue" } });
             auto settings = MakeSettings(values);
-            AssertSettings(settings, urpdf::AppTheme::Default, urpdf::Backdrop::Mica, false, true);
+            AssertSettings(settings, urpdf::AppTheme::Default, urpdf::Backdrop::Mica, true, true);
         }
 
         TEST_METHOD(MissingKeyKeepsCurrentValue)
         {
             auto settings = MakeSettings();
             settings.SetBackdrop(urpdf::Backdrop::MicaAlt);
+            settings.SetOpenFilesInExistingWindow(false);
             settings.SetUseWindowsAccentColorForSelection(false);
 
             Assert::IsTrue(settings.ImportJson(LR"({"schemaVersion":1,"AppTheme":"Dark"})"));

@@ -54,7 +54,7 @@ namespace urpdf
         WindowState windowState;
         PrintDialogMode defaultPrintDialog{ PrintDialogMode::UrPdf };
         WindowStartupMode windowStartupMode{ WindowStartupMode::RememberLastState };
-        bool openFilesInExistingWindow{ false };
+        bool openFilesInExistingWindow{ true };
         bool useWindowsAccentColorForSelection{ true };
         bool allowSelectingImages{ true };
         bool askToSetAsDefaultPdfViewer{ true };
