@@ -672,12 +672,30 @@ namespace urPDFTests
         {
             auto values = std::make_shared<Values>();
             auto settings = MakeSettings(values);
-            AssertSettings(settings, urpdf::AppTheme::Default, urpdf::Backdrop::Mica, true);
+            Assert::IsTrue(settings.Get().openFilesInExistingWindow);
 
-            settings.SetOpenFilesInExistingWindow(true);
+            for (bool enabled : { false, true })
+            {
+                settings.SetOpenFilesInExistingWindow(enabled);
+                Assert::AreEqual(enabled ? L"true" : L"false", values->at(L"OpenFilesInExistingWindow").c_str());
+                Assert::AreEqual(enabled, MakeSettings(values).Get().openFilesInExistingWindow);
+            }
+        }
 
-            auto reloaded = MakeSettings(values);
-            AssertSettings(reloaded, urpdf::AppTheme::Default, urpdf::Backdrop::Mica, true);
+        TEST_METHOD(OpenFilesInExistingWindowSurvivesJsonRoundTrip)
+        {
+            for (bool enabled : { false, true })
+            {
+                auto source = MakeSettings();
+                source.SetOpenFilesInExistingWindow(enabled);
+                auto values = std::make_shared<Values>();
+                auto target = MakeSettings(values);
+                target.SetOpenFilesInExistingWindow(!enabled);
+
+                Assert::IsTrue(target.ImportJson(source.ExportJson()));
+                Assert::AreEqual(enabled, target.Get().openFilesInExistingWindow);
+                Assert::AreEqual(enabled, MakeSettings(values).Get().openFilesInExistingWindow);
+            }
         }
 
         TEST_METHOD(AskToSetAsDefaultPdfViewerPersistsAndImports)
@@ -741,10 +759,11 @@ namespace urPDFTests
         {
             auto settings = MakeSettings();
             settings.SetBackdrop(urpdf::Backdrop::MicaAlt);
+            settings.SetOpenFilesInExistingWindow(false);
             settings.SetUseWindowsAccentColorForSelection(false);
 
             Assert::IsTrue(settings.ImportJson(LR"({"schemaVersion":1,"AppTheme":"Dark"})"));
-            AssertSettings(settings, urpdf::AppTheme::Dark, urpdf::Backdrop::MicaAlt, true, false);
+            AssertSettings(settings, urpdf::AppTheme::Dark, urpdf::Backdrop::MicaAlt, false, false);
         }
 
         TEST_METHOD(IgnoresUnknownKeys)
