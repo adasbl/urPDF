@@ -1,0 +1,97 @@
+name: Microsoft Store
+
+on:
+  # Manual runs always verify. Only a stable release build can request publication.
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      MSSTORE_CLIENT_SECRET:
+        required: true
+    inputs:
+      mode:
+        type: string
+        default: verify
+
+permissions: {}
+
+jobs:
+  store:
+    name: Microsoft Store (${{ inputs.mode || 'verify' }})
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && inputs.mode == 'publish'))
+    runs-on: windows-2025
+    timeout-minutes: 20
+    environment: microsoft-store
+    concurrency:
+      group: microsoft-store-${{ inputs.mode || 'verify' }}
+      cancel-in-progress: false
+    steps:
+      - name: Download tested Store package
+        if: github.event_name == 'push' && inputs.mode == 'publish'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: msix-store-upload
+          path: release
+
+      - name: Install Microsoft Store CLI
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP msstore.zip
+          $dir = Join-Path $env:RUNNER_TEMP msstore
+          Invoke-WebRequest 'https://github.com/microsoft/msstore-cli/releases/download/v0.4.5/MSStoreCLI-win-x64.zip' -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne 'a47aac4fc8e48ea7a46d9ac6e99988a881000eb9750ecdc9632b90cd05389060') {
+            throw 'Unexpected Microsoft Store CLI checksum.'
+          }
+          Expand-Archive $archive -DestinationPath $dir
+          $dir >> $env:GITHUB_PATH
+
+      - name: Configure Partner Center credentials
+        shell: pwsh
+        env:
+          PRODUCT_ID: ${{ vars.MSSTORE_PRODUCT_ID }}
+          TENANT_ID: ${{ vars.MSSTORE_TENANT_ID }}
+          CLIENT_ID: ${{ vars.MSSTORE_CLIENT_ID }}
+          SELLER_ID: ${{ vars.MSSTORE_SELLER_ID }}
+          CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+        run: |
+          foreach ($key in 'PRODUCT_ID','TENANT_ID','CLIENT_ID','SELLER_ID','CLIENT_SECRET') {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($key))) {
+              throw "Missing MSSTORE_$key."
+            }
+          }
+          msstore reconfigure --tenantId $env:TENANT_ID --clientId $env:CLIENT_ID --sellerId $env:SELLER_ID --clientSecret $env:CLIENT_SECRET
+          if ($LASTEXITCODE -ne 0) { throw 'Store CLI configuration failed.' }
+
+      - name: Verify access to urPDF
+        shell: pwsh
+        env:
+          PRODUCT_ID: ${{ vars.MSSTORE_PRODUCT_ID }}
+        run: |
+          $json = msstore apps get $env:PRODUCT_ID
+          if ($LASTEXITCODE -ne 0) { throw 'Partner Center lookup failed.' }
+          $app = $json | ConvertFrom-Json
+          if ($app.id -ne $env:PRODUCT_ID -or $app.packageIdentityName -ne 'adasbl.urPDF') {
+            throw 'The configured product does not match urPDF.'
+          }
+          "Verified read access to urPDF ($env:PRODUCT_ID)." >> $env:GITHUB_STEP_SUMMARY
+          $published = [bool]$app.lastPublishedApplicationSubmission.id
+          $pending = [bool]$app.pendingApplicationSubmission
+          "Published version present: $published. Pending submission: $pending." >> $env:GITHUB_STEP_SUMMARY
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { return }
+          if (!$published) { throw 'Publish the first version in Partner Center.' }
+          if ($pending) { throw 'A Store submission already exists. Check Partner Center before retrying.' }
+
+      - name: Submit update for certification
+        if: github.event_name == 'push' && inputs.mode == 'publish'
+        shell: pwsh
+        env:
+          PRODUCT_ID: ${{ vars.MSSTORE_PRODUCT_ID }}
+        run: |
+          $packages = @(Get-ChildItem -LiteralPath release -File -Filter '*.msixupload')
+          if ($packages.Count -ne 1) { throw 'Expected exactly one Store package.' }
+          # This single x64 upload is the complete package set for this submission.
+          msstore publish $packages[0].FullName --appId $env:PRODUCT_ID --replacePackages
+          if ($LASTEXITCODE -ne 0) { throw 'Store submission failed. Check Partner Center before retrying.' }
+          'Submitted to Microsoft Store. Follow certification in Partner Center.' >> $env:GITHUB_STEP_SUMMARY
